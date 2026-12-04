@@ -2,8 +2,42 @@ package cmd
 
 import (
 	"os"
+	"path/filepath"
 	"testing"
 )
+
+func BenchmarkSpace2TabSmallInput(b *testing.B) {
+	dir := b.TempDir()
+	input := filepath.Join(dir, "input.txt")
+	output := filepath.Join(dir, "output.tsv")
+	if err := os.WriteFile(input, []byte("a   b\n1   2\n"), 0600); err != nil {
+		b.Fatalf("write input: %v", err)
+	}
+
+	cases := []struct {
+		name string
+		args []string
+	}{
+		{name: "default_1G", args: []string{"space2tab", "-o", output, input}},
+		{name: "explicit_256M", args: []string{"space2tab", "-b", "256M", "-o", output, input}},
+	}
+
+	for _, tc := range cases {
+		b.Run(tc.name, func(b *testing.B) {
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				if err := space2tabCmd.Flags().Set("buffer-size", "1G"); err != nil {
+					b.Fatalf("reset buffer-size: %v", err)
+				}
+				RootCmd.SetArgs(tc.args)
+				if err := RootCmd.Execute(); err != nil {
+					b.Fatalf("space2tab failed: %v", err)
+				}
+			}
+		})
+	}
+}
 
 // TestSpace2TabDeleteHeader skips the first non-comment record of every input.
 func TestSpace2TabDeleteHeader(t *testing.T) {

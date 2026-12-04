@@ -83,7 +83,7 @@ Limitation:
 		if err != nil || bufferSize < 1 || bufferSize > int64(^uint(0)>>1) {
 			checkError(fmt.Errorf("invalid buffer size: %s; expected a positive size fitting this platform (units: K, M, G)", bufferSizeS))
 		}
-		_buf := make([]byte, bufferSize)
+		_buf := make([]byte, min(int(bufferSize), bufio.MaxScanTokenSize))
 
 		outfh, err := xopen.Wopen(config.OutFile)
 		checkError(err)

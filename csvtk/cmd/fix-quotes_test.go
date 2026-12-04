@@ -4,10 +4,44 @@ import (
 	"bytes"
 	"encoding/csv"
 	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
 )
+
+func BenchmarkFixQuotesSmallInput(b *testing.B) {
+	dir := b.TempDir()
+	input := filepath.Join(dir, "input.csv")
+	output := filepath.Join(dir, "output.csv")
+	if err := os.WriteFile(input, []byte("a,b\nx,a \"b\" c\n"), 0600); err != nil {
+		b.Fatalf("write input: %v", err)
+	}
+
+	cases := []struct {
+		name string
+		args []string
+	}{
+		{name: "default_1G", args: []string{"fix-quotes", "-o", output, input}},
+		{name: "explicit_256M", args: []string{"fix-quotes", "-b", "256M", "-o", output, input}},
+	}
+
+	for _, tc := range cases {
+		b.Run(tc.name, func(b *testing.B) {
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				if err := fixquotesCmd.Flags().Set("buffer-size", "1G"); err != nil {
+					b.Fatalf("reset buffer-size: %v", err)
+				}
+				RootCmd.SetArgs(tc.args)
+				if err := RootCmd.Execute(); err != nil {
+					b.Fatalf("fix-quotes failed: %v", err)
+				}
+			}
+		})
+	}
+}
 
 // TestFixQuotesPreservesValidCSV exercises escaped quotes, quoted delimiters and empty fields.
 func TestFixQuotesPreservesValidCSV(t *testing.T) {

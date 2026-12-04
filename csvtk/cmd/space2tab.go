@@ -58,7 +58,7 @@ var space2tabCmd = &cobra.Command{
 		checkError(err)
 		defer closeOutput(outfh)
 
-		buf := make([]byte, bufferSize)
+		buf := make([]byte, min(int(bufferSize), bufio.MaxScanTokenSize))
 
 		var scanner *bufio.Scanner
 		var line string
