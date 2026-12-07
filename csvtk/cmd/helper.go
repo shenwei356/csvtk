@@ -943,6 +943,40 @@ func filepathTrimExtension2(file string, suffixes []string) (string, string, str
 	return name, e1, e2
 }
 
+// lineBufferHelp describes the shared physical-line limit for fix-quotes and space2tab.
+const lineBufferHelp = `maximum line length excluding the line ending (K, M, G). The buffer grows as needed. Increase the value if a "bufio.Scanner: token too long" error is reported.`
+
+// lineBuffer reuses the initial scanner buffer across input files in one command.
+type lineBuffer struct {
+	initial []byte // Short lines fit here without growing the scanner.
+	limit   int    // Maximum number of bytes before the line ending.
+}
+
+// getLineBuffer validates --buffer-size before the command opens its output.
+func getLineBuffer(cmd *cobra.Command) lineBuffer {
+	value := getFlagString(cmd, "buffer-size")
+	size, err := ParseByteSize(value)
+	if err != nil || size < 1 || size > int64(math.MaxInt) {
+		checkError(fmt.Errorf("invalid buffer size: %s; expected a positive size fitting this platform (units: K, M, G)", value))
+	}
+	initial := min(int(size), bufio.MaxScanTokenSize)
+	return lineBuffer{initial: make([]byte, initial+2), limit: int(size)}
+}
+
+// scanner allows an exact-limit line followed by LF, CRLF, or EOF.
+func (b lineBuffer) scanner(r io.Reader) *bufio.Scanner {
+	s := bufio.NewScanner(r)
+	s.Buffer(b.initial, b.limit+min(2, math.MaxInt-b.limit))
+	s.Split(func(data []byte, atEOF bool) (int, []byte, error) {
+		advance, line, err := bufio.ScanLines(data, atEOF)
+		if len(line) > b.limit {
+			return 0, nil, bufio.ErrTooLong
+		}
+		return advance, line, err
+	})
+	return s
+}
+
 // ParseByteSize parses a finite, nonnegative byte count with an optional binary unit.
 func ParseByteSize(val string) (int64, error) {
 	val = strings.TrimSpace(val)

@@ -4,6 +4,8 @@
         - warn whenever column names override `-H/--no-header-row`.
     - `csvtk grep`:
         - remove the unused flag `--verbose`.
+    - `csvtk fix-quotes/space2tab`:
+        - use less memory when processing short lines and wide records. [#373](https://github.com/shenwei356/csvtk/pull/373)
 - [csvtk v0.39.0](https://github.com/shenwei356/csvtk/releases/tag/v0.39.0)
 [![Github Releases (by Release)](https://img.shields.io/github/downloads/shenwei356/csvtk/v0.39.0/total.svg)](https://github.com/shenwei356/csvtk/releases/tag/v0.39.0)
     - `csvtk`:

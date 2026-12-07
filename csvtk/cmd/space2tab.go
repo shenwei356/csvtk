@@ -21,12 +21,9 @@
 package cmd
 
 import (
-	"bufio"
-	"fmt"
+	"bytes"
 	"runtime"
-	"strings"
 
-	"github.com/shenwei356/util/stringutil"
 	"github.com/shenwei356/xopen"
 	"github.com/spf13/cobra"
 )
@@ -45,41 +42,30 @@ var space2tabCmd = &cobra.Command{
 		files := getFileListFromArgsAndFile(cmd, args, true, "infile-list", true)
 		runtime.GOMAXPROCS(config.NumCPUs)
 
-		bufferSizeS := getFlagString(cmd, "buffer-size")
-		if bufferSizeS == "" {
-			checkError(fmt.Errorf("value of buffer size. supported unit: K, M, G"))
-		}
-		bufferSize, err := ParseByteSize(bufferSizeS)
-		if err != nil || bufferSize < 1 || bufferSize > int64(^uint(0)>>1) {
-			checkError(fmt.Errorf("invalid buffer size: %s; expected a positive size fitting this platform (units: K, M, G)", bufferSizeS))
-		}
+		lineBuf := getLineBuffer(cmd)
 
 		outfh, err := xopen.Wopen(config.OutFile)
 		checkError(err)
 		defer closeOutput(outfh)
 
-		buf := make([]byte, min(int(bufferSize), bufio.MaxScanTokenSize))
-
-		var scanner *bufio.Scanner
-		var line string
 		for _, file := range files {
 			fh, err := xopen.Ropen(file)
 			checkError(err)
 
-			scanner = bufio.NewScanner(fh)
-			scanner.Buffer(buf, int(bufferSize))
+			scanner := lineBuf.scanner(fh)
 			skipHeader := config.NoOutHeader && !config.NoHeaderRow
 			for scanner.Scan() {
-				line = strings.TrimRight(scanner.Text(), "\r\n")
-				if len(strings.TrimSpace(line)) == 0 || rune(line[0]) == config.CommentChar {
+				line := bytes.TrimRight(scanner.Bytes(), "\r\n")
+				if len(bytes.TrimSpace(line)) == 0 || rune(line[0]) == config.CommentChar {
 					continue
 				}
 				if skipHeader {
 					skipHeader = false
 					continue
 				}
-				outfh.WriteString(strings.Join(stringutil.Split(line, "\t "), "\t"))
-				outfh.WriteByte('\n')
+				_, err = outfh.Write(spacesToTabs(line))
+				checkError(err)
+				checkError(outfh.WriteByte('\n'))
 				config.flushOutput(outfh)
 			}
 			// Release each input before opening the next, independently of garbage collection.
@@ -94,5 +80,25 @@ var space2tabCmd = &cobra.Command{
 func init() {
 	RootCmd.AddCommand(space2tabCmd)
 
-	space2tabCmd.Flags().StringP("buffer-size", "b", "1G", `buffer size, supported units: K, M, G. Increase the value if a "bufio.Scanner: token too long" error is reported`)
+	space2tabCmd.Flags().StringP("buffer-size", "b", "1G", lineBufferHelp)
+}
+
+// spacesToTabs compacts runs of ASCII spaces and tabs between fields in place.
+func spacesToTabs(line []byte) []byte {
+	written := 0
+	pendingTab := false
+	for _, c := range line {
+		if c == ' ' || c == '\t' {
+			pendingTab = written > 0
+			continue
+		}
+		if pendingTab {
+			line[written] = '\t'
+			written++
+			pendingTab = false
+		}
+		line[written] = c
+		written++
+	}
+	return line[:written]
 }

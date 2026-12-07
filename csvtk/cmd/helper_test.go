@@ -1,6 +1,27 @@
 package cmd
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
+
+// TestLineBufferLimit checks the byte limit after scanner growth, including at EOF.
+func TestLineBufferLimit(t *testing.T) {
+	line := strings.Repeat("x", 128<<10)
+	for _, cmd := range []string{"fix-quotes", "space2tab"} {
+		for name, ending := range map[string]string{"LF": "\n", "CRLF": "\r\n", "EOF": ""} {
+			t.Run(cmd+"/"+name, func(t *testing.T) {
+				input := writeAccuracyInput(t, "exact", line+ending)
+				out, _ := runAccuracyCLI(t, cmd, "-b", "128K", input)
+				if out != line+"\n" {
+					t.Fatal("exact-limit line changed")
+				}
+				input = writeAccuracyInput(t, "long", line+"x"+ending)
+				assertInputError(t, "token too long", cmd, "-b", "128K", input)
+			})
+		}
+	}
+}
 
 // TestParseByteSize rejects values that cannot safely become buffer lengths.
 func TestParseByteSize(t *testing.T) {

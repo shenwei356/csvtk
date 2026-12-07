@@ -6,6 +6,15 @@ import (
 	"testing"
 )
 
+// TestSpace2TabWhitespace preserves field bytes and separates only on ASCII spaces and tabs.
+func TestSpace2TabWhitespace(t *testing.T) {
+	input := writeAccuracyInput(t, "input.txt", "# comment\n\u2003\n \t a\u00a0b  \t c\vf  \r\r\n\xff  z")
+	out, _ := runAccuracyCLI(t, "space2tab", input)
+	if want := "a\u00a0b\tc\vf\n\xff\tz\n"; out != want {
+		t.Fatalf("got %q, want %q", out, want)
+	}
+}
+
 func BenchmarkSpace2TabSmallInput(b *testing.B) {
 	dir := b.TempDir()
 	input := filepath.Join(dir, "input.txt")

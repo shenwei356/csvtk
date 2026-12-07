@@ -165,7 +165,7 @@ $ csvtk -h
 
 csvtk -- a cross-platform, efficient and practical CSV/TSV toolkit
 
-Version: 0.39.0
+Version: 0.39.1
 
 Author: Wei Shen <shenwei356@gmail.com>
 
@@ -1966,8 +1966,9 @@ Usage:
   csvtk fix-quotes [flags]
 
 Flags:
-  -b, --buffer-size string   buffer size, supported units: K, M, G. Increase the value if a
-                             "bufio.Scanner: token too long" error is reported (default "1G")
+  -b, --buffer-size string   maximum line length excluding the line ending (K, M, G). The buffer grows
+                             as needed. Increase the value if a "bufio.Scanner: token too long" error is
+                             reported. (default "1G")
   -h, --help                 help for fix-quotes
 ```
 
@@ -3362,6 +3363,8 @@ Flags:
       --y-min string            minimum value of Y axis
       --y-scale-ln              scale the Y axis by the natural log
       --ylab string             y label text
+
+Use "csvtk plot [command] --help" for more information about a command.
 ```
 
 ***Note that most of the flags of `plot` are global flags of the subcommands
@@ -4650,8 +4653,9 @@ Usage:
   csvtk space2tab [flags]
 
 Flags:
-  -b, --buffer-size string   buffer size, supported units: K, M, G. Increase the value if a
-                             "bufio.Scanner: token too long" error is reported (default "1G")
+  -b, --buffer-size string   maximum line length excluding the line ending (K, M, G). The buffer grows
+                             as needed. Increase the value if a "bufio.Scanner: token too long" error is
+                             reported. (default "1G")
   -h, --help                 help for space2tab
 ```
 

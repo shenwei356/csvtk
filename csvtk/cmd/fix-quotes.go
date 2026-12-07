@@ -21,16 +21,15 @@
 package cmd
 
 import (
-	"bufio"
+	"bytes"
 	"fmt"
 	"runtime"
-	"strings"
 
 	"github.com/shenwei356/xopen"
 	"github.com/spf13/cobra"
 )
 
-// fixquotesCmd represents the pretty command
+// fixquotesCmd repairs malformed CSV quoting.
 var fixquotesCmd = &cobra.Command{
 	GroupID: "edit",
 
@@ -75,15 +74,7 @@ Limitation:
 			config.Delimiter = '\t'
 		}
 
-		bufferSizeS := getFlagString(cmd, "buffer-size")
-		if bufferSizeS == "" {
-			checkError(fmt.Errorf("value of buffer size. supported unit: K, M, G"))
-		}
-		bufferSize, err := ParseByteSize(bufferSizeS)
-		if err != nil || bufferSize < 1 || bufferSize > int64(^uint(0)>>1) {
-			checkError(fmt.Errorf("invalid buffer size: %s; expected a positive size fitting this platform (units: K, M, G)", bufferSizeS))
-		}
-		_buf := make([]byte, min(int(bufferSize), bufio.MaxScanTokenSize))
+		lineBuf := getLineBuffer(cmd)
 
 		outfh, err := xopen.Wopen(config.OutFile)
 		checkError(err)
@@ -96,33 +87,38 @@ Limitation:
 		}()
 
 		var buf []byte // Reuse storage for repaired lines.
-		scanner := bufio.NewScanner(fh)
-		scanner.Buffer(_buf, int(bufferSize))
+		scanner := lineBuf.scanner(fh)
 		skipHeader := config.NoOutHeader && !config.NoHeaderRow
 		ncols := -1
 		var iLine int
-		var commentChar byte = byte(config.CommentChar)
+		commentChar := byte(config.CommentChar)
+		delimiter := byte(config.Delimiter)
 		for scanner.Scan() {
 			iLine++
-			line := scanner.Text()
+			line := scanner.Bytes()
 
 			if len(line) == 0 || line[0] == commentChar {
-				outfh.WriteString(line)
-				outfh.WriteByte('\n')
+				_, err = outfh.Write(line)
+				checkError(err)
+				checkError(outfh.WriteByte('\n'))
 				config.flushOutput(outfh)
 
 				continue
 			}
 
 			var n int
-			buf, n = appendFixedCSVLine(buf[:0], line, byte(config.Delimiter))
+			buf, n = repairCSVLine(buf, line, delimiter)
 			// The suppressed header still defines the expected number of fields.
 			if skipHeader {
 				skipHeader = false
 			} else {
-				buf = append(buf, '\n')
-				_, err = outfh.Write(buf)
+				output := line
+				if len(buf) > 0 {
+					output = buf
+				}
+				_, err = outfh.Write(output)
 				checkError(err)
+				checkError(outfh.WriteByte('\n'))
 				config.flushOutput(outfh)
 			}
 
@@ -145,13 +141,19 @@ Limitation:
 func init() {
 	RootCmd.AddCommand(fixquotesCmd)
 
-	fixquotesCmd.Flags().StringP("buffer-size", "b", "1G", `buffer size, supported units: K, M, G. Increase the value if a "bufio.Scanner: token too long" error is reported`)
+	fixquotesCmd.Flags().StringP("buffer-size", "b", "1G", lineBufferHelp)
 }
 
-// appendFixedCSVLine preserves valid CSV fields and quotes malformed fields.
-// Input is one physical line; multiline fields are intentionally unsupported.
-func appendFixedCSVLine(dst []byte, line string, delimiter byte) ([]byte, int) {
+// repairCSVLine counts fields and fills scratch only when a field needs quoting.
+// An empty result lets the caller write the original line and reuse scratch.
+func repairCSVLine(scratch, line []byte, delimiter byte) ([]byte, int) {
+	scratch = scratch[:0]
+	if bytes.IndexByte(line, '"') < 0 {
+		return scratch, 1 + bytes.Count(line, []byte{delimiter})
+	}
+
 	fields := 0
+	unchanged := 0 // Start of the original span following the last repaired field.
 	for start := 0; ; {
 		end := -1
 		// A quoted field may contain delimiters and doubled quotes. Only an
@@ -174,29 +176,31 @@ func appendFixedCSVLine(dst []byte, line string, delimiter byte) ([]byte, int) {
 		validQuoted := end >= 0
 		if !validQuoted {
 			end = len(line)
-			if i := strings.IndexByte(line[start:], delimiter); i >= 0 {
+			if i := bytes.IndexByte(line[start:], delimiter); i >= 0 {
 				end = start + i
 			}
 		}
 		field := line[start:end]
-		if validQuoted || !strings.ContainsRune(field, '"') {
-			dst = append(dst, field...)
-		} else {
+		if !validQuoted && bytes.IndexByte(field, '"') >= 0 {
+			scratch = append(scratch, line[unchanged:start]...)
+			unchanged = end
 			// Malformed quoting is literal data; escape every original quote.
-			dst = append(dst, '"')
+			scratch = append(scratch, '"')
 			for i := 0; i < len(field); i++ {
 				if field[i] == '"' {
-					dst = append(dst, '"')
+					scratch = append(scratch, '"')
 				}
-				dst = append(dst, field[i])
+				scratch = append(scratch, field[i])
 			}
-			dst = append(dst, '"')
+			scratch = append(scratch, '"')
 		}
 		fields++
 		if end == len(line) {
-			return dst, fields
+			if len(scratch) > 0 {
+				scratch = append(scratch, line[unchanged:]...)
+			}
+			return scratch, fields
 		}
-		dst = append(dst, delimiter)
 		start = end + 1
 	}
 }

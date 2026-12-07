@@ -10,6 +10,25 @@ import (
 	"testing"
 )
 
+// TestRepairCSVLineScratch checks unchanged spans between repairs and scratch reuse.
+func TestRepairCSVLineScratch(t *testing.T) {
+	var scratch []byte
+	for _, tc := range []struct {
+		line, repair string
+		fields       int
+	}{
+		{`pre,a"b,"c,d",e"f,tail,`, `pre,"a""b","c,d","e""f",tail,`, 6},
+		{`"a,b",,"c""d"`, "", 3},
+		{`x,,y,`, "", 4},
+	} {
+		var fields int
+		scratch, fields = repairCSVLine(scratch, []byte(tc.line), ',')
+		if string(scratch) != tc.repair || fields != tc.fields {
+			t.Fatalf("%q: got repair %q and %d fields", tc.line, scratch, fields)
+		}
+	}
+}
+
 func BenchmarkFixQuotesSmallInput(b *testing.B) {
 	dir := b.TempDir()
 	input := filepath.Join(dir, "input.csv")
