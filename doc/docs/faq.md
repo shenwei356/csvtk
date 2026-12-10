@@ -4,6 +4,39 @@
 
 The CSV parser used by csvtk follows the [RFC4180](https://rfc-editor.org/rfc/rfc4180.html) specification.
 
+## Does a CSV round trip preserve CRLF inside quoted fields?
+
+The Go [CSV reader](https://pkg.go.dev/encoding/csv#Reader) converts CRLF
+sequences to LF when reading fields, including multiline quoted fields.
+For example, selecting every column using `csvtk cut` still parses and
+writes the CSV rather than copying the input bytes.
+
+Download this [three-row example CSV](https://spreadsheettoapp.ai/examples/csv-notes-multiline.csv),
+which contains a CRLF inside the quoted Notes field on record ML-102.
+Then run:
+
+    $ csvtk cut -f 1-4 csv-notes-multiline.csv > out.csv
+
+To check the stored field contents (rather than physical line counts),
+compare the parsed values using Python's CSV reader with newline translation
+disabled:
+
+```python
+import csv
+
+for path in ("csv-notes-multiline.csv", "out.csv"):
+    with open(path, newline="", encoding="utf-8") as f:
+        rows = list(csv.DictReader(f))
+    note = next(row["Notes"] for row in rows if row["Request ID"] == "ML-102")
+    print(len(rows), repr(note))
+```
+
+With csvtk v0.39.0, both files contain three data records. The original Notes
+value contains `\r\n`; the output contains `\n` at the same position.
+The quote and comma in the note and all other parsed fields are preserved. Keep the original
+file when exact line-ending bytes or field values matter; a successful
+parse and matching record count are not a byte-for-byte round-trip guarantee.
+
 ## bare " in non-quoted-field
 
 ```
