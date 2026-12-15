@@ -24,6 +24,7 @@ import (
 	"fmt"
 	"regexp"
 	"runtime"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -246,6 +247,8 @@ func doMutate3(config Config, opts mutate3Opts) {
 		var selectWithColnames bool
 		var record2 []string // for output
 		var bindings *expressionBindings
+		var programCache *mutate3ProgramCache
+		var evalVM vm.VM
 		decimalFormat := fmt.Sprintf("%%.%df", opts.DecimalWidth)
 
 		checkFirstLine := true
@@ -358,16 +361,19 @@ func doMutate3(config Config, opts mutate3Opts) {
 			if bindings == nil {
 				bindings = newExpressionBindings(opts.ExprStr, parameters, true)
 				program = nil
+				programCache = newMutate3ProgramCache(parameters)
 			}
 			source, boundParameters, err := bindings.prepare(parameters)
 			checkError(err)
 			if program == nil || bindings.recompile {
-				program, err = expr.Compile(source, append([]expr.Option{expr.Env(boundParameters)}, customFuncs...)...)
+				program, err = programCache.getOrCompile(bindings.kinds, bindings.literalRow, func() (*vm.Program, error) {
+					return expr.Compile(source, append([]expr.Option{expr.Env(boundParameters)}, customFuncs...)...)
+				})
 				checkError(err)
 			}
 
 			// check result
-			result, err = expr.Run(program, boundParameters)
+			result, err = evalVM.Run(program, boundParameters)
 			if err != nil {
 				checkError(fmt.Errorf("data: %s, err: %s", record.All, err))
 			}
@@ -411,6 +417,91 @@ func doMutate3(config Config, opts mutate3Opts) {
 
 		readerReport(&config, csvReader, file)
 	}
+}
+
+// Set a cap on the number of cached compiled programs.
+const mutate3ProgramCacheCap = 1024
+
+// mutate3ProgramCache stores compiled expr vm.Programs.
+// It uses a small map for up to 32 parameters and a large map for more than 32 parameters.
+type mutate3ProgramCache struct {
+	keys  []string
+	small map[uint64]*vm.Program
+	large map[string]*vm.Program
+	buf   []byte
+}
+
+func newMutate3ProgramCache(parameters map[string]interface{}) *mutate3ProgramCache {
+	keys := make([]string, 0, len(parameters))
+	for k := range parameters {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	c := &mutate3ProgramCache{keys: keys}
+	if len(keys) <= 32 {
+		c.small = make(map[uint64]*vm.Program)
+	} else {
+		c.large = make(map[string]*vm.Program)
+		c.buf = make([]byte, len(keys))
+	}
+	return c
+}
+
+func (c *mutate3ProgramCache) smallKey(kinds map[string]byte) uint64 {
+	var sig uint64
+	for _, k := range c.keys {
+		sig = (sig << 2) | uint64(kinds[k]&0x3)
+	}
+	return sig
+}
+
+func (c *mutate3ProgramCache) fillLargeKey(kinds map[string]byte) {
+	for i, k := range c.keys {
+		c.buf[i] = kinds[k]
+	}
+}
+
+func (c *mutate3ProgramCache) get(kinds map[string]byte) (*vm.Program, bool) {
+	if c.small != nil {
+		p, ok := c.small[c.smallKey(kinds)]
+		return p, ok
+	}
+	c.fillLargeKey(kinds)
+	p, ok := c.large[string(c.buf)]
+	return p, ok
+}
+
+func (c *mutate3ProgramCache) put(kinds map[string]byte, program *vm.Program) {
+	if c.small != nil {
+		if len(c.small) >= mutate3ProgramCacheCap {
+			// Clear the cache when it reaches the cap. Crude but simple.
+			clear(c.small)
+		}
+		c.small[c.smallKey(kinds)] = program
+		return
+	}
+	if len(c.large) >= mutate3ProgramCacheCap {
+		// Clear the cache when it reaches the cap. Crude but simple.
+		clear(c.large)
+	}
+	c.fillLargeKey(kinds)
+	c.large[string(c.buf)] = program
+}
+
+func (c *mutate3ProgramCache) getOrCompile(kinds map[string]byte, literalRow bool, compile func() (*vm.Program, error)) (*vm.Program, error) {
+	if !literalRow {
+		if cached, ok := c.get(kinds); ok {
+			return cached, nil
+		}
+	}
+	program, err := compile()
+	if err != nil {
+		return nil, err
+	}
+	if !literalRow {
+		c.put(kinds, program)
+	}
+	return program, nil
 }
 
 func init() {
