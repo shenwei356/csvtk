@@ -1785,9 +1785,10 @@ Supported operators and types:
   Null coalescence: ??
 
 Custom functions:
-  - len(), length of strings, e.g., len($1), len($a), len($1, $2)
+  - len(), number of characters in strings, e.g., len($1), len($a), len($1, $2).
+    Unicode is supported, e.g., len("沈伟")==2
   - ulen(), length of Unicode strings/width of Unicode strings rendered
-    to a terminal, e.g., len("沈伟")==6, ulen("沈伟")==4
+    to a terminal, e.g., len("沈伟")==2, ulen("沈伟")==4
 
 Usage:
   csvtk filter2 [flags]

@@ -100,3 +100,29 @@ func TestExpressionStringNullCoalescence(t *testing.T) {
 		})
 	}
 }
+
+// TestExpressionLenCountsCharacters checks that len() counts characters, not bytes, in every expression command.
+func TestExpressionLenCountsCharacters(t *testing.T) {
+	input := writeAccuracyInput(t, "input.csv", "x\n沈伟\nJosé\nab\n")
+	for _, tc := range []struct {
+		length string
+		want   [][]string
+	}{
+		{"2", [][]string{{"x"}, {"沈伟"}, {"ab"}}},
+		{"4", [][]string{{"x"}, {"José"}}},
+	} {
+		out, stderr := runAccuracyCLI(t, "filter2", "-f", "len($x) == "+tc.length, input)
+		if got := parseAccuracyCSV(t, out); !reflect.DeepEqual(got, tc.want) {
+			t.Fatalf("filter2 len($x) == %s: got %q, want %q\nstderr: %s", tc.length, got, tc.want, stderr)
+		}
+	}
+	for command, want := range map[string][][]string{
+		"mutate2": {{"x", "n"}, {"沈伟", "2.00"}, {"José", "4.00"}, {"ab", "2.00"}},
+		"mutate3": {{"x", "n"}, {"沈伟", "2"}, {"José", "4"}, {"ab", "2"}},
+	} {
+		out, stderr := runAccuracyCLI(t, command, "-n", "n", "-e", "len($x)", input)
+		if got := parseAccuracyCSV(t, out); !reflect.DeepEqual(got, want) {
+			t.Fatalf("%s len($x): got %q, want %q\nstderr: %s", command, got, want, stderr)
+		}
+	}
+}
