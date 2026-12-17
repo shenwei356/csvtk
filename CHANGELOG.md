@@ -2,6 +2,8 @@
 [![Github Releases (by Release)](https://img.shields.io/github/downloads/shenwei356/csvtk/v0.39.1/total.svg)](https://github.com/shenwei356/csvtk/releases/tag/v0.39.1)
     - `csvtk`:
         - warn whenever column names override `-H/--no-header-row`.
+    -  `csvtk filter2`:
+        - **make `len()` count Unicode characters instead of bytes**, consistent with `mutate2` and `mutate3`. [#377](https://github.com/shenwei356/csvtk/pull/377)
     - `csvtk grep`:
         - remove the unused flag `--verbose`.
     - `csvtk fix-quotes/space2tab`:
