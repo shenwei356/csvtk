@@ -357,3 +357,33 @@ func TestJoinKeepsColumnsFromHeaderOnlyInput(t *testing.T) {
 		t.Fatalf("outer join lost a null-key row after a header-only input: got %q, want %q", rows, want)
 	}
 }
+
+// TestThousandsSeparators treats well-formed grouped numbers as numbers and
+// leaves a lone "." and broken groups as text.
+func TestThousandsSeparators(t *testing.T) {
+	input := writeAccuracyInput(t, "grouped.tsv", "k\tv\na\t1,000\nb\t-1,234,567.5\nc\t.\nd\t1,5\ne\t1234,567\nf\t2\n")
+	numbers := writeAccuracyInput(t, "numbers.tsv", "k\tv\na\t1,000\nb\t-1,234,567.5\nf\t2\n")
+	noHeader := writeAccuracyInput(t, "no-header.tsv", "a\t1,000\nb\t-1,234,567.5\nf\t2\n")
+	doubled := "a\t1,000\t2000.0\nb\t-1,234,567.5\t-2469135.0\nf\t2\t4.0\n"
+	for _, test := range []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"filter", []string{"filter", "-t", "-f", "v>0", input}, "k\tv\na\t1,000\nf\t2\n"},
+		{"filter2", []string{"filter2", "-t", "-f", "$v > 0", numbers}, "k\tv\na\t1,000\nf\t2\n"},
+		{"filter2 index", []string{"filter2", "-t", "-H", "-f", "$2 > 0", noHeader}, "a\t1,000\nf\t2\n"},
+		{"filter2 dot", []string{"filter2", "-t", "-f", `$v == "."`, input}, "k\tv\nc\t.\n"},
+		{"mutate2", []string{"mutate2", "-t", "-w", "1", "-n", "x", "-e", "$v * 2", numbers}, "k\tv\tx\n" + doubled},
+		{"mutate2 index", []string{"mutate2", "-t", "-H", "-w", "1", "-e", "$2 * 2", noHeader}, doubled},
+		{"mutate3", []string{"mutate3", "-t", "-w", "1", "-n", "x", "-e", "$v * 2", numbers}, "k\tv\tx\n" + doubled},
+		{"mutate3 index", []string{"mutate3", "-t", "-H", "-w", "1", "-e", "$2 * 2", noHeader}, doubled},
+		{"summary", []string{"summary", "-t", "-i", "-f", "v:sum,v:countn", input}, "v:sum\tv:countn\n-1233565.50\t3\n"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if out, _ := runAccuracyCLI(t, test.args...); out != test.want {
+				t.Fatalf("got %q, want %q", out, test.want)
+			}
+		})
+	}
+}

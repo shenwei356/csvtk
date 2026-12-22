@@ -317,7 +317,7 @@ func doMutate3(config Config, opts mutate3Opts) {
 					value = record.All[fieldTmp-1]
 					col = "${" + strconv.Itoa(fieldTmp) + "}"
 
-					if reDigitals.MatchString(value) {
+					if reDigitalsComma.MatchString(value) {
 						if opts.DigitsAsString {
 							parameters[col] = value
 						} else {
@@ -339,7 +339,7 @@ func doMutate3(config Config, opts mutate3Opts) {
 
 					col = "${" + col + "}"
 
-					if reDigitals.MatchString(value) {
+					if reDigitalsComma.MatchString(value) {
 						if opts.DigitsAsString {
 							parameters[col] = value
 						} else {

@@ -156,7 +156,7 @@ var filterCmd = &cobra.Command{
 						continue
 					}
 
-					if !reDigitals.MatchString(val) {
+					if !reDigitalsComma.MatchString(val) {
 						// A missing value cannot rule out a match in another field.
 						if any {
 							continue
