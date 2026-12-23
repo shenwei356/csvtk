@@ -568,6 +568,10 @@ func NewCSVWriterChanByConfig(config Config) (chan []string, error) {
 var reFields = regexp.MustCompile(`([^,]+)(,[^,]+)*,?`)
 var reDigitals = regexp.MustCompile(`^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$`)
 
+// reDigitalsComma also matches numbers with thousands separators, e.g., 1,000.
+// Remove the commas with removeComma before parsing.
+var reDigitalsComma = regexp.MustCompile(`^[+-]?((\d+|\d{1,3}(,\d{3})+)(\.\d*)?|\.\d+)([eE][+-]?\d+)?$`)
+
 // reDigitalsCapt captures only the mantissa and optional exponent, in that order.
 var reDigitalsCapt = regexp.MustCompile(`^([+-]?(?:\d+(?:\.\d*)?|\.\d+))([eE][+-]?\d+)?$`)
 var reIntegers = regexp.MustCompile(`^[\-\+\d]+$`)

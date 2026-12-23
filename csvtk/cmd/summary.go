@@ -321,7 +321,7 @@ Available operations:
 				data2[group][f] = append(data2[group][f], record.All[f-1])
 			}
 			for _, f = range numericFields {
-				if !reDigitals.MatchString(record.All[f-1]) {
+				if !reDigitalsComma.MatchString(record.All[f-1]) {
 					if ignore {
 						continue
 					}
