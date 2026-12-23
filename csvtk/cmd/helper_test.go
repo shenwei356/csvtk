@@ -5,6 +5,20 @@ import (
 	"testing"
 )
 
+// TestIsNumberWithGrouping checks where commas are allowed in decimal and scientific notation.
+func TestIsNumberWithGrouping(t *testing.T) {
+	for _, s := range []string{".5", "1234.", "-.5e-2", "+12,345.67E+2", "-1,234,567.e-3"} {
+		if !isNumberWithGrouping(s) {
+			t.Errorf("rejected %q", s)
+		}
+	}
+	for _, s := range []string{"1,234,56", "1.2,345", "1e1,000", "1,000e+", ",123"} {
+		if isNumberWithGrouping(s) {
+			t.Errorf("accepted %q", s)
+		}
+	}
+}
+
 // TestLineBufferLimit checks the byte limit after scanner growth, including at EOF.
 func TestLineBufferLimit(t *testing.T) {
 	line := strings.Repeat("x", 128<<10)

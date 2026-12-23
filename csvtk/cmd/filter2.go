@@ -278,7 +278,7 @@ Custom functions:
 						value = record.All[fieldTmp-1]
 						col = "${" + strconv.Itoa(fieldTmp) + "}"
 
-						if reDigitalsComma.MatchString(value) {
+						if isNumberWithGrouping(value) {
 							if digitsAsString || containCustomFuncs {
 								parameters[col] = value
 							} else {
@@ -300,7 +300,7 @@ Custom functions:
 
 						col = "${" + col + "}"
 
-						if reDigitalsComma.MatchString(value) {
+						if isNumberWithGrouping(value) {
 							if digitsAsString || containCustomFuncs {
 								parameters[col] = value
 							} else {

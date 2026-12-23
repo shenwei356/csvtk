@@ -156,7 +156,7 @@ var filterCmd = &cobra.Command{
 						continue
 					}
 
-					if !reDigitalsComma.MatchString(val) {
+					if !isNumberWithGrouping(val) {
 						// A missing value cannot rule out a match in another field.
 						if any {
 							continue

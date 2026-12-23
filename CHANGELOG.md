@@ -2,7 +2,11 @@
 [![Github Releases (by Release)](https://img.shields.io/github/downloads/shenwei356/csvtk/v0.39.1/total.svg)](https://github.com/shenwei356/csvtk/releases/tag/v0.39.1)
     - `csvtk`:
         - warn whenever column names override `-H/--no-header-row`.
-    -  `csvtk filter2`:
+    - `csvtk filter/filter2/mutate2/mutate3/summary`:
+        - restore support for numbers with thousands separators such as `1,000` and `-1,234.5`. Contributed by @Jetttyy777. [#378](https://github.com/shenwei356/csvtk/pull/378)
+    - `csvtk filter2/mutate2/mutate3`:
+        - use `-s/--numeric-as-string` to preserve values such as `1,000` as text in expressions. [#378](https://github.com/shenwei356/csvtk/pull/378)
+    - `csvtk filter2`:
         - **make `len()` count Unicode characters instead of bytes**, consistent with `mutate2` and `mutate3`. [#377](https://github.com/shenwei356/csvtk/pull/377)
     - `csvtk grep`:
         - remove the unused flag `--verbose`.
