@@ -77,7 +77,8 @@ Flag -U/--delete-header suppresses headers in generated sheets; the source sheet
 		checkError(err)
 		defer func() { checkError(xlsx.Close()) }()
 
-		sheets := xlsx.GetSheetMap()
+		// Sheet IDs in the workbook do not follow the order once sheets are deleted or moved.
+		sheets := xlsx.GetSheetList()
 
 		if listSheets {
 			outfh, err := xopen.Wopen(config.OutFile)
@@ -87,15 +88,8 @@ Flag -U/--delete-header suppresses headers in generated sheets; the source sheet
 				_, err = fmt.Fprintln(outfh, "index\tsheet")
 				checkError(err)
 				config.flushOutput(outfh)
-				is := make([]int, len(sheets))
-				i := 0
-				for index := range sheets {
-					is[i] = index
-					i++
-				}
-				sort.Ints(is)
-				for _, index := range is {
-					_, err = fmt.Fprintf(outfh, "%d\t%s\n", index, sheets[index])
+				for i, sheet := range sheets {
+					_, err = fmt.Fprintf(outfh, "%d\t%s\n", i+1, sheet)
 					checkError(err)
 					config.flushOutput(outfh)
 				}
@@ -104,10 +98,10 @@ Flag -U/--delete-header suppresses headers in generated sheets; the source sheet
 		}
 
 		if sheetName == "" {
-			var ok bool
-			if sheetName, ok = sheets[sheetIndex]; !ok {
+			if sheetIndex > len(sheets) {
 				checkError(fmt.Errorf(`%dth sheet does not exist in file: %s`, sheetIndex, files[0]))
 			}
+			sheetName = sheets[sheetIndex-1]
 		} else {
 			var existed bool
 			for _, sheet := range sheets {
