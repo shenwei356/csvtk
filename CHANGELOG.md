@@ -10,6 +10,10 @@
         - **make `len()` count Unicode characters instead of bytes**, consistent with `mutate2` and `mutate3`. [#377](https://github.com/shenwei356/csvtk/pull/377)
     - `csvtk grep`:
         - remove the unused flag `--verbose`.
+    - `csvtk join`:
+        - in an outer join, append keys missing from the first table in first-seen order and preserve their original spelling with `-i/--ignore-case`. Contributed by @Claniel. [#379](https://github.com/shenwei356/csvtk/pull/379)
+    - `csvtk mutate2/mutate3`:
+        - write an empty cell when an expression returns no value, for example when both operands of `??` are empty. Contributed by @Jetttyy777. [#380](https://github.com/shenwei356/csvtk/pull/380)
     - `csvtk fix-quotes/space2tab`:
         - use less memory when processing short lines and wide records. [#373](https://github.com/shenwei356/csvtk/pull/373)
 - [csvtk v0.39.0](https://github.com/shenwei356/csvtk/releases/tag/v0.39.0)

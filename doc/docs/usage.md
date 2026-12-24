@@ -2747,6 +2747,9 @@ Examples:
 
 - Outer join
 
+  Keys absent from the first table are appended in the order they first appear in the
+  remaining tables. With `-i/--ignore-case`, they keep the spelling of their first occurrence.
+
         $ csvtk join -f 1 testdata/phones.csv testdata/region.csv --outer-join --na NA \
             | csvtk pretty
         username   phone    region
@@ -3089,6 +3092,8 @@ Example
               b2    b2
         a2          a2
 
+    If both operands are empty, the new cell is empty.
+
 1. Specify the position of the new column
 
         $ echo -ne "a,b,c\n1,2,3\n"
@@ -3274,6 +3279,8 @@ Examples
         a1    a2    a1
               b2    b2
         a2          a2
+
+    If both operands are empty, the new cell is empty.
 
 1. Specify the position of the new column
 
