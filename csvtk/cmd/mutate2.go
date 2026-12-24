@@ -366,6 +366,8 @@ Custom functions:
 					checkError(fmt.Errorf("data: %s, err: %s", record.All, err))
 				}
 				switch result.(type) {
+				case nil:
+					value = ""
 				case bool:
 					value = fmt.Sprintf("%v", result)
 				case float32, float64:

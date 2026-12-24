@@ -101,6 +101,31 @@ func TestExpressionStringNullCoalescence(t *testing.T) {
 	}
 }
 
+// TestExpressionNilResult checks that an expression without a value gives an empty cell.
+func TestExpressionNilResult(t *testing.T) {
+	input := writeAccuracyInput(t, "input.csv", "x,y\na,b\n,\n,c\n")
+	for _, tc := range []struct {
+		command, expression string
+		values              []string
+	}{
+		{"mutate2", "$x ?? $y", []string{"a", "", "c"}},
+		{"mutate3", "$x ?? $y", []string{"a", "", "c"}},
+		{"mutate2", `$x == "a" ? "yes"`, []string{"yes", "", ""}},
+		{"mutate3", `$x == "a" ? "yes" : nil`, []string{"yes", "", ""}},
+	} {
+		t.Run(tc.command+"/"+tc.expression, func(t *testing.T) {
+			out, _ := runAccuracyCLI(t, tc.command, "-n", "result", "-e", tc.expression, input)
+			var got []string
+			for _, row := range parseAccuracyCSV(t, out)[1:] {
+				got = append(got, row[len(row)-1])
+			}
+			if !reflect.DeepEqual(got, tc.values) {
+				t.Fatalf("got %q, want %q", got, tc.values)
+			}
+		})
+	}
+}
+
 // TestExpressionLenCountsCharacters checks that len() counts characters, not bytes, in every expression command.
 func TestExpressionLenCountsCharacters(t *testing.T) {
 	input := writeAccuracyInput(t, "input.csv", "x\n沈伟\nJosé\nab\n")
