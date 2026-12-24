@@ -144,6 +144,9 @@ Attention:
 		var items []string
 
 		var keys map[string]bool
+		// The keys as written in the files, in the order of their first appearance.
+		// Keys in the map above are in lower case if ignoreCase is on.
+		var orderedKeys []string
 		if outerJoin {
 			keys = make(map[string]bool)
 			expectedKeyFields := 0
@@ -184,6 +187,10 @@ Attention:
 						continue
 					}
 					keys[key] = false
+					if ignoreCase {
+						key = encodeFields(items, false)
+					}
+					orderedKeys = append(orderedKeys, key)
 				}
 			}
 		}
@@ -361,14 +368,14 @@ Attention:
 					keys[key] = true
 				}
 
-				for key, ok = range keys {
-					if !ok {
+				for _, key = range orderedKeys {
+					// Encoded keys follow selection order, not physical column order.
+					items2 := decodeFields(key)
+					if !keys[encodeFields(items2, ignoreCase)] {
 						record := make([]string, nCols)
 						for i = range record {
 							record[i] = na
 						}
-						// Encoded keys follow selection order, not physical column order.
-						items2 := decodeFields(key)
 						for j, f := range fields {
 							record[f-1] = items2[j]
 						}

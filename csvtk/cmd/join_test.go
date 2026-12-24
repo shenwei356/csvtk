@@ -157,6 +157,50 @@ func TestJoinOuterReorderedKeys(t *testing.T) {
 	}
 }
 
+// TestJoinOuterAddedKeys checks that keys missing from the first table keep
+// their original text and the order in which they first appear.
+func TestJoinOuterAddedKeys(t *testing.T) {
+	phones := writeAccuracyInput(t, "phones.csv", "username,phone\nGri,11111\nrob,12345\n")
+	regions := writeAccuracyInput(t, "regions.csv", "name,region\nThompson,there\ngri,somewhere\nShenwei,another\nKen,nowhere\nÉlodie,here\n")
+	ages := writeAccuracyInput(t, "ages.csv", "name,age\nKEN,40\nROB,20\nBea,50\nThompson,30\nAda,60\n")
+	for _, tc := range []struct {
+		args []string
+		want [][]string
+	}{
+		{[]string{"-i"}, [][]string{
+			{"username", "phone", "region", "age"},
+			{"Gri", "11111", "somewhere", "NA"},
+			{"rob", "12345", "NA", "20"},
+			{"Thompson", "NA", "there", "30"},
+			{"Shenwei", "NA", "another", "NA"},
+			{"Ken", "NA", "nowhere", "40"},
+			{"Élodie", "NA", "here", "NA"},
+			{"Bea", "NA", "NA", "50"},
+			{"Ada", "NA", "NA", "60"},
+		}},
+		{nil, [][]string{
+			{"username", "phone", "region", "age"},
+			{"Gri", "11111", "NA", "NA"},
+			{"rob", "12345", "NA", "NA"},
+			{"Thompson", "NA", "there", "30"},
+			{"gri", "NA", "somewhere", "NA"},
+			{"Shenwei", "NA", "another", "NA"},
+			{"Ken", "NA", "nowhere", "NA"},
+			{"Élodie", "NA", "here", "NA"},
+			{"KEN", "NA", "NA", "40"},
+			{"ROB", "NA", "NA", "20"},
+			{"Bea", "NA", "NA", "50"},
+			{"Ada", "NA", "NA", "60"},
+		}},
+	} {
+		args := append([]string{"join", "-O", "-f", "1", "--na", "NA"}, tc.args...)
+		out, _ := runAccuracyCLI(t, append(args, phones, regions, ages)...)
+		if got := parseAccuracyCSV(t, out); !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("options %q: got %q, want %q", tc.args, got, tc.want)
+		}
+	}
+}
+
 // TestJoinHeaderlessEmptyIntermediate keeps every input column in generated headers.
 func TestJoinHeaderlessEmptyIntermediate(t *testing.T) {
 	a := writeAccuracyInput(t, "a.csv", "A,1\n")
