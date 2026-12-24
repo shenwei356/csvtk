@@ -5088,7 +5088,7 @@ Available operations:
   # provided by github.com/gonum/stat and github.com/gonum/floats
   countn (count numeric values), min, max, sum, argmin, argmax,
   mean, stdev, variance, median, q1, q2, q3,
-  entropy (Shannon entropy),
+  entropy (Shannon entropy of counts or proportions, natural logarithm),
   prod (product of the elements)
 
   # textual/numeric operations
