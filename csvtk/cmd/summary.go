@@ -563,6 +563,21 @@ func entropy(values []float64) float64 {
 	}
 	// Scale a copy, other operations share the values.
 	p := make([]float64, len(values))
+	if math.IsInf(total, 1) {
+		// Divide by the largest count first so the sum stays finite.
+		largest := slices.Max(values)
+		if math.IsInf(largest, 1) {
+			return math.NaN()
+		}
+		for i, v := range values {
+			if v < 0 {
+				return math.NaN()
+			}
+			p[i] = v / largest
+		}
+		total = floats.Sum(p)
+		values = p
+	}
 	for i, v := range values {
 		p[i] = v / total
 	}

@@ -16,6 +16,8 @@
         - write an empty cell when an expression returns no value, for example when both operands of `??` are empty. Contributed by @Jetttyy777. [#380](https://github.com/shenwei356/csvtk/pull/380)
     - `csvtk fix-quotes/space2tab`:
         - use less memory when processing short lines and wide records. [#373](https://github.com/shenwei356/csvtk/pull/373)
+    - `csvtk summary`:
+        - compute Shannon entropy directly from counts or proportions, even when the counts are too large to sum. Contributed by @Claniel. [#381](https://github.com/shenwei356/csvtk/pull/381)
 - [csvtk v0.39.0](https://github.com/shenwei356/csvtk/releases/tag/v0.39.0)
 [![Github Releases (by Release)](https://img.shields.io/github/downloads/shenwei356/csvtk/v0.39.0/total.svg)](https://github.com/shenwei356/csvtk/releases/tag/v0.39.0)
     - `csvtk`:

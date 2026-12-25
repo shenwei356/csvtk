@@ -61,6 +61,16 @@ func TestSummaryEntropy(t *testing.T) {
 	}
 }
 
+// TestSummaryEntropyOverflow checks finite counts whose sum exceeds float64 range.
+func TestSummaryEntropyOverflow(t *testing.T) {
+	input := writeAccuracyInput(t, "summary.csv", "g,v\nequal,1e308\nequal,1e308\nunequal,1.6e308\nunequal,8e307\n")
+	out, _ := runAccuracyCLI(t, "summary", "-w", "4", "-g", "g", "-f", "v:entropy", input)
+	want := "g,v:entropy\nequal,6.9315e-01\nunequal,6.3651e-01\n"
+	if out != want {
+		t.Fatalf("got %q, want %q", out, want)
+	}
+}
+
 // TestSummaryOverflowingRange rejects integer conversion errors before expansion.
 func TestSummaryOverflowingRange(t *testing.T) {
 	input := writeAccuracyInput(t, "summary.csv", "a,b\n1,2\n")
