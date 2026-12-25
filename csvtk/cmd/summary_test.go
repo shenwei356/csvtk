@@ -42,6 +42,25 @@ func TestPercentileBoundaries(t *testing.T) {
 	}
 }
 
+// TestSummaryEntropy scales counts to proportions without changing the values of other operations.
+func TestSummaryEntropy(t *testing.T) {
+	input := writeAccuracyInput(t, "summary.csv",
+		"g,v\ncounts,1\ncounts,2\ncounts,3\nequal,5\nequal,5\nequal,0\nnegative,-1\nnegative,3\nproportions,0.5\nproportions,0.25\nproportions,0.25\nsingle,7\nzero,0\n")
+	out, _ := runAccuracyCLI(t, "summary", "-w", "4", "-g", "g", "-f", "v:entropy,v:sum,v:max", input)
+	want := [][]string{
+		{"g", "v:entropy", "v:sum", "v:max"},
+		{"counts", "1.0114", "6.0000", "3.0000"},
+		{"equal", "0.6931", "10.0000", "5.0000"},
+		{"negative", "NaN", "2.0000", "3.0000"},
+		{"proportions", "1.0397", "1.0000", "0.5000"},
+		{"single", "0.0000", "7.0000", "7.0000"},
+		{"zero", "0.0000", "0.0000", "0.0000"},
+	}
+	if got := parseAccuracyCSV(t, out); !reflect.DeepEqual(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
 // TestSummaryOverflowingRange rejects integer conversion errors before expansion.
 func TestSummaryOverflowingRange(t *testing.T) {
 	input := writeAccuracyInput(t, "summary.csv", "a,b\n1,2\n")

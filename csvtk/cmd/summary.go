@@ -62,7 +62,7 @@ Available operations:
   # provided by github.com/gonum/stat and github.com/gonum/floats
   countn (count numeric values), min, max, sum, argmin, argmax,
   mean, stdev, variance, median, q1, q2, q3,
-  entropy (Shannon entropy), 
+  entropy (Shannon entropy of counts or proportions, natural logarithm),
   prod (product of the elements)
 
   # textual/numeric operations
@@ -470,7 +470,7 @@ func init() {
 	allStats["countn"] = func(s []float64) float64 { return float64(len(s)) }
 	allStats["mean"] = func(s []float64) float64 { return stat.Mean(s, nil) }
 	allStats["stdev"] = func(s []float64) float64 { return stat.StdDev(s, nil) }
-	allStats["entropy"] = func(s []float64) float64 { return stat.Entropy(s) }
+	allStats["entropy"] = entropy
 	allStats["variance"] = func(s []float64) float64 { return stat.Variance(s, nil) }
 	allStats["median"] = func(s []float64) float64 {
 		if len(s) == 0 {
@@ -552,6 +552,21 @@ func validateSummaryNames(names []string, n int) error {
 		return fmt.Errorf("number of names (%d) should be equal to number of summary columns (%d)", len(names), n)
 	}
 	return nil
+}
+
+// entropy returns the Shannon entropy of counts or proportions.
+// stat.Entropy expects a distribution, so the values are scaled to a sum of 1.
+func entropy(values []float64) float64 {
+	total := floats.Sum(values)
+	if !(total > 0) {
+		return stat.Entropy(values) // Nothing to scale; negative values give NaN.
+	}
+	// Scale a copy, other operations share the values.
+	p := make([]float64, len(values))
+	for i, v := range values {
+		p[i] = v / total
+	}
+	return stat.Entropy(p)
 }
 
 // median uses the same overflow-safe interpolation as the other quantiles.
