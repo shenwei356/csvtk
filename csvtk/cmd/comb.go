@@ -23,6 +23,7 @@ package cmd
 import (
 	"fmt"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 
@@ -86,6 +87,20 @@ Empty fields and repeated items within each row are ignored.
 		var i int
 		var number int
 
+		writeComb := func() {
+			result = result[:0]
+			for _, i = range comb {
+				result = append(result, items[i])
+			}
+
+			if sortItems {
+				sort.Strings(result)
+			} else if sortItemsNatSort {
+				natsort.Sort(result)
+			}
+			checkError(writer.Write(result))
+		}
+
 		items = make([]string, 1024)
 		result = make([]string, 1024)
 		m = make(map[string]interface{}, 1024)
@@ -125,31 +140,19 @@ Empty fields and repeated items within each row are ignored.
 					continue
 				}
 
-				number = number0
-				if number == 0 || number > len(items) {
-					number = len(items)
-				}
-
 				// Generate one combination at a time instead of retaining the entire set.
-				generator := combin.NewCombinationGenerator(len(items), number)
-				if cap(comb) < number {
-					comb = make([]int, number)
+				if number0 == 0 {
+					for comb = nextSubset(comb[:0], len(items)); len(comb) > 0; comb = nextSubset(comb, len(items)) {
+						writeComb()
+					}
 				} else {
-					comb = comb[:number]
-				}
-				for generator.Next() {
-					generator.Combination(comb)
-					result = result[:0]
-					for _, i = range comb {
-						result = append(result, items[i])
+					number = min(number0, len(items))
+					generator := combin.NewCombinationGenerator(len(items), number)
+					comb = slices.Grow(comb[:0], number)[:number]
+					for generator.Next() {
+						generator.Combination(comb)
+						writeComb()
 					}
-
-					if sortItems {
-						sort.Strings(result)
-					} else if sortItemsNatSort {
-						natsort.Sort(result)
-					}
-					checkError(writer.Write(result))
 				}
 
 				for item = range m {
@@ -162,6 +165,26 @@ Empty fields and repeated items within each row are ignored.
 			}
 		}
 	},
+}
+
+// nextSubset replaces the ascending indices in subset with the next non-empty
+// subset of n items, and returns an empty slice after the last one. Subsets are
+// ordered like binary numbers in which bit i stands for item i, so all subsets
+// of the first k items come before any subset with item k.
+func nextSubset(subset []int, n int) []int {
+	// Adding one clears the run of set low bits and sets the bit above it.
+	low := 0
+	for low < len(subset) && subset[low] == low {
+		low++
+	}
+	if low == n {
+		return subset[:0]
+	}
+	if low == 0 {
+		return slices.Insert(subset, 0, 0)
+	}
+	subset[low-1] = low
+	return slices.Delete(subset, 0, low-1)
 }
 
 func init() {
