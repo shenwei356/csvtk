@@ -1,15 +1,13 @@
-- [csvtk v0.39.1](https://github.com/shenwei356/csvtk/releases/tag/v0.39.1)
-[![Github Releases (by Release)](https://img.shields.io/github/downloads/shenwei356/csvtk/v0.39.1/total.svg)](https://github.com/shenwei356/csvtk/releases/tag/v0.39.1)
+- [csvtk v0.40.0](https://github.com/shenwei356/csvtk/releases/tag/v0.40.0)
+[![Github Releases (by Release)](https://img.shields.io/github/downloads/shenwei356/csvtk/v0.40.0/total.svg)](https://github.com/shenwei356/csvtk/releases/tag/v0.40.0)
     - `csvtk`:
         - warn whenever column names override `-H/--no-header-row`.
     - `csvtk filter/filter2/mutate2/mutate3/summary`:
-        - restore support for numbers with thousands separators such as `1,000` and `-1,234.5`. Contributed by @Jetttyy777. [#378](https://github.com/shenwei356/csvtk/pull/378)
+        - **restore support for numbers with thousands separators such as `1,000` and `-1,234.5`**. Contributed by @Jetttyy777. [#378](https://github.com/shenwei356/csvtk/pull/378)
     - `csvtk filter2/mutate2/mutate3`:
         - use `-s/--numeric-as-string` to preserve values such as `1,000` as text in expressions. [#378](https://github.com/shenwei356/csvtk/pull/378)
     - `csvtk filter2`:
         - **make `len()` count Unicode characters instead of bytes**, consistent with `mutate2` and `mutate3`. [#377](https://github.com/shenwei356/csvtk/pull/377)
-    - `csvtk grep`:
-        - remove the unused flag `--verbose`.
     - `csvtk join`:
         - in an outer join, append keys missing from the first table in first-seen order and preserve their original spelling with `-i/--ignore-case`. Contributed by @Claniel. [#379](https://github.com/shenwei356/csvtk/pull/379)
     - `csvtk mutate2/mutate3`:
@@ -18,6 +16,10 @@
         - use less memory when processing short lines and wide records. [#373](https://github.com/shenwei356/csvtk/pull/373)
     - `csvtk summary`:
         - compute Shannon entropy directly from counts or proportions, even when the counts are too large to sum. Contributed by @Claniel. [#381](https://github.com/shenwei356/csvtk/pull/381)
+    - `csvtk xlsx2csv/splitxlsx`:
+        - **list and select sheets by their position in the workbook, starting at 1**. After sheets are deleted or reordered, a previously used number may select a different sheet, and the default now selects the first sheet in workbook order. Contributed by @jusbenny0. [#382](https://github.com/shenwei356/csvtk/pull/382)
+    - `csvtk grep`:
+        - remove the unused flag `--verbose`.
 - [csvtk v0.39.0](https://github.com/shenwei356/csvtk/releases/tag/v0.39.0)
 [![Github Releases (by Release)](https://img.shields.io/github/downloads/shenwei356/csvtk/v0.39.0/total.svg)](https://github.com/shenwei356/csvtk/releases/tag/v0.39.0)
     - `csvtk`:

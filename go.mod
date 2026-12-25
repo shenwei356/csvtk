@@ -17,7 +17,7 @@ require (
 	github.com/shenwei356/natsort v0.0.0-20220117010048-580176ad49fb
 	github.com/shenwei356/stable v0.3.0
 	github.com/shenwei356/util v0.5.7
-	github.com/shenwei356/xopen v0.5.1
+	github.com/shenwei356/xopen v0.5.2
 	github.com/spf13/cobra v1.10.2
 	github.com/tatsushid/go-prettytable v0.0.0-20141013043238-ed2d14c29939
 	github.com/twotwotwo/sorts v0.0.0-20160814051341-bf5c1f2b8553

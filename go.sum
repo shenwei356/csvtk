@@ -120,8 +120,8 @@ github.com/shenwei356/stable v0.3.0 h1:xdhOjC4dljGgOehEyaA/+RkieDGQgQeT0Hw/MCI4W
 github.com/shenwei356/stable v0.3.0/go.mod h1:kuH6vvTNoopJVPCFQSYhw13WHB3xhRaekIZOp4IcQ1Y=
 github.com/shenwei356/util v0.5.7 h1:86BsS2cOr86wO6Cahu//TBsfUoKWYwOMiUfvMc6J0RQ=
 github.com/shenwei356/util v0.5.7/go.mod h1:srQnMZk3ntd9AidKyEdsROEazlEn+dI8ZI0/5EQznw4=
-github.com/shenwei356/xopen v0.5.1 h1:MpkoVuxPqBlxOSxn6/BOH+2WJQ7+ml4rdRvmJ9e8IxA=
-github.com/shenwei356/xopen v0.5.1/go.mod h1:yIMIkuiI0RhDVfz2b94m3okS+XC+4xK6j5SVvNoVAiY=
+github.com/shenwei356/xopen v0.5.2 h1:eQg68fFzTtGESy3EQ5gcYuYvoLcZZkLBpKsK8gWQig8=
+github.com/shenwei356/xopen v0.5.2/go.mod h1:yIMIkuiI0RhDVfz2b94m3okS+XC+4xK6j5SVvNoVAiY=
 github.com/spf13/cobra v1.10.2 h1:DMTTonx5m65Ic0GOoRY2c16WCbHxOOw6xxezuLaBpcU=
 github.com/spf13/cobra v1.10.2/go.mod h1:7C1pvHqHw5A4vrJfjNwvOdzYu0Gml16OCs2GRiTUUS4=
 github.com/spf13/pflag v1.0.9/go.mod h1:McXfInJRrz4CZXVZOBLb0bTZqETkiAhM9Iw0y3An2Bg=
