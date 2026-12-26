@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -20,7 +21,8 @@ func TestCombCSVRecords(t *testing.T) {
 		{"skip illegal", "a\"b,c\nx,y\n", "x,y\n", []string{"-H", "-I"}},
 		{"ignore case", "A,a,B,C\n", "a,b\na,c\nb,c\n", []string{"-H", "-i"}},
 		{"natural sort", "x10,x2,x1\n", "x2,x10\nx1,x10\nx1,x2\n", []string{"-H", "-S"}},
-		{"all items", "c,a,b\nx,y\n", "a,b,c\nx,y\n", []string{"-H", "-n", "0", "-s"}},
+		{"all sizes", "A,B,C\n\nx,,x\n", "A\nB\nA,B\nC\nA,C\nB,C\nA,B,C\nx\n", []string{"-H", "-n", "0"}},
+		{"all sizes, sorted", "c,a,b\n", "c\na\na,c\nb\nb,c\na,b\na,b,c\n", []string{"-H", "-n", "0", "-s"}},
 		{"quoted tabs", "\"a\tb\"\tc\n", "\"a\tb\"\tc\n", []string{"-H", "-t"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -31,5 +33,27 @@ func TestCombCSVRecords(t *testing.T) {
 				t.Fatalf("unexpected output: got %q, want %q", out, tc.want)
 			}
 		})
+	}
+}
+
+// TestNextSubset checks that every non-empty subset is generated once, in the documented order.
+func TestNextSubset(t *testing.T) {
+	for n := 0; n <= 10; n++ {
+		count := 0
+		for subset := nextSubset(nil, n); len(subset) > 0; subset = nextSubset(subset, n) {
+			count++
+			var want []int
+			for i := 0; i < n; i++ {
+				if count>>i&1 == 1 {
+					want = append(want, i)
+				}
+			}
+			if !slices.Equal(subset, want) {
+				t.Fatalf("n=%d: subset %d is %v, want %v", n, count, subset, want)
+			}
+		}
+		if count != 1<<n-1 {
+			t.Fatalf("n=%d: got %d subsets, want %d", n, count, 1<<n-1)
+		}
 	}
 }
