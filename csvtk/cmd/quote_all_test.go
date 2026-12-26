@@ -78,3 +78,41 @@ func TestCSVOutputWriterQuotedFields(t *testing.T) {
 		t.Fatalf("CRLF output: %q", out.String())
 	}
 }
+
+func TestSingleEmptyFieldRoundTrip(t *testing.T) {
+	input := writeAccuracyInput(t, "input.csv", "a,b\n1,\n2,x\n3,\n")
+	for _, tc := range []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"csv", []string{"cut", "-f", "b", input}, "b\n\"\"\nx\n\"\"\n"},
+		{"tab output", []string{"cut", "-T", "-f", "b", input}, "b\n\"\"\nx\n\"\"\n"},
+		{"immediate output", []string{"cut", "--immediate-output", "-f", "b", input}, "b\n\"\"\nx\n\"\"\n"},
+		{"two fields", []string{"cut", "-f", "b,b", input}, "b,b\n,\nx,x\n,\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			out, _ := runAccuracyCLI(t, tc.args...)
+			if out != tc.want {
+				t.Fatalf("got %q, want %q", out, tc.want)
+			}
+		})
+	}
+
+	out, _ := runAccuracyCLI(t, "cut", "-f", "b", input)
+	next := writeAccuracyInput(t, "next.csv", out)
+	if out, _ = runAccuracyCLI(t, "nrow", next); strings.TrimSpace(out) != "3" {
+		t.Fatalf("rows after a second command: got %q, want 3", out)
+	}
+
+	// Records larger than the buffer keep their order around empty ones.
+	var buf bytes.Buffer
+	w := newCSVOutputWriter(&buf, csvOutputOption{})
+	long := strings.Repeat("x", 10000)
+	if err := w.WriteAll([][]string{{""}, {long}, {""}, {"y"}}); err != nil {
+		t.Fatal(err)
+	}
+	if want := "\"\"\n" + long + "\n\"\"\ny\n"; buf.String() != want {
+		t.Fatalf("got %d bytes, want %d", buf.Len(), len(want))
+	}
+}
