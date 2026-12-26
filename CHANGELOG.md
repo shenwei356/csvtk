@@ -13,7 +13,7 @@
     - `csvtk mutate2/mutate3`:
         - write an empty cell when an expression returns no value, for example when both operands of `??` are empty. Contributed by @Jetttyy777. [#380](https://github.com/shenwei356/csvtk/pull/380)
     - `csvtk comb`:
-        - **make `-n 0` return the combinations of all sizes again**, as documented. Since v0.28.0, it only returned all items of each row.
+        - **make `-n 0` return the combinations of all sizes again**, as documented. Since v0.28.0, it only returned all items of each row. Contributed by @ardazeybek-dev. [#383](https://github.com/shenwei356/csvtk/pull/383)
     - `csvtk fix-quotes/space2tab`:
         - use less memory when processing short lines and wide records. [#373](https://github.com/shenwei356/csvtk/pull/373)
     - `csvtk summary`:

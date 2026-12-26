@@ -172,17 +172,22 @@ Empty fields and repeated items within each row are ignored.
 // ordered like binary numbers in which bit i stands for item i, so all subsets
 // of the first k items come before any subset with item k.
 func nextSubset(subset []int, n int) []int {
-	// Adding one clears the run of set low bits and sets the bit above it.
+	// Count the consecutive set bits starting at bit 0. Their indices form
+	// the prefix [0, 1, ..., low-1], so low is the first unset bit.
 	low := 0
 	for low < len(subset) && subset[low] == low {
 		low++
 	}
 	if low == n {
+		// All n bits are set. Adding one would exceed the available bits.
 		return subset[:0]
 	}
 	if low == 0 {
+		// Bit 0 is unset, so adding one sets it without a carry.
 		return slices.Insert(subset, 0, 0)
 	}
+	// Reuse the last slot in the prefix for the newly set bit, then remove
+	// the other low bits. For example, [0, 1, 3] -> [0, 2, 3] -> [2, 3].
 	subset[low-1] = low
 	return slices.Delete(subset, 0, low-1)
 }
