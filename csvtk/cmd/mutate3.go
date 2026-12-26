@@ -265,16 +265,14 @@ func doMutate3(config Config, opts mutate3Opts) {
 				parameters = make(map[string]interface{}, len(record.All))
 
 				if !config.NoHeaderRow || record.IsHeaderRow { // do not replace head line
-					colnames2fileds = make(map[string][]int, len(record.Selected))
+					// all columns, as --after and --before accept columns not used in the expression
+					colnames2fileds = make(map[string][]int, len(record.All))
+					for i, col = range record.All {
+						colnames2fileds[col] = append(colnames2fileds[col], i+1)
+					}
 
 					colnamesMap = make(map[string]*regexp.Regexp, len(record.Selected))
-					for i, col = range record.Selected {
-						if _, ok = colnames2fileds[col]; !ok {
-							colnames2fileds[col] = []int{record.Fields[i]}
-						} else {
-							colnames2fileds[col] = append(colnames2fileds[col], record.Fields[i])
-						}
-
+					for _, col = range record.Selected {
 						colnamesMap[col] = fuzzyField2Regexp(col)
 					}
 
