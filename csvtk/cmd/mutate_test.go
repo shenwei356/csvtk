@@ -61,3 +61,29 @@ func TestMutateRequiresSelectedField(t *testing.T) {
 		assertInputError(t, "expected 1 selected field", append(args, input)...)
 	}
 }
+
+// TestMutateExpressionPosition checks that --after and --before accept any column of the file,
+// not only the ones used in the expression.
+func TestMutateExpressionPosition(t *testing.T) {
+	input := writeAccuracyInput(t, "input.csv", "id,len,name\n1,10,x\n2,20,y\n")
+	for _, command := range []string{"mutate2", "mutate3"} {
+		for _, tc := range []struct{ expression, option, anchor, want string }{
+			{"$len * 2", "--after", "id", "id,new,len,name\n1,20,10,x\n2,40,20,y\n"},
+			{"$len * 2", "--after", "name", "id,len,name,new\n1,10,x,20\n2,20,y,40\n"},
+			{"$len * 2", "--before", "id", "new,id,len,name\n20,1,10,x\n40,2,20,y\n"},
+			{"$len * 2", "--before", "name", "id,len,new,name\n1,10,20,x\n2,20,40,y\n"},
+			{"$2 * 2", "--after", "id", "id,new,len,name\n1,20,10,x\n2,40,20,y\n"},
+		} {
+			t.Run(command+"/"+tc.expression+" "+tc.option+" "+tc.anchor, func(t *testing.T) {
+				out, _ := runAccuracyCLI(t, command, "-n", "new", "-w", "0", "-e", tc.expression, tc.option, tc.anchor, input)
+				if out != tc.want {
+					t.Fatalf("got %q; want %q", out, tc.want)
+				}
+			})
+		}
+		for _, option := range []string{"--after", "--before"} {
+			assertInputError(t, `column "missing" not existed in file`,
+				command, "-n", "new", "-e", "$len * 2", option, "missing", input)
+		}
+	}
+}
