@@ -45,6 +45,7 @@ Example:
     $ echo -ne "id,values,meta\n1,a;b,12\n2,c,23\n3,d;e;f,34\n" \
         | csvtk pretty
     id   values   meta
+    --   ------   ----
     1    a;b      12
     2    c        23
     3    d;e;f    34
@@ -54,6 +55,7 @@ Example:
         | csvtk unfold -f values -s ";" \
         | csvtk pretty
     id   values   meta
+    --   ------   ----
     1    a        12
     1    b        12
     2    c        23
@@ -65,6 +67,7 @@ Example:
         | csvtk unfold -f en,es -s ";" \
         | csvtk pretty
     key   en    es
+    ---   ---   ---
     foo   one   uno
     foo   two   due
 

@@ -23,19 +23,24 @@ package cmd
 import (
 	"fmt"
 	"runtime"
+	"strconv"
 
 	"github.com/shenwei356/xopen"
 	"github.com/spf13/cobra"
 	"github.com/xuri/excelize/v2"
+	"github.com/xuri/nfp"
 )
 
-// xlsx2csvCmd represents the seq command
+// xlsx2csvCmd converts a worksheet to CSV.
 var xlsx2csvCmd = &cobra.Command{
 	GroupID: "format",
 
 	Use:   "xlsx2csv",
 	Short: "convert XLSX to CSV format",
 	Long: `convert XLSX to CSV format
+
+Date and time cells follow their Excel number formats. Other numeric values
+are exported as stored. Use --raw to export date and time serial numbers.
 
 `,
 	Run: func(cmd *cobra.Command, args []string) {
@@ -53,6 +58,7 @@ var xlsx2csvCmd = &cobra.Command{
 		listSheets := getFlagBool(cmd, "list-sheets")
 		sheetName := getFlagString(cmd, "sheet-name")
 		sheetIndex := getFlagPositiveInt(cmd, "sheet-index")
+		raw := getFlagBool(cmd, "raw")
 
 		outfh, err := xopen.Wopen(config.OutFile)
 		checkError(err)
@@ -115,6 +121,9 @@ var xlsx2csvCmd = &cobra.Command{
 
 		rows, err := xlsx.GetRows(sheetName, excelize.Options{RawCellValue: true})
 		checkError(err)
+		if !raw {
+			checkError(formatXLSXDates(xlsx, sheetName, rows))
+		}
 
 		var nColsMax int = -1
 		var nCols int
@@ -170,10 +179,87 @@ var xlsx2csvCmd = &cobra.Command{
 	},
 }
 
+// formatXLSXDates applies the number format only to numeric date and time cells.
+// Ordinary numbers keep their stored precision, regardless of display rounding.
+func formatXLSXDates(book *excelize.File, sheet string, rows [][]string) error {
+	// Inspect workbook styles first so ordinary spreadsheets can keep using
+	// the row reader without loading the worksheet for cell-by-cell access.
+	if book.Styles == nil || book.Styles.CellXfs == nil {
+		return nil
+	}
+	dateStyles := make(map[int]bool)
+	for styleID := 1; styleID < len(book.Styles.CellXfs.Xf); styleID++ {
+		style, err := book.GetStyle(styleID)
+		if err != nil {
+			return err
+		}
+		if isXLSXDateStyle(style) {
+			dateStyles[styleID] = true
+		}
+	}
+	if len(dateStyles) == 0 {
+		return nil
+	}
+
+	for rowIndex, row := range rows {
+		for colIndex, value := range row {
+			if _, err := strconv.ParseFloat(value, 64); err != nil {
+				continue
+			}
+			cell, err := excelize.CoordinatesToCellName(colIndex+1, rowIndex+1)
+			if err != nil {
+				return err
+			}
+			styleID, err := book.GetCellStyle(sheet, cell)
+			if err != nil {
+				return err
+			}
+			if !dateStyles[styleID] {
+				continue
+			}
+			cellType, err := book.GetCellType(sheet, cell)
+			if err != nil {
+				return err
+			}
+			// Cells without an explicit type can also store numbers.
+			if cellType != excelize.CellTypeNumber && cellType != excelize.CellTypeUnset {
+				continue
+			}
+			row[colIndex], err = book.GetCellValue(sheet, cell)
+			if err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// isXLSXDateStyle recognizes built-in and custom Excel date and time formats.
+func isXLSXDateStyle(style *excelize.Style) bool {
+	if style.CustomNumFmt != nil {
+		parser := nfp.NumberFormatParser()
+		for _, section := range parser.Parse(*style.CustomNumFmt) {
+			for _, token := range section.Items {
+				if token.TType == nfp.TokenTypeDateTimes || token.TType == nfp.TokenTypeElapsedDateTimes {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	switch id := style.NumFmt; {
+	case id >= 14 && id <= 22, id >= 27 && id <= 36, id >= 45 && id <= 47,
+		id >= 50 && id <= 58, id >= 71 && id <= 81:
+		return true
+	}
+	return false
+}
+
 func init() {
 	RootCmd.AddCommand(xlsx2csvCmd)
 
 	xlsx2csvCmd.Flags().StringP("sheet-name", "n", "", "sheet to retrieve")
 	xlsx2csvCmd.Flags().BoolP("list-sheets", "a", false, "list all sheets")
+	xlsx2csvCmd.Flags().Bool("raw", false, "export raw cell values, including date and time serial numbers")
 	xlsx2csvCmd.Flags().IntP("sheet-index", "i", 1, "Nth sheet to retrieve")
 }

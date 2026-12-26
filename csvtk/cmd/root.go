@@ -48,7 +48,7 @@ Attention:
   3. Column names should be unique.
   4. By default, lines starting with "#" are ignored. If the header row
      starts with "#", set flag "-C" to another uncommon symbol, e.g. '$'.
-  5. Do not mix field (column) numbers and names when specifying columns to operate on.
+  5. Within a field selection, use either column numbers or column names.
      Selecting columns by name overrides "-H" and emits a warning (unless --quiet).
   6. The CSV parser requires all lines to have the same number of fields/columns.
      Even lines containing only spaces will cause an error.

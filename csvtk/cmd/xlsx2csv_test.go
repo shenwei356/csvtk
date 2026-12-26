@@ -14,6 +14,52 @@ import (
 	"github.com/xuri/excelize/v2"
 )
 
+// TestXLSX2CSVDateAndNumberFormats checks that date styles are applied without rounding numbers.
+func TestXLSX2CSVDateAndNumberFormats(t *testing.T) {
+	input := filepath.Join(t.TempDir(), "formats.xlsx")
+	book := excelize.NewFile()
+	defer book.Close()
+	const sheet = "Sheet1"
+	customDate := "yyyy-mm-dd hh:mm:ss"
+	numericLabel := `0.00" months"`
+	for _, cell := range []struct {
+		name  string
+		value interface{}
+		style excelize.Style
+	}{
+		{"A1", 44433.5, excelize.Style{CustomNumFmt: &customDate}},
+		{"B1", 0.5, excelize.Style{NumFmt: 21}},
+		{"C1", 1.23456789e-28, excelize.Style{NumFmt: 2}},
+		{"D1", 0.125, excelize.Style{NumFmt: 9}},
+		{"E1", 1.23456, excelize.Style{CustomNumFmt: &numericLabel}},
+		{"F1", "0044433", excelize.Style{CustomNumFmt: &customDate}},
+		{"A3", 44434.5, excelize.Style{CustomNumFmt: &customDate}},
+	} {
+		if err := book.SetCellValue(sheet, cell.name, cell.value); err != nil {
+			t.Fatal(err)
+		}
+		style, err := book.NewStyle(&cell.style)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := book.SetCellStyle(sheet, cell.name, cell.name, style); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := book.SaveAs(input); err != nil {
+		t.Fatal(err)
+	}
+	out, _ := runAccuracyCLI(t, "xlsx2csv", input)
+	const want = "2021-08-25 12:00:00,12:00:00,0.000000000000000000000000000123456789,0.125,1.23456,0044433\n,,,,,\n2021-08-26 12:00:00,,,,,\n"
+	if out != want {
+		t.Fatalf("got %q, want %q", out, want)
+	}
+	const wantRaw = "44433.5,0.5,0.000000000000000000000000000123456789,0.125,1.23456,0044433\n,,,,,\n44434.5,,,,,\n"
+	if out, _ := runAccuracyCLI(t, "xlsx2csv", "--raw", input); out != wantRaw {
+		t.Fatalf("raw output: got %q, want %q", out, wantRaw)
+	}
+}
+
 // TestXLSX2CSVListOutput sends sheet listings to the requested plain or compressed output.
 func TestXLSX2CSVListOutput(t *testing.T) {
 	input := filepath.Join(t.TempDir(), "input.xlsx")

@@ -9,7 +9,7 @@
 3. Column names should be unique.
 4. By default, lines starting with `#` are ignored. If the header row
     starts with `#`, set flag `-C` to another uncommon symbol, e.g. `$`.
-5. Do not mix field (column) numbers and names when specifying columns to operate on.
+5. Within a field selection, use either column numbers or column names.
     Selecting columns by name overrides `-H` and emits a warning (unless `--quiet`).
 6. The CSV parser requires all lines to have the same number of fields/columns.
     Even lines containing only spaces will cause an error.
@@ -165,7 +165,7 @@ $ csvtk -h
 
 csvtk -- a cross-platform, efficient and practical CSV/TSV toolkit
 
-Version: 0.39.1
+Version: 0.40.0
 
 Author: Wei Shen <shenwei356@gmail.com>
 
@@ -179,7 +179,7 @@ Attention:
   3. Column names should be unique.
   4. By default, lines starting with "#" are ignored. If the header row
      starts with "#", set flag "-C" to another uncommon symbol, e.g. '$'.
-  5. Do not mix field (column) numbers and names when specifying columns to operate on.
+  5. Within a field selection, use either column numbers or column names.
      Selecting columns by name overrides "-H" and emits a warning (unless --quiet).
   6. The CSV parser requires all lines to have the same number of fields/columns.
      Even lines containing only spaces will cause an error.
@@ -479,8 +479,8 @@ A,C
 B,C
 a,b
 a,c
-b,c
 a,d
+b,c
 b,d
 c,d
 
@@ -603,6 +603,7 @@ Examples
 
         $ csvtk pretty names.csv
         id   first_name   last_name   username
+        --   ----------   ---------   --------
         11   Rob          Pike        rob
         2    Ken          Thompson    ken
         4    Robert       Griesemer   gri
@@ -611,6 +612,7 @@ Examples
 
         $ csvtk pretty  names.reorder.csv
         last_name   username   id   first_name
+        ---------   --------   --   ----------
         Pike        rob        11   Rob
         Thompson    ken        2    Ken
         Griesemer   gri        4    Robert
@@ -619,6 +621,7 @@ Examples
 
         $ csvtk pretty  names.with-unmatched-colname.csv
         id2   First_name   Last_name    Username   col
+        ---   ----------   ----------   --------   ---
         22    Rob33        Pike222      rob111     abc
         44    Ken33        Thompson22   ken111     def
 
@@ -1206,7 +1209,7 @@ Example
         +----+------------+-----------+----------+
         
         $ echo | csvtk csv2rst -H
-        [ERRO] xopen: no content
+        [WARN] no data found in file: -
         
         $ echo "a" | csvtk csv2rst -H
         +---+
@@ -1271,7 +1274,7 @@ Examples
 
 1. Single input
 
-        $ csvtk csv2xlsx ../testdata/names.csv -o output.xlsx
+        $ csvtk csv2xlsx testdata/names.csv -o output.xlsx
         
         # check content
 
@@ -1282,12 +1285,12 @@ Examples
         $ csvtk xlsx2csv output.xlsx | md5sum 
         8e9d38a012cb02279a396a2f2dbbbca9  -
         
-        $ csvtk cut -f 1-  ../testdata/names.csv | md5sum 
+        $ csvtk cut -f 1- testdata/names.csv | md5sum
         8e9d38a012cb02279a396a2f2dbbbca9  -
     
 2. Merging multiple CSV/TSV files into one .xlsx file.
 
-        $ csvtk csv2xlsx ../testdata/names*.csv -o output.xlsx
+        $ csvtk csv2xlsx testdata/names*.csv -o output.xlsx
         
         $ csvtk xlsx2csv -a output.xlsx
         index   sheet
@@ -1660,7 +1663,7 @@ Examples
         -             3          4
         
         $ cat testdata/names.csv | csvtk nrow -H
-        3
+        6
         
         $ cat testdata/names.csv | csvtk ncol -H
         4
@@ -1701,6 +1704,7 @@ Examples
             | csvtk filter -f "id>0" \
             | csvtk pretty
         id   first_name   last_name   username
+        --   ----------   ---------   --------
         11   Rob          Pike        rob
         2    Ken          Thompson    ken
         4    Robert       Griesemer   gri
@@ -1852,7 +1856,7 @@ Examples:
 1. Array expressions using `in` with numbers or strings (**case sensitive**)
 
         $ cat testdata/names.csv | csvtk filter2 -f '$first_name in ("Ken", "Rob", "robert")'
-        id,first_name,last_name,username\
+        id,first_name,last_name,username
         11,Rob,Pike,rob
         2,Ken,Thompson,ken
 
@@ -2111,30 +2115,30 @@ Flags:
 Examples
 
 ```
-$ csvtk xlsx2csv date.xlsx | csvtk pretty 
+$ csvtk xlsx2csv testdata/date.xlsx | csvtk pretty
 data                  value
 -------------------   -----
-2021-08-25 11:24:21   1
-08/25/21 11:24 p8     2
+2021-08-25 11:24:22   1
+08/25/21 11:24 AM     2
 NA                    3
                       4
 
-$ csvtk xlsx2csv date.xlsx  \
+$ csvtk xlsx2csv testdata/date.xlsx  \
     | csvtk fmtdate --format "YYYY-MM-DD hh:mm:ss" \
     | csvtk pretty 
 data                  value
 -------------------   -----
-2021-08-25 11:24:21   1
+2021-08-25 11:24:22   1
 2021-08-25 11:24:00   2
                       3
                       4
 
-$ csvtk xlsx2csv date.xlsx  \
+$ csvtk xlsx2csv testdata/date.xlsx  \
     | csvtk fmtdate --format "YYYY-MM-DD hh:mm:ss" -k \
     | csvtk pretty 
 data                  value
 -------------------   -----
-2021-08-25 11:24:21   1
+2021-08-25 11:24:22   1
 2021-08-25 11:24:00   2
 NA                    3
                       4
@@ -2218,6 +2222,7 @@ examples
 
         $ csvtk pretty teachers.csv
         lab                     teacher   class
+        ---------------------   -------   -----------------
         computational biology   Tom       Bioinformatics
         computational biology   Tom       Statistics
         computational biology   Rob       Bioinformatics
@@ -2233,6 +2238,7 @@ examples
             | csvtk pretty
 
         lab                     teacher
+        ---------------------   -----------
         computational biology   Tom; Rob
         sequencing center       Jerry; Nick
 
@@ -2242,6 +2248,7 @@ examples
             | csvtk pretty
 
         class               teacher
+        -----------------   ---------------
         Statistics          Tom
         Bioinformatics      Tom, Rob, Jerry
         Molecular Biology   Nick
@@ -2254,6 +2261,7 @@ examples
             | csvtk pretty
 
         teacher   lab                     class
+        -------   ---------------------   -------------------------------
         Tom       computational biology   Bioinformatics; Statistics
         Rob       computational biology   Bioinformatics
         Jerry     sequencing center       Bioinformatics
@@ -2288,8 +2296,9 @@ Examples
         $ cat testdata/names.csv \
             | csvtk freq -f first_name | csvtk pretty
         first_name   frequency
-        Ken          1
+        ----------   ---------
         Rob          1
+        Ken          1
         Robert       3
 
 1. sort by frequency. You can also use `csvtk sort` with more sorting options
@@ -2298,6 +2307,7 @@ Examples
             | csvtk freq -f first_name -n -r \
             | csvtk pretty
         first_name   frequency
+        ----------   ---------
         Robert       3
         Ken          1
         Rob          1
@@ -2308,6 +2318,7 @@ Examples
             | csvtk freq -f first_name -k \
             | csvtk pretty
         first_name   frequency
+        ----------   ---------
         Ken          1
         Rob          1
         Robert       3
@@ -2318,20 +2329,21 @@ Examples
             | csvtk freq -f first_name,last_name \
             | csvtk pretty
         first_name   last_name   frequency
-        Robert       Abel        1
-        Ken          Thompson    1
+        ----------   ---------   ---------
         Rob          Pike        1
-        Robert       Thompson    1
+        Ken          Thompson    1
         Robert       Griesemer   1
+        Robert       Thompson    1
+        Robert       Abel        1
 
 1. data without a header row
 
-        $ cat testdata/ testdata/digitals.tsv \
+        $ cat testdata/digitals.tsv \
             | csvtk -t -H freq -f 1
-        8       1
-        1       1
-        4       1
-        7       1
+        4	1
+        1	1
+        7	1
+        8	1
 
 ## gather
 
@@ -2466,7 +2478,7 @@ Flags:
   -h, --help                  help for grep
   -i, --ignore-case           ignore case
   -v, --invert                invert match
-  -n, --line-number           print the line number as the first column ("n")
+  -n, --line-number           print the line number as the first column ("row")
   -N, --no-highlight          no highlight
   -p, --pattern strings       query pattern (multiple values supported). Attention: use double quotation
                               marks for patterns containing commas, e.g., -p '"A{2,}"'
@@ -2484,11 +2496,12 @@ Matched parts will be ***highlighted***.
             | csvtk grep -f last_name -p Pike -p Abel \
             | csvtk pretty
         id   first_name   last_name   username
+        --   ----------   ---------   --------
         11   Rob          Pike        rob
         NA   Robert       Abel        123
         
         # another form of multiple keys 
-        $ csvtk grep -f last_name -p Pike,Abel,Tom
+        $ csvtk grep -f last_name -p Pike,Abel,Tom testdata/names.csv
 
 - By regular expression: `csvtk grep -f first_name -r -p Rob`
 
@@ -2496,6 +2509,7 @@ Matched parts will be ***highlighted***.
             | csvtk grep -f first_name -r -p Rob \
             | csvtk pretty
         id   first_name   last_name   username
+        --   ----------   ---------   --------
         11   Rob          Pike        rob
         4    Robert       Griesemer   gri
         1    Robert       Thompson    abc
@@ -2503,24 +2517,26 @@ Matched parts will be ***highlighted***.
 
 - By pattern list
 
-        $ csvtk grep -f first_name -P name_list.txt
+        $ printf '%s\n' Rob Robert > name_list.txt
+        $ csvtk grep -f first_name -P name_list.txt testdata/names.csv
         
-- Remove rows containing any missing data (NA):
+- Remove rows containing empty fields or the markers NA and N/A:
 
-        $ csvtk grep -F -f "*" -r -p "^$" -v 
+        $ csvtk grep -F -f "*" -r -p '^(|NA|N/A)$' -v testdata/names.csv
         
 - Show line number
 
-        $ cat names.csv \
+        $ cat testdata/names.csv \
             | csvtk pretty
         id   first_name   last_name   username
+        --   ----------   ---------   --------
         11   Rob          Pike        rob
         2    Ken          Thompson    ken
         4    Robert       Griesemer   gri
         1    Robert       Thompson    abc
         NA   Robert       Abel        123
 
-        $ cat names.csv \
+        $ cat testdata/names.csv \
             | csvtk grep -f first_name -r -i -p rob -n \
             | csvtk pretty
         row   id   first_name   last_name   username
@@ -2647,7 +2663,7 @@ Examples:
     shenwei,another
     Thompson,there
 
-    $ csvtk inter testdata/phones.csv testdata/region.csv
+    $ csvtk inter testdata/phones.csv testdata/region.csv | csvtk sort -k 1
     username
     gri
     ken
@@ -2720,6 +2736,7 @@ Examples:
         $ csvtk join -f 1 testdata/phones.csv testdata/region.csv \
             | csvtk pretty
         username   phone    region
+        --------   ------   ---------
         gri        11111    somewhere
         ken        22222    nowhere
         shenwei    999999   another
@@ -2729,8 +2746,9 @@ Examples:
         $ csvtk join -f 1 testdata/phones.csv testdata/region.csv --left-join \
             | csvtk pretty
         username   phone    region
+        --------   ------   ---------
         gri        11111    somewhere
-        rob        12345    
+        rob        12345
         ken        22222    nowhere
         shenwei    999999   another
 
@@ -2740,6 +2758,7 @@ Examples:
         $ csvtk join -f 1 testdata/phones.csv testdata/region.csv --left-join --na NA \
             | csvtk pretty
         username   phone    region
+        --------   ------   ---------
         gri        11111    somewhere
         rob        12345    NA
         ken        22222    nowhere
@@ -2753,6 +2772,7 @@ Examples:
         $ csvtk join -f 1 testdata/phones.csv testdata/region.csv --outer-join --na NA \
             | csvtk pretty
         username   phone    region
+        --------   ------   ---------
         gri        11111    somewhere
         rob        12345    NA
         ken        22222    nowhere
@@ -2764,6 +2784,7 @@ Examples:
         $ csvtk join -f "username;name"  testdata/phones.csv testdata/region.csv --left-join --na NA \
             | csvtk pretty
         username   phone    region
+        --------   ------   ---------
         gri        11111    somewhere
         rob        12345    NA
         ken        22222    nowhere
@@ -2829,32 +2850,32 @@ Examples:
 
         $ csvtk join -H testdata/{A,B,C}.f.csv -p \
             | csvtk pretty
-        key1   A.f.csv   A.f.csv   B.f.csv   B.f.csv   C.f.csv   C.f.csv
-        ----   -------   -------   -------   -------   -------   -------
-        a      x         1         x         3         x         5
-        b      y         2         y         4         y         6
+        key1   A.f.csv-c2   A.f.csv-c3   B.f.csv-c2   B.f.csv-c3   C.f.csv-c2   C.f.csv-c3
+        ----   ----------   ----------   ----------   ----------   ----------   ----------
+        a      x            1            x            3            x            5
+        b      y            2            y            4            y            6
 
 
         # trim file extention
         $ csvtk join -H testdata/{A,B,C}.f.csv -p -e \
             | csvtk pretty
-        key1   A.f   A.f   B.f   B.f   C.f   C.f
-        ----   ---   ---   ---   ---   ---   ---
-        a      x     1     x     3     x     5
-        b      y     2     y     4     y     6
+        key1   A.f-c2   A.f-c3   B.f-c2   B.f-c3   C.f-c2   C.f-c3
+        ----   ------   ------   ------   ------   ------   ------
+        a      x        1        x        3        x        5
+        b      y        2        y        4        y        6
 
         # use column 1 and 2 as keys
         $ csvtk join -H testdata/{A,B,C}.f.csv -p -e -f 1,2 \
             | csvtk pretty
-        key1   key2   A.f   B.f   C.f
-        ----   ----   ---   ---   ---
-        a      x      1     3     5
-        b      y      2     4     6
+        key1   key2   A.f-c3   B.f-c3   C.f-c3
+        ----   ----   ------   ------   ------
+        a      x      1        3        5
+        b      y      2        4        6
 
 
         # change column names furthor
         $ csvtk join -H testdata/{A,B,C}.f.csv -p -e -f 1,2 \
-            | csvtk rename2 -F -f '*' -p '\.f$' \
+            | csvtk rename2 -F -f '*' -p '\.f-c3$' \
             | csvtk pretty
         key1   key2   A   B   C
         ----   ----   -   -   -
@@ -2949,7 +2970,7 @@ Examples
         g,gri,11111
         r,rob,12345
         k,ken,22222
-        s,shenwei,99999
+        s,shenwei,999999
 
 ## mutate2
 
@@ -3033,10 +3054,10 @@ Example
         $ val=123 \
             && cat testdata/digitals.tsv \
             | csvtk mutate2 -t -H -e " $val "
-        4       5       6       123
-        1       2       3       123
-        7       8       0       123
-        8       1,000   4       123
+        4	5	6	123.00
+        1	2	3	123.00
+        7	8	0	123.00
+        8	1,000	4	123.00
 
 1. String concatenation
 
@@ -3044,6 +3065,7 @@ Example
             | csvtk mutate2 -n full_name -e ' $first_name + " " + $last_name ' \
             | csvtk pretty
         id   first_name   last_name   username   full_name
+        --   ----------   ---------   --------   ----------------
         11   Rob          Pike        rob        Rob Pike
         2    Ken          Thompson    ken        Ken Thompson
         4    Robert       Griesemer   gri        Robert Griesemer
@@ -3232,6 +3254,7 @@ Examples
             | csvtk mutate3 -n full_name -e ' $first_name + " " + $last_name ' \
             | csvtk pretty
         id   first_name   last_name   username   full_name
+        --   ----------   ---------   --------   ----------------
         11   Rob          Pike        rob        Rob Pike
         2    Ken          Thompson    ken        Ken Thompson
         4    Robert       Griesemer   gri        Robert Griesemer
@@ -3433,7 +3456,7 @@ group information is in the "Group" column.
 
         $ csvtk -t plot box testdata/grouped_data.tsv.gz -g "Group" -f "Length" \
             --height 3 --width 5 --horiz --title "Horiz box plot" \
-            > boxplot2.png`
+            > boxplot2.png
 
     ![boxplot2.png](testdata/figures/boxplot2.png)
 
@@ -3474,8 +3497,9 @@ Examples
 
 - example data
 
-        $ zcat testdata/grouped_data.tsv.gz | head -n 5 | csvtk -t pretty
+        $ zcat testdata/grouped_data.tsv.gz | sed -n '1,5p' | csvtk -t pretty
         Group     Length   GC Content
+        -------   ------   ----------
         Group A   97       57.73
         Group A   95       49.47
         Group A   97       49.48
@@ -3871,19 +3895,19 @@ Examples:
 1. Set min and max widths for all columns.
 
         $ csvtk pretty testdata/long.csv -w 5,25,0 -W 0,30,40 -m 1,2 -S round
-        ╭-------┬---------------------------┬------------------------------------------╮
-        |  id   |           name            | message                                  |
-        ├=======┼===========================┼==========================================┤
-        |   1   |        Donec Vitae        | Quis autem vel eum iure reprehenderit    |
-        |       |                           | qui in ea voluptate velit esse.          |
-        ├-------┼---------------------------┼------------------------------------------┤
-        |   2   |    Quaerat Voluptatem     | At vero eos et accusamus et iusto odio.  |
-        ├-------┼---------------------------┼------------------------------------------┤
-        |   3   |       Aliquam lorem       | Curabitur ullamcorper ultricies nisi.    |
-        |       |                           | Nam eget dui. Etiam rhoncus. Maecenas    |
-        |       |                           | tempus, tellus eget condimentum          |
-        |       |                           | rhoncus, sem quam semper libero.         |
-        ╰-------┴---------------------------┴------------------------------------------╯      
+        ╭───────┬───────────────────────────┬──────────────────────────────────────────╮
+        │  id   │           name            │ message                                  │
+        ├───────┼───────────────────────────┼──────────────────────────────────────────┤
+        │   1   │        Donec Vitae        │ Quis autem vel eum iure reprehenderit    │
+        │       │                           │ qui in ea voluptate velit esse.          │
+        ├───────┼───────────────────────────┼──────────────────────────────────────────┤
+        │   2   │    Quaerat Voluptatem     │ At vero eos et accusamus et iusto odio.  │
+        ├───────┼───────────────────────────┼──────────────────────────────────────────┤
+        │   3   │       Aliquam lorem       │ Curabitur ullamcorper ultricies nisi.    │
+        │       │                           │ Nam eget dui. Etiam rhoncus. Maecenas    │
+        │       │                           │ tempus, tellus eget condimentum          │
+        │       │                           │ rhoncus, sem quam semper libero.         │
+        ╰───────┴───────────────────────────┴──────────────────────────────────────────╯
 
 1. Clipping cells instead of wrapping
 
@@ -3964,6 +3988,7 @@ Examples:
             | csvtk rename -f 1-2 -n 姓名,电话 \
             | csvtk pretty 
         姓名      电话
+        -------   ------
         gri       11111
         rob       12345
         ken       22222
@@ -3975,6 +4000,7 @@ Examples:
             | csvtk rename -f 2,1 -n 电话,姓名 \
             | csvtk pretty
         姓名      电话
+        -------   ------
         gri       11111
         rob       12345
         ken       22222
@@ -4178,10 +4204,10 @@ Examples
         $ csvtk replace -t -f 2  -p "ID(.+)" -r "N: {nr}, alias: {kv}" -k alias.tsv  data.tsv
         [INFO] read key-value file: alias.tsv
         [INFO] 3 pairs of key-value loaded
-        name    id
-        A       N: 1, alias: Tom
-        B       N: 2, alias: Bob
-        C       N: 3, alias
+        name	id
+        A	N: 1, alias: Tom
+        B	N: 2, alias: Bob
+        C	N: 3, alias:
 
 ## round
 
@@ -4209,6 +4235,7 @@ Examples:
 
     $ cat testdata/floats.csv  | csvtk pretty
     a                        b
+    ----------------------   ------------------
     0.12345                  abc
     NA                       0.9999198549640733
     12.3                     e3
@@ -4217,6 +4244,7 @@ Examples:
     # one or more fields
     $ cat testdata/floats.csv | csvtk round -n 2 -f b | csvtk pretty 
     a                        b
+    ----------------------   --------
     0.12345                  abc
     NA                       1.00
     12.3                     e3
@@ -4225,6 +4253,7 @@ Examples:
     # all fields
     $ cat testdata/floats.csv | csvtk round -n 2 -a | csvtk pretty 
     a          b
+    --------   --------
     0.12       abc
     NA         1.00
     12.30      e3
@@ -4333,7 +4362,7 @@ $ cat players.csv | csvtk collapse -f 1 -v 3 -s ';' \
 gender   name      p1   p2   p3
 ------   -------   --   --   ---
 male     A;B;C     A    B    C
-female   a;b;c;d   a    b    c;
+female   a;b;c;d   a    b    c;d
 
 #
 $ echo -ne "taxid\tlineage\n9606\tEukaryota;Chordata;Mammalia;Primates;Hominidae;Homo;Homo sapiens\n"
@@ -4419,18 +4448,18 @@ Examples
             id,first_name,last_name,username
             2,Ken,Thompson,ken
             11,Rob,Pike,rob
-            NA,Robert,Abel,123
-            1,Robert,Thompson,abc
             4,Robert,Griesemer,gri
+            1,Robert,Thompson,abc
+            NA,Robert,Abel,123
 
     - in reverse alphabetical order (`key:r`)
 
             $ cat testdata/names.csv \
                 | csvtk sort -k first_name:r
             id,first_name,last_name,username
-            NA,Robert,Abel,123
-            1,Robert,Thompson,abc
             4,Robert,Griesemer,gri
+            1,Robert,Thompson,abc
+            NA,Robert,Abel,123
             11,Rob,Pike,rob
             2,Ken,Thompson,ken
 
@@ -4439,11 +4468,11 @@ Examples
             $ cat testdata/names.csv \
                 | csvtk sort -k id:n
             id,first_name,last_name,username
-            NA,Robert,Abel,123
             1,Robert,Thompson,abc
             2,Ken,Thompson,ken
             4,Robert,Griesemer,gri
             11,Rob,Pike,rob
+            NA,Robert,Abel,123
 
     - in natural order (`key:N`)
 
@@ -4499,9 +4528,9 @@ Examples
         id,first_name,last_name,username
         2,Ken,Thompson,ken
         11,Rob,Pike,rob
-        NA,Robert,Abel,123
         1,Robert,Thompson,abc
         4,Robert,Griesemer,gri
+        NA,Robert,Abel,123
         
 - By a range of columns: `csvtk sort -k 1-`, `csvtk sort -k 3-5`, `csvtk sort -k -3--5`.
 
@@ -4724,7 +4753,7 @@ Examples
 
 1. Test data
 
-        $ cat names.csv
+        $ cat testdata/names.csv
         id,first_name,last_name,username
         11,"Rob","Pike",rob
         2,Ken,Thompson,ken
@@ -4734,19 +4763,21 @@ Examples
 
 1. split according to `first_name`
 
-        $ csvtk split names.csv -f first_name
-        $ ls *.csv
-        names.csv  names-Ken.csv  names-Rob.csv  names-Robert.csv
+        $ csvtk split testdata/names.csv -f first_name -o by-first-name
+        $ ls -1 by-first-name
+        names-Ken.csv
+        names-Rob.csv
+        names-Robert.csv
 
-        $ cat names-Ken.csv
+        $ cat by-first-name/names-Ken.csv
         id,first_name,last_name,username
         2,Ken,Thompson,ken
 
-        $ cat names-Rob.csv
+        $ cat by-first-name/names-Rob.csv
         id,first_name,last_name,username
         11,Rob,Pike,rob
 
-        $ cat names-Robert.csv
+        $ cat by-first-name/names-Robert.csv
         id,first_name,last_name,username
         4,Robert,Griesemer,gri
         1,Robert,Thompson,abc
@@ -4754,16 +4785,21 @@ Examples
 
 1. split according to `first_name` and `last_name`
 
-        $ csvtk split names.csv -f first_name,last_name
-        $ ls *.csv
-        names.csv               names-Robert-Abel.csv       names-Robert-Thompson.csv
-        names-Ken-Thompson.csv  names-Robert-Griesemer.csv  names-Rob-Pike.csv
+        $ csvtk split testdata/names.csv -f first_name,last_name -o by-full-name
+        $ ls -1 by-full-name
+        names-Ken-Thompson.csv
+        names-Rob-Pike.csv
+        names-Robert-Abel.csv
+        names-Robert-Griesemer.csv
+        names-Robert-Thompson.csv
 
 1. split into chunks of at most 2 data records. The header row is written to every chunk.
 
-        $ csvtk split names.csv --nlines 2 -o chunks
-        $ ls chunks
-        names-1.csv  names-2.csv  names-3.csv
+        $ csvtk split testdata/names.csv --nlines 2 -o chunks
+        $ ls -1 chunks
+        names-1.csv
+        names-2.csv
+        names-3.csv
 
         $ cat chunks/names-1.csv
         id,first_name,last_name,username
@@ -4776,14 +4812,14 @@ Examples
 
 1. distribute records among 3 chunks in a round-robin manner.
 
-        $ csvtk split names.csv --nchunks 3 -o chunks
+        $ csvtk split testdata/names.csv --nchunks 3 -o round-robin
 
-        $ cat chunks/names-1.csv
+        $ cat round-robin/names-1.csv
         id,first_name,last_name,username
         11,Rob,Pike,rob
         1,Robert,Thompson,abc
 
-        $ cat chunks/names-2.csv
+        $ cat round-robin/names-2.csv
         id,first_name,last_name,username
         2,Ken,Thompson,ken
         NA,Robert,Abel,123
@@ -4815,13 +4851,11 @@ Examples
         4 directories, 3 files
 
 
-1. extreme example 1: lots (1M) of rows in groups
+1. Split 10 million records with the same key.
 
-        $ yes 2 | head -n 10000000 | gzip -c > t.gz
+        $ awk 'BEGIN {for (i = 0; i < 10000000; i++) print 2}' | gzip -c > t.gz
 
-        $ memusg -t csvtk -H split t.gz
-        elapsed time: 5.859s
-        peak rss: 41.45 MB
+        $ csvtk -H split t.gz
 
         # check
         $ zcat t-2.gz | wc -l
@@ -4831,13 +4865,11 @@ Examples
         $ zcat t.gz | md5sum
         f194afd7cecf645c0e3cce50c9bc526e  -
 
-1. extreme example 2: lots (10K) of groups
+1. Split records into 10,000 groups.
 
         $ seq 10000 | gzip -c > t2.gz
 
-        $ memusg -t csvtk -H split t2.gz  -o t2
-        elapsed time: 20.856s
-        peak rss: 23.77 MB
+        $ csvtk -H split t2.gz -o t2
 
         # check
         $ ls t2/*.gz | wc -l
@@ -4850,42 +4882,12 @@ Examples
     Since v0.31.0, the flag `-s/--prefix-as-subdir` can create subdirectories with prefixes of
     keys of length X, to avoid writing too many files in the output directory.
 
-        $ memusg -t csvtk -H split t2.gz -o t2 -s 3
-        elapsed time: 2.668s
-        peak rss: 1.79 GB
+        $ csvtk -H split t2.gz -o t2-prefix -s 3
+        $ find t2-prefix -name '*.gz' -print0 | xargs -0 zcat | sort -k 1,1n | md5sum
+        72d4ff27a28afbc066d5804999d5a504  -
 
-      $ fd .gz$ t2 | rush 'zcat {}' | sort -k 1,1n | md5sum
-      72d4ff27a28afbc066d5804999d5a504  -
-
-        $ tree t2/ | more
-        t2/
-        ├── 100
-        │   ├── t2-10000.gz
-        │   ├── t2-1000.gz
-        │   ├── t2-1001.gz
-        │   ├── t2-1002.gz
-        │   ├── t2-1003.gz
-        │   ├── t2-1004.gz
-        │   ├── t2-1005.gz
-        │   ├── t2-1006.gz
-        │   ├── t2-1007.gz
-        │   ├── t2-1008.gz
-        │   └── t2-1009.gz
-        ├── 101
-        │   ├── t2-1010.gz
-        │   ├── t2-1011.gz
-        ...
-        ├── t2-994.gz
-        ├── t2-995.gz
-        ├── t2-996.gz
-        ├── t2-997.gz
-        ├── t2-998.gz
-        ├── t2-999.gz
-        ├── t2-99.gz
-        └── t2-9.gz
-
-        901 directories, 10000 files
-
+        $ find t2-prefix -mindepth 1 -type d | wc -l
+        900
 
 
 ## splitxlsx
@@ -4935,6 +4937,7 @@ Examples
         # data of sheet "names"
         $ csvtk xlsx2csv accounts.xlsx | csvtk pretty
         id   first_name   last_name   username
+        --   ----------   ---------   --------
         11   Rob          Pike        rob
         2    Ken          Thompson    ken
         4    Robert       Griesemer   gri
@@ -4945,8 +4948,9 @@ Examples
 
         $ csvtk splitxlsx accounts.xlsx -n names -f first_name
 
-        $ ls accounts.*
-        accounts.split.xlsx  accounts.xlsx
+        $ ls -1 accounts.*
+        accounts.split.xlsx
+        accounts.xlsx
 
         $ csvtk splitxlsx -a accounts.split.xlsx
         index   sheet
@@ -4960,11 +4964,13 @@ Examples
         $ csvtk xlsx2csv accounts.split.xlsx -n Rob \
             | csvtk pretty
         id   first_name   last_name   username
+        --   ----------   ---------   --------
         11   Rob          Pike        rob
 
         $ csvtk xlsx2csv accounts.split.xlsx -n Robert \
             | csvtk pretty
         id   first_name   last_name   username
+        --   ----------   ---------   --------
         4    Robert       Griesemer   gri
         1    Robert       Thompson    abc
         NA   Robert       Abel        123
@@ -5134,7 +5140,7 @@ Examples
 
         $ cat testdata/digitals2.csv \
             | csvtk summary -f f4:sum
-        [ERRO] column 4 has non-digital data: N/A, you can use flag -i/--ignore-non-numbers to skip these data
+        [ERRO] column 4 has non-numeric data: N/A, you can use flag -i/--ignore-non-numbers to skip these data
 
         $ cat testdata/digitals2.csv \
             | csvtk summary -f f4:sum -i
@@ -5170,15 +5176,17 @@ Examples
         f4:sum,f5:sum
         21.50,118.00
 
-1. but remember not to mix column numbers and names
+1. Use column numbers and names in separate statistics selections.
 
         $ cat testdata/digitals2.csv \
             | csvtk summary -f f4:sum,5:sum -i
-        [ERRO] column "5" not existed in file: -
+        f4:sum,f5:sum
+        21.50,118.00
 
         $ cat testdata/digitals2.csv \
             | csvtk summary -f 4:sum,f5:sum -i
-        [ERRO] failed to parse f5 as a field number, you may mix the use of field numbers and column names
+        f4:sum,f5:sum
+        21.50,118.00
 
 1. groupby
 
@@ -5212,7 +5220,7 @@ Examples
         bar   6           1.83      0.75       1.25    2.00    1.83      2.00    1.00     3.00
         foo   4           2.62      1.80       1.38    2.25    2.62      3.50    1.00     5.00
 
-1. textual/numeric operations
+1. textual/numeric operations. The order of values returned by `uniq` may vary.
 
         $ cat testdata/digitals2.csv \
             | csvtk summary -i -g f1 -f f2:count,f2:first,f2:last,f2:rand,f2:collapse,f2:uniq,f2:countunique \
@@ -5220,7 +5228,7 @@ Examples
         f1    f2:count   f2:first   f2:last   f2:rand   f2:collapse                           f2:uniq     f2:countunique
         ---   --------   --------   -------   -------   -----------------------------------   ---------   --------------
         bar   7          xyz        xyz2      xyz2      xyz; xyz; xyz; xyz; xyz; xyz2; xyz2   xyz; xyz2   2
-        foo   5          bar        bar2      bar2      bar; bar2; bar2; bar; bar2            bar2; bar
+        foo   5          bar        bar2      bar2      bar; bar2; bar2; bar; bar2            bar; bar2   2
 
 1. mixed operations
 
@@ -5322,6 +5330,7 @@ Example:
     $ echo -ne "id,values,meta\n1,a;b,12\n2,c,23\n3,d;e;f,34\n" \
         | csvtk pretty
     id   values   meta
+    --   ------   ----
     1    a;b      12
     2    c        23
     3    d;e;f    34
@@ -5331,6 +5340,7 @@ Example:
         | csvtk unfold -f values -s ";" \
         | csvtk pretty
     id   values   meta
+    --   ------   ----
     1    a        12
     1    b        12
     2    c        23
@@ -5342,6 +5352,7 @@ Example:
         | csvtk unfold -f en,es -s ";" \
         | csvtk pretty
     key   en    es
+    ---   ---   ---
     foo   one   uno
     foo   two   due
 
@@ -5717,7 +5728,7 @@ Examples
 
 1. Monitor a TSV stream, print a histogram every 1000 records, wait indefinitely for updates
 
-        tail -f +0 input.tsv | csvtk -t watch -f MyField -p 1000 -
+        tail -n +1 -f input.tsv | csvtk -t watch -f MyField -p 1000 -
 
 
 
@@ -5730,12 +5741,16 @@ $ csvtk xlsx2csv -h
 
 convert XLSX to CSV format
 
+Date and time cells follow their Excel number formats. Other numeric values
+are exported as stored. Use --raw to export date and time serial numbers.
+
 Usage:
   csvtk xlsx2csv [flags]
 
 Flags:
   -h, --help                help for xlsx2csv
   -a, --list-sheets         list all sheets
+      --raw                 export raw cell values, including date and time serial numbers
   -i, --sheet-index int     Nth sheet to retrieve (default 1)
   -n, --sheet-name string   sheet to retrieve
 ```
@@ -5744,7 +5759,7 @@ Examples
 
 1. list all sheets
 
-        $ csvtk xlsx2csv ../testdata/accounts.xlsx -a
+        $ csvtk xlsx2csv testdata/accounts.xlsx -a
         index   sheet
         1       names
         2       phones
@@ -5752,7 +5767,7 @@ Examples
 
 1. retrieve sheet by index
 
-        $ csvtk xlsx2csv ../testdata/accounts.xlsx -i 3
+        $ csvtk xlsx2csv testdata/accounts.xlsx -i 3
         name,region
         ken,nowhere
         gri,somewhere
@@ -5761,12 +5776,28 @@ Examples
 
 1. retrieve sheet by name
 
-        $ csvtk xlsx2sv ../testdata/accounts.xlsx -n region
+        $ csvtk xlsx2csv testdata/accounts.xlsx -n region
         name,region
         ken,nowhere
         gri,somewhere
         shenwei,another
         Thompson,there
+
+1. Read formatted dates and times, or export the stored serial numbers with `--raw`.
+
+        $ csvtk xlsx2csv testdata/date.xlsx
+        data,value
+        2021-08-25 11:24:22,1
+        08/25/21 11:24 AM,2
+        NA,3
+        ,4
+
+        $ csvtk xlsx2csv --raw testdata/date.xlsx
+        data,value
+        44433.4752546296,1
+        44433.4752546296,2
+        NA,3
+        ,4
 
 
 

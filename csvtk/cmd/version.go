@@ -23,9 +23,10 @@ package cmd
 import (
 	"fmt"
 	"net/http"
-	"strings"
+	"path"
 
 	"github.com/spf13/cobra"
+	"golang.org/x/mod/semver"
 )
 
 // VERSION of csvtk
@@ -52,19 +53,29 @@ var versionCmd = &cobra.Command{
 		if err != nil {
 			checkError(fmt.Errorf("Network error"))
 		}
-		items := strings.Split(resp.Request.URL.String(), "/")
-		version := ""
-		if items[len(items)-1] == "" {
-			version = items[len(items)-2]
-		} else {
-			version = items[len(items)-1]
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			checkError(fmt.Errorf("checking for updates: %s", resp.Status))
 		}
-		if version == "v"+VERSION {
-			fmt.Printf("You are using the latest version of %s\n", app)
-		} else {
-			fmt.Printf("New version available: %s %s at %s\n", app, version, resp.Request.URL.String())
-		}
+		message, err := versionUpdateMessage("v"+VERSION, path.Base(resp.Request.URL.Path), resp.Request.URL.String())
+		checkError(err)
+		fmt.Println(message)
 	},
+}
+
+// versionUpdateMessage reports an update only when the published release is newer.
+func versionUpdateMessage(current, latest, releaseURL string) (string, error) {
+	if !semver.IsValid(latest) {
+		return "", fmt.Errorf("invalid release version: %q", latest)
+	}
+	switch semver.Compare(latest, current) {
+	case 1:
+		return fmt.Sprintf("New version available: csvtk %s at %s", latest, releaseURL), nil
+	case -1:
+		return fmt.Sprintf("Your version of csvtk is newer than the latest release (%s)", latest), nil
+	default:
+		return "You are using the latest version of csvtk", nil
+	}
 }
 
 func init() {

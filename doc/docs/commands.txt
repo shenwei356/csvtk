@@ -4,6 +4,7 @@ comb
 comma
 concat
 corr
+csv2html
 csv2json
 csv2md
 csv2rst
@@ -27,12 +28,16 @@ head
 headers
 inter
 join
+long2matrix
+matrix2long
 mutate
 mutate2
 mutate3
 ncol
 nrow
+paste
 plot
+plot bar
 plot box
 plot hist
 plot line

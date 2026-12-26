@@ -20,6 +20,10 @@
         - compute Shannon entropy directly from counts or proportions, even when the counts are too large to sum. Contributed by @Claniel. [#381](https://github.com/shenwei356/csvtk/pull/381)
     - `csvtk xlsx2csv/splitxlsx`:
         - **list and select sheets by their position in the workbook, starting at 1**. After sheets are deleted or reordered, a previously used number may select a different sheet, and the default now selects the first sheet in workbook order. Contributed by @jusbenny0. [#382](https://github.com/shenwei356/csvtk/pull/382)
+    - `csvtk xlsx2csv`:
+        - **export dates and times using their Excel formats** while preserving the stored precision of other numbers. Use `--raw` to export date and time serial numbers.
+    - `csvtk version`:
+        - report an update only when the latest published release is newer than the installed version.
     - `csvtk grep`:
         - remove the unused flag `--verbose`.
 - [csvtk v0.39.0](https://github.com/shenwei356/csvtk/releases/tag/v0.39.0)
