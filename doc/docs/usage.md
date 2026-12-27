@@ -3040,6 +3040,9 @@ Flags:
                             scientific notation
 ```
 
+`--after` and `--before` accept any input column name. When the name occurs
+more than once, `--after` uses the last occurrence and `--before` uses the first.
+
 Example
 
 1. Constants
@@ -3228,6 +3231,9 @@ Flags:
   -s, --numeric-as-string   treat even numeric fields as strings to avoid converting big numbers into
                             scientific notation
 ```
+
+`--after` and `--before` accept any input column name. When the name occurs
+more than once, `--after` uses the last occurrence and `--before` uses the first.
 
 Examples
 

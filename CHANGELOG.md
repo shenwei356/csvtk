@@ -1,29 +1,33 @@
 - [csvtk v0.40.0](https://github.com/shenwei356/csvtk/releases/tag/v0.40.0)
 [![Github Releases (by Release)](https://img.shields.io/github/downloads/shenwei356/csvtk/v0.40.0/total.svg)](https://github.com/shenwei356/csvtk/releases/tag/v0.40.0)
     - `csvtk`:
-        - warn whenever column names override `-H/--no-header-row`.
+        - consistently warn when selection by column name overrides `-H/--no-header-row`.
     - `csvtk filter/filter2/mutate2/mutate3/summary`:
         - **restore support for numbers with thousands separators such as `1,000` and `-1,234.5`**. Contributed by @Jetttyy777. [#378](https://github.com/shenwei356/csvtk/pull/378)
     - `csvtk filter2/mutate2/mutate3`:
-        - use `-s/--numeric-as-string` to preserve values such as `1,000` as text in expressions. [#378](https://github.com/shenwei356/csvtk/pull/378)
+        - preserve grouped numbers such as `1,000` as text in expressions when using `-s/--numeric-as-string`. [#378](https://github.com/shenwei356/csvtk/pull/378)
     - `csvtk filter2`:
-        - **make `len()` count Unicode characters instead of bytes**, consistent with `mutate2` and `mutate3`. [#377](https://github.com/shenwei356/csvtk/pull/377)
+        - **fix `len()` returning the byte count for multibyte text**. It now counts Unicode characters, consistent with `mutate2` and `mutate3`. Contributed by @youdie006. [#377](https://github.com/shenwei356/csvtk/pull/377)
     - `csvtk join`:
-        - in an outer join, append keys missing from the first table in first-seen order and preserve their original spelling with `-i/--ignore-case`. Contributed by @Claniel. [#379](https://github.com/shenwei356/csvtk/pull/379)
+        - fix unpredictable ordering and lowercased keys when an outer join adds keys found only in later tables. Added keys follow their first appearance and retain their original spelling with `-i/--ignore-case`. Contributed by @Claniel. [#379](https://github.com/shenwei356/csvtk/pull/379)
     - `csvtk mutate2/mutate3`:
-        - write an empty cell when an expression returns no value, for example when both operands of `??` are empty. Contributed by @Jetttyy777. [#380](https://github.com/shenwei356/csvtk/pull/380)
+        - fix the `%!s(<nil>)` output when an expression returns no value, for example when both operands of `??` are empty. The result is now an empty cell. Contributed by @Jetttyy777. [#380](https://github.com/shenwei356/csvtk/pull/380)
+        - fix `--after` and `--before` incorrectly reporting a missing column when the expression does not reference it. For repeated column names, `--after` uses the last occurrence and `--before` uses the first. Contributed by @Jetttyy777. [#385](https://github.com/shenwei356/csvtk/pull/385)
+    - `csvtk mutate3`:
+        - speed up evaluation and reduce allocations when the same combination of input column types recurs across rows. Contributed by @moorereason. [#376](https://github.com/shenwei356/csvtk/pull/376)
     - `csvtk comb`:
         - **make `-n 0` return the combinations of all sizes again**, as documented. Since v0.28.0, it only returned all items of each row. Contributed by @ardazeybek-dev. [#383](https://github.com/shenwei356/csvtk/pull/383)
     - `csvtk fix-quotes/space2tab`:
-        - use less memory when processing short lines and wide records. [#373](https://github.com/shenwei356/csvtk/pull/373)
+        - grow the line buffer on demand, reducing memory use for short lines even when `-b/--buffer-size` is large. Contributed by @moorereason. [#373](https://github.com/shenwei356/csvtk/pull/373)
+        - fix rejection of lines whose content exactly meets the `-b/--buffer-size` limit by excluding the line ending from the limit. [#373](https://github.com/shenwei356/csvtk/pull/373)
     - `csvtk summary`:
-        - compute Shannon entropy directly from counts or proportions, even when the counts are too large to sum. Contributed by @Claniel. [#381](https://github.com/shenwei356/csvtk/pull/381)
+        - fix incorrect Shannon entropy for raw counts or proportions that do not sum to 1, including counts whose sum overflows. Contributed by @Claniel. [#381](https://github.com/shenwei356/csvtk/pull/381)
     - `csvtk xlsx2csv/splitxlsx`:
-        - **list and select sheets by their position in the workbook, starting at 1**. After sheets are deleted or reordered, a previously used number may select a different sheet, and the default now selects the first sheet in workbook order. Contributed by @jusbenny0. [#382](https://github.com/shenwei356/csvtk/pull/382)
+        - **fix sheet numbering to follow workbook order**, starting at 1. After sheets are deleted or reordered, an existing numeric selection may point to a different sheet. The default selects the first sheet in workbook order. Contributed by @jusbenny0. [#382](https://github.com/shenwei356/csvtk/pull/382)
     - `csvtk xlsx2csv`:
-        - **export dates and times using their Excel formats** while preserving the stored precision of other numbers. Use `--raw` to export date and time serial numbers.
+        - **restore Excel date and time formatting** while preserving the stored precision of other numbers. Use the new `--raw` option to export date and time serial numbers.
     - `csvtk version`:
-        - report an update only when the latest published release is newer than the installed version.
+        - fix false update notifications when the installed version is newer than the latest published release. Report an error if the update check fails or returns an invalid release version.
     - `csvtk grep`:
         - remove the unused flag `--verbose`.
 - [csvtk v0.39.0](https://github.com/shenwei356/csvtk/releases/tag/v0.39.0)

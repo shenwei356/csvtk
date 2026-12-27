@@ -87,3 +87,21 @@ func TestMutateExpressionPosition(t *testing.T) {
 		}
 	}
 }
+
+// TestMutateExpressionPositionDuplicateAnchor checks the insertion order when an anchor repeats.
+func TestMutateExpressionPositionDuplicateAnchor(t *testing.T) {
+	input := writeAccuracyInput(t, "input.csv", "id,len,id\n1,10,9\n")
+	for _, command := range []string{"mutate2", "mutate3"} {
+		for _, tc := range []struct{ option, expression, want string }{
+			{"--after", "$1 * 2", "id,len,id,new\n1,10,9,2\n"},
+			{"--before", "$3 * 2", "new,id,len,id\n18,1,10,9\n"},
+		} {
+			t.Run(command+"/"+tc.option, func(t *testing.T) {
+				out, _ := runAccuracyCLI(t, command, "-n", "new", "-w", "0", "-e", tc.expression, tc.option, "id", input)
+				if out != tc.want {
+					t.Fatalf("got %q; want %q", out, tc.want)
+				}
+			})
+		}
+	}
+}

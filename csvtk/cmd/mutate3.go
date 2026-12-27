@@ -22,7 +22,6 @@ package cmd
 
 import (
 	"fmt"
-	"regexp"
 	"runtime"
 	"sort"
 	"strconv"
@@ -236,14 +235,10 @@ func doMutate3(config Config, opts mutate3Opts) {
 
 		var col string
 		var fieldTmp int
-		var _fields []int
-		var i int
-		var ok bool
 		var value string
 		var valueFloat float64
 		var result interface{}
-		var colnames2fileds map[string][]int // column name -> []field
-		var colnamesMap map[string]*regexp.Regexp
+		var namedFields map[string]int // expression column name to zero-based field index
 		var selectWithColnames bool
 		var record2 []string // for output
 		var bindings *expressionBindings
@@ -251,6 +246,7 @@ func doMutate3(config Config, opts mutate3Opts) {
 		var evalVM vm.VM
 		decimalFormat := fmt.Sprintf("%%.%df", opts.DecimalWidth)
 
+		at := opts.At
 		checkFirstLine := true
 		for record := range csvReader.Ch {
 			if record.Err != nil {
@@ -265,40 +261,22 @@ func doMutate3(config Config, opts mutate3Opts) {
 				parameters = make(map[string]interface{}, len(record.All))
 
 				if !config.NoHeaderRow || record.IsHeaderRow { // do not replace head line
-					// all columns, as --after and --before accept columns not used in the expression
-					colnames2fileds = make(map[string][]int, len(record.All))
-					for i, col = range record.All {
-						colnames2fileds[col] = append(colnames2fileds[col], i+1)
+					if selectWithColnames {
+						namedFields = make(map[string]int, len(record.Selected))
+						for i, name := range record.Selected {
+							namedFields[name] = record.Fields[i] - 1
+						}
 					}
-
-					colnamesMap = make(map[string]*regexp.Regexp, len(record.Selected))
-					for _, col = range record.Selected {
-						colnamesMap[col] = fuzzyField2Regexp(col)
-					}
+					at, err = mutateColumnPosition(record.All, at, opts.After, opts.Before, file)
+					checkError(err)
 
 					value = opts.Name
 					record2 = record.All
 					record2 = append(record2, value)
 
-					if opts.After != "" {
-						if _fields, ok = colnames2fileds[opts.After]; ok {
-							opts.At = _fields[len(_fields)-1] + 1
-						} else {
-							checkError(fmt.Errorf(`column "%s" not existed in file: %s`, opts.After, file))
-						}
-						copy(record2[opts.At:], record2[opts.At-1:len(record2)-1])
-						record2[opts.At-1] = value
-					} else if opts.Before != "" {
-						if _fields, ok = colnames2fileds[opts.Before]; ok {
-							opts.At = _fields[0]
-						} else {
-							checkError(fmt.Errorf(`column "%s" not existed in file: %s`, opts.Before, file))
-						}
-						copy(record2[opts.At:], record2[opts.At-1:len(record2)-1])
-						record2[opts.At-1] = value
-					} else if opts.At > 0 && opts.At <= len(record2) {
-						copy(record2[opts.At:], record2[opts.At-1:len(record2)-1])
-						record2[opts.At-1] = value
+					if at > 0 && at <= len(record2) {
+						copy(record2[at:], record2[at-1:len(record2)-1])
+						record2[at-1] = value
 					}
 
 					if !config.NoOutHeader {
@@ -332,10 +310,10 @@ func doMutate3(config Config, opts mutate3Opts) {
 					}
 				}
 			} else {
-				for col = range colnamesMap {
-					value = record.All[colnames2fileds[col][0]-1]
+				for name, index := range namedFields {
+					value = record.All[index]
 
-					col = "${" + col + "}"
+					col = "${" + name + "}"
 
 					if isNumberWithGrouping(value) {
 						if opts.DigitsAsString {
@@ -391,25 +369,9 @@ func doMutate3(config Config, opts mutate3Opts) {
 			record2 = record.All
 			record2 = append(record2, value)
 
-			if opts.After != "" {
-				if _fields, ok = colnames2fileds[opts.After]; ok {
-					opts.At = _fields[len(_fields)-1] + 1
-				} else {
-					checkError(fmt.Errorf(`column "%s" not existed in file: %s`, opts.After, file))
-				}
-				copy(record2[opts.At:], record2[opts.At-1:len(record2)-1])
-				record2[opts.At-1] = value
-			} else if opts.Before != "" {
-				if _fields, ok = colnames2fileds[opts.Before]; ok {
-					opts.At = _fields[0]
-				} else {
-					checkError(fmt.Errorf(`column "%s" not existed in file: %s`, opts.Before, file))
-				}
-				copy(record2[opts.At:], record2[opts.At-1:len(record2)-1])
-				record2[opts.At-1] = value
-			} else if opts.At > 0 && opts.At <= len(record2) {
-				copy(record2[opts.At:], record2[opts.At-1:len(record2)-1])
-				record2[opts.At-1] = value
+			if at > 0 && at <= len(record2) {
+				copy(record2[at:], record2[at-1:len(record2)-1])
+				record2[at-1] = value
 			}
 
 			checkError(writer.Write(record2))

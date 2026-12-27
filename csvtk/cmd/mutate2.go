@@ -226,14 +226,10 @@ Custom functions:
 
 			var col string
 			var fieldTmp int
-			var _fields []int
-			var i int
-			var ok bool
 			var value string
 			var valueFloat float64
 			var result interface{}
-			var colnames2fileds map[string][]int // column name -> []field
-			var colnamesMap map[string]*regexp.Regexp
+			var namedFields map[string]int // expression column name to zero-based field index
 			var selectWithColnames bool
 			var record2 []string // for output
 			var bindings *expressionBindings
@@ -252,38 +248,20 @@ Custom functions:
 					parameters = make(map[string]interface{}, len(record.All))
 
 					if !config.NoHeaderRow || record.IsHeaderRow { // do not replace head line
-						// all columns, as --after and --before accept columns not used in the expression
-						colnames2fileds = make(map[string][]int, len(record.All))
-						for i, col = range record.All {
-							colnames2fileds[col] = append(colnames2fileds[col], i+1)
+						if selectWithColnames {
+							namedFields = make(map[string]int, len(record.Selected))
+							for i, name := range record.Selected {
+								namedFields[name] = record.Fields[i] - 1
+							}
 						}
-
-						colnamesMap = make(map[string]*regexp.Regexp, len(record.Selected))
-						for _, col = range record.Selected {
-							colnamesMap[col] = fuzzyField2Regexp(col)
-						}
+						at, err = mutateColumnPosition(record.All, at, after, before, file)
+						checkError(err)
 
 						value = name
 						record2 = record.All
 						record2 = append(record2, value)
 
-						if after != "" {
-							if _fields, ok = colnames2fileds[after]; ok {
-								at = _fields[len(_fields)-1] + 1
-							} else {
-								checkError(fmt.Errorf(`column "%s" not existed in file: %s`, after, file))
-							}
-							copy(record2[at:], record2[at-1:len(record2)-1])
-							record2[at-1] = value
-						} else if before != "" {
-							if _fields, ok = colnames2fileds[before]; ok {
-								at = _fields[0]
-							} else {
-								checkError(fmt.Errorf(`column "%s" not existed in file: %s`, before, file))
-							}
-							copy(record2[at:], record2[at-1:len(record2)-1])
-							record2[at-1] = value
-						} else if at > 0 && at <= len(record2) {
+						if at > 0 && at <= len(record2) {
 							copy(record2[at:], record2[at-1:len(record2)-1])
 							record2[at-1] = value
 						}
@@ -319,10 +297,10 @@ Custom functions:
 						}
 					}
 				} else {
-					for col = range colnamesMap {
-						value = record.All[colnames2fileds[col][0]-1]
+					for name, index := range namedFields {
+						value = record.All[index]
 
-						col = "${" + col + "}"
+						col = "${" + name + "}"
 
 						if isNumberWithGrouping(value) {
 							if digitsAsString || containCustomFuncs {
@@ -379,23 +357,7 @@ Custom functions:
 				record2 = record.All
 				record2 = append(record2, value)
 
-				if after != "" {
-					if _fields, ok = colnames2fileds[after]; ok {
-						at = _fields[len(_fields)-1] + 1
-					} else {
-						checkError(fmt.Errorf(`column "%s" not existed in file: %s`, after, file))
-					}
-					copy(record2[at:], record2[at-1:len(record2)-1])
-					record2[at-1] = value
-				} else if before != "" {
-					if _fields, ok = colnames2fileds[before]; ok {
-						at = _fields[0]
-					} else {
-						checkError(fmt.Errorf(`column "%s" not existed in file: %s`, before, file))
-					}
-					copy(record2[at:], record2[at-1:len(record2)-1])
-					record2[at-1] = value
-				} else if at > 0 && at <= len(record2) {
+				if at > 0 && at <= len(record2) {
 					copy(record2[at:], record2[at-1:len(record2)-1])
 					record2[at-1] = value
 				}
@@ -406,6 +368,29 @@ Custom functions:
 			readerReport(&config, csvReader, file)
 		}
 	},
+}
+
+// mutateColumnPosition resolves a named insertion position once from the header.
+func mutateColumnPosition(header []string, at int, after, before, file string) (int, error) {
+	if after != "" {
+		// Insert after the last occurrence of the anchor.
+		for i := len(header) - 1; i >= 0; i-- {
+			if header[i] == after {
+				return i + 2, nil
+			}
+		}
+		return 0, fmt.Errorf(`column "%s" not existed in file: %s`, after, file)
+	}
+	if before != "" {
+		// Insert before the first occurrence of the anchor.
+		for i, name := range header {
+			if name == before {
+				return i + 1, nil
+			}
+		}
+		return 0, fmt.Errorf(`column "%s" not existed in file: %s`, before, file)
+	}
+	return at, nil
 }
 
 func init() {
