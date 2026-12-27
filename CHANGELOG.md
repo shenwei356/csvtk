@@ -1,8 +1,9 @@
 - [csvtk v0.40.0](https://github.com/shenwei356/csvtk/releases/tag/v0.40.0)
 [![Github Releases (by Release)](https://img.shields.io/github/downloads/shenwei356/csvtk/v0.40.0/total.svg)](https://github.com/shenwei356/csvtk/releases/tag/v0.40.0)
     - `csvtk`:
-        - consistently warn when selection by column name overrides `-H/--no-header-row`.
+        - **add `-Y/--keep-blank-lines` to read physical blank lines as empty records after detecting a single input column**. [#238](https://github.com/shenwei356/csvtk/issues/238)
         - **fix dropped records when reading back single-column CSV or TSV output**. Empty fields in such output are written as `""` so CSV readers preserve the record. Contributed by @rawsun007. [#238](https://github.com/shenwei356/csvtk/issues/238), [#386](https://github.com/shenwei356/csvtk/pull/386)
+        - consistently warn when selection by column name overrides `-H/--no-header-row`.
     - `csvtk filter/filter2/mutate2/mutate3/summary`:
         - **restore support for numbers with thousands separators such as `1,000` and `-1,234.5`**. Contributed by @Jetttyy777. [#378](https://github.com/shenwei356/csvtk/pull/378)
     - `csvtk filter2/mutate2/mutate3`:

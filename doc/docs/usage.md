@@ -12,12 +12,16 @@
 5. Within a field selection, use either column numbers or column names.
     Selecting columns by name overrides `-H` and emits a warning (unless `--quiet`).
 6. The CSV parser requires all lines to have the same number of fields/columns.
-    Even lines containing only spaces will cause an error.
+    - Even lines containing only spaces will cause an error.
     Use `-I/--ignore-illegal-row` to skip these lines if necessary.
-    Use `-E/--ignore-empty-row` to skip records whose fields are all empty,
+    - Blank lines between records are skipped by default. Use `-Y/--keep-blank-lines`
+      to read them as empty records after detecting a single input column.
+      Single-column output uses `""` for empty fields so they can be read back.
+    - Use `-E/--ignore-empty-row` to skip records whose fields are all empty,
     even if their widths differ. Skipped records do not determine the expected
     number of columns.
-    You can also use "csvtk fix" to fix files with different numbers of columns in rows.
+    
+    You can also use `csvtk fix` to fix files with different numbers of columns in rows.
 7. If double-quotes exist in fields not enclosed with double-quotes, e.g.,
 
         x,a "b" c,1
@@ -62,6 +66,21 @@ treating unreadable inputs as empty files.
 `csv2json`, `csv2rst`, `headers`, and `space2tab` write text fragments directly
 to buffered output to reduce temporary string allocations during formatting.
 
+
+### Blank lines in single-column input
+
+CSV and TSV readers skip physical blank lines between records by default. Use
+`-Y/--keep-blank-lines` to read them as empty records once the input has been
+detected as single-column. Blank lines before the first record are still
+skipped. The option also works with `-H`: the first data record establishes
+the column count. Blank lines inside quoted fields remain part of the field.
+Use `-E` to discard records whose fields are all empty. In single-column output,
+csvtk writes an empty field as `""` so it is preserved when read back.
+
+```sh
+printf 'value\na\n\nb\n' | csvtk nrow -Y
+# 3
+```
 
 ## Table of Contents
 
@@ -182,11 +201,14 @@ Attention:
   5. Within a field selection, use either column numbers or column names.
      Selecting columns by name overrides "-H" and emits a warning (unless --quiet).
   6. The CSV parser requires all lines to have the same number of fields/columns.
-     Even lines containing only spaces will cause an error.
-     Use '-I/--ignore-illegal-row' to skip these lines if necessary.
-     Use '-E/--ignore-empty-row' to skip records whose fields are all empty.
-     Skipped records do not determine the expected number of columns.
-     File I/O and decompression errors are not skipped.
+     - Even lines containing only spaces will cause an error.
+       Use '-I/--ignore-illegal-row' to skip these lines if necessary.
+     - Blank lines between records are skipped by default. Use "-Y/--keep-blank-lines"
+       to read them as empty records after detecting a single input column.
+       Single-column output uses "" for empty fields so they can be read back.
+     - Use '-E/--ignore-empty-row' to skip records whose fields are all empty.
+       Skipped records do not determine the expected number of columns.
+       File I/O and decompression errors are not skipped.
      You can also use "csvtk fix" to fix files with different numbers of columns in rows.
   7. If double-quotes exist in fields not enclosed with double-quotes, e.g.,
          x,a "b" c,1
@@ -316,6 +338,7 @@ Flags:
   -X, --infile-list string     file listing input files (one file per line); these are appended to files
                                from CLI arguments. Note that fewer than half of the subcommands support
                                >1 file.
+  -Y, --keep-blank-lines       read blank lines as empty records after detecting a single input column
   -l, --lazy-quotes            if given, a quote may appear in an unquoted field and a non-doubled quote
                                may appear in a quoted field
   -H, --no-header-row          specifies that the input CSV file does not have a header row
@@ -332,6 +355,7 @@ Flags:
 
 Use "csvtk [command] --help" for more information about a command.
 ```
+
 
 ## add-header
 

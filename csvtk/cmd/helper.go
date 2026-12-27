@@ -414,6 +414,7 @@ type Config struct {
 	OutFile string
 
 	IgnoreEmptyRow   bool
+	KeepBlankLines   bool // Preserve physical blank records after detecting a single input column.
 	IgnoreIllegalRow bool
 
 	QuoteAll bool
@@ -489,6 +490,7 @@ func getConfigs(cmd *cobra.Command) Config {
 		OutFile: getFlagString(cmd, "out-file"),
 
 		IgnoreEmptyRow:   getFlagBool(cmd, "ignore-empty-row"),
+		KeepBlankLines:   getFlagBool(cmd, "keep-blank-lines"),
 		IgnoreIllegalRow: getFlagBool(cmd, "ignore-illegal-row"),
 
 		QuoteAll:        getFlagBool(cmd, "quote-all"),
@@ -510,7 +512,7 @@ func (config Config) flushOutput(out interface{ Flush() error }) {
 }
 
 func newCSVReaderByConfig(config Config, file string) (*CSVReader, error) {
-	reader, err := NewCSVReader(file)
+	reader, err := newCSVReader(file, config.KeepBlankLines, config.CommentChar)
 	if err != nil {
 		return nil, err
 	}

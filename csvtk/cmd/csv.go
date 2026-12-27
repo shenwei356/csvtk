@@ -21,6 +21,7 @@
 package cmd
 
 import (
+	"bufio"
 	"encoding/csv"
 	"errors"
 	"fmt"
@@ -28,6 +29,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/shenwei356/xopen"
 )
@@ -56,7 +58,8 @@ type CSVReader struct {
 	NoHeaderRow   bool
 	ShowRowNumber bool
 
-	Reader *csv.Reader
+	Reader     *csv.Reader
+	blankLines *blankLineReader // Set only for readers with --keep-blank-lines.
 
 	Ch chan Record
 
@@ -69,8 +72,12 @@ type CSVReader struct {
 	omitSkippedRowNumbers bool  // Quiet readers count skipped rows without retaining their positions.
 }
 
-// NewCSVReader is
+// NewCSVReader opens a CSV input with the default parsing behavior.
 func NewCSVReader(file string) (*CSVReader, error) {
+	return newCSVReader(file, false, 0)
+}
+
+func newCSVReader(file string, keepBlankLines bool, comment rune) (*CSVReader, error) {
 	fh, err := xopen.Ropen(file)
 	if err != nil {
 		// if err == xopen.ErrNoContent {
@@ -80,17 +87,77 @@ func NewCSVReader(file string) (*CSVReader, error) {
 		return nil, err
 	}
 
-	reader := csv.NewReader(fh)
+	var source io.Reader = fh
+	var blankLines *blankLineReader
+	if keepBlankLines {
+		blankLines = &blankLineReader{source: bufio.NewReader(fh), comment: comment}
+		source = blankLines
+	}
+	reader := csv.NewReader(source)
 
 	ch := make(chan Record, 128)
 
 	csvReader := &CSVReader{
-		file:   file,
-		fh:     fh,
-		Reader: reader,
-		Ch:     ch,
+		file:       file,
+		fh:         fh,
+		Reader:     reader,
+		blankLines: blankLines,
+		Ch:         ch,
 	}
 	return csvReader, nil
+}
+
+// blankLineReader supplies at most one physical line per Read so csv.Reader
+// cannot buffer the start of the next record before CSVReader knows its width.
+// The parser still decides where each record ends, including quoted fields.
+type blankLineReader struct {
+	source       *bufio.Reader
+	comment      rune
+	recordStart  bool   // Convert a blank line only before any field has started.
+	continuation bool   // The next source chunk continues an oversized line.
+	pending      []byte // Unread portion of the source chunk or the quoted field.
+	pendingErr   error  // Report the source error after returning the pending bytes.
+}
+
+// Quoted empty records reuse the input line ending. Read only copies these bytes.
+var (
+	emptyFieldLF   = []byte("\"\"\n")
+	emptyFieldCRLF = []byte("\"\"\r\n")
+)
+
+// Read forwards a line or part of a long line, quoting standalone blank rows.
+func (r *blankLineReader) Read(p []byte) (int, error) {
+	if len(p) == 0 {
+		return 0, nil
+	}
+	if len(r.pending) == 0 {
+		line, err := r.source.ReadSlice('\n')
+		if r.recordStart && !r.continuation && len(line) > 0 {
+			switch string(line) {
+			case "\n":
+				line = emptyFieldLF
+				r.recordStart = false
+			case "\r\n":
+				line = emptyFieldCRLF
+				r.recordStart = false
+			default:
+				first, _ := utf8.DecodeRune(line)
+				// Comments can precede a record without starting its first field.
+				r.recordStart = r.comment != 0 && first == r.comment
+			}
+		}
+		r.continuation = err == bufio.ErrBufferFull
+		if r.continuation {
+			err = nil
+		}
+		r.pending, r.pendingErr = line, err
+	}
+	n := copy(p, r.pending)
+	r.pending = r.pending[n:]
+	if len(r.pending) == 0 {
+		return n, r.pendingErr
+	}
+	return n, nil
 }
 
 // ReadOption configures column selection and optional record limits.
@@ -180,6 +247,9 @@ func (csvReader *CSVReader) Read(opt ReadOption) {
 		// Limit parsing in the producer so prefix consumers can finish without
 		// leaving a blocked sender or reading another record from an open pipe.
 		for opt.MaxRecords == 0 || numRecords < opt.MaxRecords {
+			if csvReader.blankLines != nil {
+				csvReader.blankLines.recordStart = csvReader.Reader.FieldsPerRecord == 1
+			}
 			inferWidth := csvReader.Reader.FieldsPerRecord == 0
 			record, err = csvReader.Reader.Read()
 			if err == io.EOF {

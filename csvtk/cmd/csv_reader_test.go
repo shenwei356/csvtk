@@ -330,3 +330,32 @@ func TestCSVReaderDuplicateNameSelections(t *testing.T) {
 		}
 	}
 }
+
+// TestCSVReaderKeepBlankLines preserves blank records only after establishing one field.
+func TestCSVReaderKeepBlankLines(t *testing.T) {
+	long := strings.Repeat("x", 10000)
+	for _, tc := range []struct {
+		name  string
+		input string
+		args  []string
+		want  string
+	}{
+		{"default", "h\na\n\nb\n\n", nil, "h\na\nb\n"},
+		{"single column shorthand", "\nh\na\n\nb\n\n", []string{"-Y"}, "h\na\n\"\"\nb\n\"\"\n"},
+		{"two columns", "h,k\na,b\n\nc,d\n", []string{"--keep-blank-lines"}, "h\na\nc\n"},
+		{"no header", "\na\n\nb", []string{"--keep-blank-lines", "-H"}, "a\n\"\"\nb\n"},
+		{"only blank lines", "\n\n", []string{"--keep-blank-lines", "-H"}, ""},
+		{"ignore empty", "h\na\n\n\"\"\nb\n", []string{"--keep-blank-lines", "-E"}, "h\na\nb\n"},
+		{"comments and CRLF", "h\r\n$" + long + "\r\n\r\na\r\n", []string{"--keep-blank-lines", "-C", "$", "-t"}, "h\n\"\"\na\n"},
+		{"multiline field", "h\n\"" + long + "\n\n#text\nx\"\n\na\n", []string{"--keep-blank-lines"}, "h\n\"" + long + "\n\n#text\nx\"\n\"\"\na\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			input := writeAccuracyInput(t, "input.csv", tc.input)
+			args := append([]string{"cut", "-f", "1"}, tc.args...)
+			out, _ := runAccuracyCLI(t, append(args, input)...)
+			if out != tc.want {
+				t.Fatalf("got %q, want %q", out, tc.want)
+			}
+		})
+	}
+}

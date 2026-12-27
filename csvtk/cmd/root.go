@@ -51,11 +51,14 @@ Attention:
   5. Within a field selection, use either column numbers or column names.
      Selecting columns by name overrides "-H" and emits a warning (unless --quiet).
   6. The CSV parser requires all lines to have the same number of fields/columns.
-     Even lines containing only spaces will cause an error.
-     Use '-I/--ignore-illegal-row' to skip these lines if necessary.
-     Use '-E/--ignore-empty-row' to skip records whose fields are all empty.
-     Skipped records do not determine the expected number of columns.
-     File I/O and decompression errors are not skipped.
+     - Even lines containing only spaces will cause an error.
+       Use '-I/--ignore-illegal-row' to skip these lines if necessary.
+     - Blank lines between records are skipped by default. Use "-Y/--keep-blank-lines"
+       to read them as empty records after detecting a single input column.
+       Single-column output uses "" for empty fields so they can be read back.
+     - Use '-E/--ignore-empty-row' to skip records whose fields are all empty.
+       Skipped records do not determine the expected number of columns.
+       File I/O and decompression errors are not skipped.
      You can also use "csvtk fix" to fix files with different numbers of columns in rows.
   7. If double-quotes exist in fields not enclosed with double-quotes, e.g.,
          x,a "b" c,1
@@ -173,6 +176,7 @@ func init() {
 	RootCmd.PersistentFlags().BoolP("show-row-number", "Z", false, `show the row number as the first column, skipping the header row`)
 
 	RootCmd.PersistentFlags().BoolP("ignore-empty-row", "E", false, `ignore empty rows`)
+	RootCmd.PersistentFlags().BoolP("keep-blank-lines", "Y", false, "read blank lines as empty records after detecting a single input column")
 	RootCmd.PersistentFlags().BoolP("ignore-illegal-row", "I", false, `ignore illegal rows. You can also use 'csvtk fix' to fix files with different numbers of columns in rows`)
 	RootCmd.PersistentFlags().StringP("infile-list", "X", "", "file listing input files (one file per line); these are appended to files from CLI arguments. Note that fewer than half of the subcommands support >1 file.")
 
