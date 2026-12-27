@@ -19,7 +19,7 @@ type csvOutputOption struct {
 // writes every field quoted when quoteAll is requested.
 type csvOutputWriter struct {
 	*csv.Writer
-	quoted          *bufio.Writer
+	buf             *bufio.Writer // Shared with the standard writer, for records written here.
 	quoteAll        bool
 	immediateOutput bool         // Whether Write must make each record visible immediately.
 	flushOutput     func() error // Flushes a buffered or compressed destination, when present.
@@ -28,15 +28,14 @@ type csvOutputWriter struct {
 
 // newCSVOutputWriter retains downstream flushing when immediate output is enabled.
 func newCSVOutputWriter(out io.Writer, opt csvOutputOption) *csvOutputWriter {
-	w := &csvOutputWriter{Writer: csv.NewWriter(out), quoteAll: opt.QuoteAll}
+	// The standard writer uses a bufio.Writer as it is, so both write to one buffer in order.
+	buf := bufio.NewWriter(out)
+	w := &csvOutputWriter{Writer: csv.NewWriter(buf), buf: buf, quoteAll: opt.QuoteAll}
 	w.immediateOutput = opt.ImmediateOutput
 	if opt.ImmediateOutput {
 		if flusher, ok := out.(interface{ Flush() error }); ok {
 			w.flushOutput = flusher.Flush
 		}
-	}
-	if opt.QuoteAll {
-		w.quoted = bufio.NewWriter(out)
 	}
 	return w
 }
@@ -47,7 +46,8 @@ func (w *csvOutputWriter) Write(record []string) error {
 		return w.flushErr
 	}
 	var err error
-	if w.quoteAll {
+	// An unquoted record of one empty field is a blank line, which CSV readers skip.
+	if w.quoteAll || (len(record) == 1 && record[0] == "") {
 		err = w.writeQuotedRecord(record)
 	} else {
 		err = w.Writer.Write(record)
@@ -69,11 +69,11 @@ func (w *csvOutputWriter) writeQuotedRecord(record []string) error {
 	}
 	for i, field := range record {
 		if i > 0 {
-			if _, err := w.quoted.WriteRune(w.Comma); err != nil {
+			if _, err := w.buf.WriteRune(w.Comma); err != nil {
 				return err
 			}
 		}
-		if err := w.quoted.WriteByte('"'); err != nil {
+		if err := w.buf.WriteByte('"'); err != nil {
 			return err
 		}
 		for len(field) > 0 {
@@ -81,7 +81,7 @@ func (w *csvOutputWriter) writeQuotedRecord(record []string) error {
 			if i < 0 {
 				i = len(field)
 			}
-			if _, err := w.quoted.WriteString(field[:i]); err != nil {
+			if _, err := w.buf.WriteString(field[:i]); err != nil {
 				return err
 			}
 			field = field[i:]
@@ -91,16 +91,16 @@ func (w *csvOutputWriter) writeQuotedRecord(record []string) error {
 			var err error
 			switch field[0] {
 			case '"':
-				_, err = w.quoted.WriteString(`""`)
+				_, err = w.buf.WriteString(`""`)
 			case '\r':
 				if !w.UseCRLF {
-					err = w.quoted.WriteByte('\r')
+					err = w.buf.WriteByte('\r')
 				}
 			case '\n':
 				if w.UseCRLF {
-					_, err = w.quoted.WriteString("\r\n")
+					_, err = w.buf.WriteString("\r\n")
 				} else {
-					err = w.quoted.WriteByte('\n')
+					err = w.buf.WriteByte('\n')
 				}
 			}
 			if err != nil {
@@ -108,21 +108,21 @@ func (w *csvOutputWriter) writeQuotedRecord(record []string) error {
 			}
 			field = field[1:]
 		}
-		if err := w.quoted.WriteByte('"'); err != nil {
+		if err := w.buf.WriteByte('"'); err != nil {
 			return err
 		}
 	}
 	if w.UseCRLF {
-		_, err := w.quoted.WriteString("\r\n")
+		_, err := w.buf.WriteString("\r\n")
 		return err
 	}
-	return w.quoted.WriteByte('\n')
+	return w.buf.WriteByte('\n')
 }
 
 // Flush releases CSV data and, in immediate mode, the destination's buffers.
 func (w *csvOutputWriter) Flush() {
 	if w.quoteAll {
-		w.quoted.Flush()
+		w.buf.Flush()
 	} else {
 		w.Writer.Flush()
 	}
@@ -138,7 +138,7 @@ func (w *csvOutputWriter) Error() error {
 		return w.flushErr
 	}
 	if w.quoteAll {
-		_, err := w.quoted.Write(nil)
+		_, err := w.buf.Write(nil)
 		return err
 	}
 	return w.Writer.Error()
