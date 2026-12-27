@@ -57,7 +57,7 @@ Sort types:
   - N      : natural order       : -k 1:N   (e.g., "a9" should be in front of "a10")
   - d      : sort by date        : -k 1:d   (supports multiple date and time formats)
   - l      : Unicode text length : -k 1:l
-  - u      : custom levels       : -k 1:u -L levels.txt
+  - u      : custom levels       : -k 1:u -L 1:levels.txt
 
 Combinations:
   - All sort types can be used with "r" for reversing the order, e.g., -k 1:nr
@@ -79,7 +79,7 @@ Combinations:
 		levelsMap := make(map[string]map[string]int)
 		var items []string
 		for _, level := range levels {
-			items = strings.Split(level, ":")
+			items = strings.SplitN(level, ":", 2)
 			if len(items) != 2 {
 				checkError(fmt.Errorf("invalid level information format: %s", level))
 			}
