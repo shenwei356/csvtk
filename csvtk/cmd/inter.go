@@ -41,6 +41,7 @@ Attention:
   1. Fields in all files should be the same.
      If not, extract them to another file using "csvtk cut".
   2. An input without data rows makes the intersection empty; no output is written.
+  3. Rows are output in the order they first appear in the first file.
 
 `,
 	Run: func(cmd *cobra.Command, args []string) {
@@ -80,6 +81,7 @@ Attention:
 
 		keysMaps := make(map[string]bool, 10000)
 		valuesMaps := make(map[string][]string) // store selected columns of first file
+		var order []string                      // keys in first-file order, for deterministic output
 		var selectedColnames []string
 		var hasHeaderLine bool
 
@@ -129,6 +131,9 @@ Attention:
 				key = encodeFields(record.Selected, ignoreCase)
 
 				if firstFile {
+					if _, ok = keysMaps[key]; !ok {
+						order = append(order, key)
+					}
 					keysMaps[key] = false
 
 					valuesMaps[key] = record.Selected
@@ -175,8 +180,10 @@ Attention:
 		if hasHeaderLine && !config.NoOutHeader {
 			checkError(writer.Write(selectedColnames))
 		}
-		for key := range keysMaps {
-			checkError(writer.Write(valuesMaps[key]))
+		for _, key := range order {
+			if _, ok = keysMaps[key]; ok {
+				checkError(writer.Write(valuesMaps[key]))
+			}
 		}
 
 	},
