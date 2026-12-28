@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"math"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -21,6 +22,84 @@ func normalizeExpressionReferences(source string) (string, []string) {
 		return "${" + field + "}"
 	})
 	return source, fields
+}
+
+// textReferencePrefix marks references to the original text of a column.
+// Normalized references never start with "$$", so the keys cannot collide.
+const textReferencePrefix = "$"
+
+var reTextFunction = regexp.MustCompile(`^u?len\(`)
+
+// markTextReferences marks the column references in the arguments of len() and
+// ulen(), which measure the original text of a field. References elsewhere in
+// the expression keep their numeric values.
+func markTextReferences(source string) string {
+	var out strings.Builder
+	var quote byte
+	depth := 0 // Parentheses opened since the start of a len() or ulen() call.
+	for i := 0; i < len(source); {
+		if strings.HasPrefix(source[i:], "${") {
+			if end := strings.IndexByte(source[i:], '}'); end >= 0 {
+				if depth > 0 {
+					out.WriteString(textReferencePrefix)
+				}
+				out.WriteString(source[i : i+end+1])
+				i += end + 1
+				continue
+			}
+		}
+		n := 1
+		switch c := source[i]; {
+		case quote != 0:
+			if c == '\\' && i+1 < len(source) {
+				n = 2
+			} else if c == quote {
+				quote = 0
+			}
+		case c == '\'' || c == '"' || c == '`':
+			quote = c
+		case c == '[': // Brackets quote variable names in govaluate.
+			quote = ']'
+		case depth > 0 && c == '(':
+			depth++
+		case depth > 0 && c == ')':
+			depth--
+		case depth == 0:
+			if call := reTextFunction.FindString(source[i:]); call != "" {
+				depth, n = 1, len(call)
+			}
+		}
+		out.WriteString(source[i : i+n])
+		i += n
+	}
+	return out.String()
+}
+
+// setFieldParameters stores the value of a column under the references used in
+// an expression prepared by markTextReferences.
+func setFieldParameters(parameters map[string]interface{}, source, reference, value string, numericAsString, emptyAsNil bool) error {
+	var text interface{} = value
+	if value == "" && emptyAsNil {
+		text = nil
+	}
+	marked := textReferencePrefix + reference
+	n := strings.Count(source, marked)
+	if n > 0 {
+		parameters[marked] = text
+		if strings.Count(source, reference) == n {
+			return nil // Only the text is used.
+		}
+	}
+	if !numericAsString && isNumberWithGrouping(value) {
+		number, err := strconv.ParseFloat(removeComma(value), 64)
+		if err != nil {
+			return err
+		}
+		parameters[reference] = number
+		return nil
+	}
+	parameters[reference] = text
+	return nil
 }
 
 // expressionBindings gives column references stable identifiers, allowing a

@@ -109,6 +109,7 @@ Custom functions:
 
 		filterStr0 := filterStr
 		filterStr, fs := normalizeExpressionReferences(filterStr)
+		filterStr = markTextReferences(filterStr)
 
 		varSep := "__sep__"
 		fieldStr := strings.Join(fs, varSep)
@@ -219,7 +220,6 @@ Custom functions:
 			var N int64
 			var i int
 			var ok bool
-			var valueFloat float64
 			var colnames2fileds map[string][]int // column name -> []field
 			var colnamesMap map[string]*regexp.Regexp
 
@@ -278,21 +278,7 @@ Custom functions:
 						value = record.All[fieldTmp-1]
 						col = "${" + strconv.Itoa(fieldTmp) + "}"
 
-						if isNumberWithGrouping(value) {
-							if digitsAsString || containCustomFuncs {
-								parameters[col] = value
-							} else {
-								valueFloat, err = strconv.ParseFloat(removeComma(value), 64)
-								checkError(err)
-								parameters[col] = valueFloat
-							}
-						} else {
-							if value == "" && hasNullCoalescence {
-								parameters[col] = nil
-							} else {
-								parameters[col] = value
-							}
-						}
+						checkError(setFieldParameters(parameters, filterStr, col, value, digitsAsString, hasNullCoalescence))
 					}
 				} else {
 					for col = range colnamesMap {
@@ -300,21 +286,7 @@ Custom functions:
 
 						col = "${" + col + "}"
 
-						if isNumberWithGrouping(value) {
-							if digitsAsString || containCustomFuncs {
-								parameters[col] = value
-							} else {
-								valueFloat, err = strconv.ParseFloat(removeComma(value), 64)
-								checkError(err)
-								parameters[col] = valueFloat
-							}
-						} else {
-							if value == "" && hasNullCoalescence {
-								parameters[col] = nil
-							} else {
-								parameters[col] = value
-							}
-						}
+						checkError(setFieldParameters(parameters, filterStr, col, value, digitsAsString, hasNullCoalescence))
 					}
 				}
 

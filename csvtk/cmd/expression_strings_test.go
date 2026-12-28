@@ -151,3 +151,47 @@ func TestExpressionLenCountsCharacters(t *testing.T) {
 		}
 	}
 }
+
+// TestExpressionLenKeepsNumericFields checks that using len() or ulen() does not
+// turn the numeric fields in the rest of the expression into text.
+func TestExpressionLenKeepsNumericFields(t *testing.T) {
+	input := writeAccuracyInput(t, "input.csv", "seq,length,a,b\nACGT,4,10,9\nACG,4,2,30\nAC,2,\"1,000\",20\n")
+	for _, tc := range []struct {
+		filter string
+		seqs   []string
+	}{
+		{"len($seq) == $length", []string{"ACGT", "AC"}},
+		{"len($1) == $2", []string{"ACGT", "AC"}},
+		{"ulen($seq) == $length", []string{"ACGT", "AC"}},
+		{"len($seq) > 1 && $a > $b", []string{"ACGT", "AC"}},
+		{"$a > 5 && len($a) == 2", []string{"ACGT"}},
+		{"len($a) == 5", []string{"AC"}},
+		{`$a > $b && $seq != "len("`, []string{"ACGT", "AC"}},
+	} {
+		out, stderr := runAccuracyCLI(t, "filter2", "-f", tc.filter, input)
+		var got []string
+		for _, row := range parseAccuracyCSV(t, out)[1:] {
+			got = append(got, row[0])
+		}
+		if !reflect.DeepEqual(got, tc.seqs) {
+			t.Errorf("filter2 %s: got %q, want %q\nstderr: %s", tc.filter, got, tc.seqs, stderr)
+		}
+	}
+	for _, tc := range []struct {
+		expression string
+		values     []string
+	}{
+		{"len($seq) + $a", []string{"14.00", "5.00", "1002.00"}},
+		{"$a + $b + len($seq, $a)", []string{"25.00", "36.00", "1027.00"}},
+		{"(len($seq) - $length) * $a", []string{"0.00", "-2.00", "0.00"}},
+	} {
+		out, _ := runAccuracyCLI(t, "mutate2", "-n", "n", "-e", tc.expression, input)
+		var got []string
+		for _, row := range parseAccuracyCSV(t, out)[1:] {
+			got = append(got, row[4])
+		}
+		if !reflect.DeepEqual(got, tc.values) {
+			t.Errorf("mutate2 %s: got %q, want %q", tc.expression, got, tc.values)
+		}
+	}
+}
