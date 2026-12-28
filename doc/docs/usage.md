@@ -2303,6 +2303,10 @@ $ csvtk freq -h
 
 frequencies of selected fields
 
+By default, keys are listed in the order they first appear in the input.
+When sorting by frequency, keys with the same frequency are always listed
+in ascending key order. If both -n and -k are set, -n takes precedence.
+
 Usage:
   csvtk freq [flags]
 
@@ -2311,9 +2315,9 @@ Flags:
   -F, --fuzzy-fields    use fuzzy fields, e.g., -F -f "*name" or -F -f "id123*"
   -h, --help            help for freq
   -i, --ignore-case     ignore case
-  -r, --reverse         reverse order while sorting
-  -n, --sort-by-freq    sort by frequency
-  -k, --sort-by-key     sort by key
+  -r, --reverse         sort in descending order with -n or -k
+  -n, --sort-by-freq    sort by frequency in ascending order
+  -k, --sort-by-key     sort by key in lexicographic order, comparing fields left to right
 ```
 
 Examples

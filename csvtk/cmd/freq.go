@@ -40,6 +40,10 @@ var freqCmd = &cobra.Command{
 	Short: "frequencies of selected fields",
 	Long: `frequencies of selected fields
 
+By default, keys are listed in the order they first appear in the input.
+When sorting by frequency, keys with the same frequency are always listed
+in ascending key order. If both -n and -k are set, -n takes precedence.
+
 `,
 	Run: func(cmd *cobra.Command, args []string) {
 		config := getConfigs(cmd)
@@ -204,7 +208,7 @@ func init() {
 	freqCmd.Flags().StringP("fields", "f", "1", `select these fields as the key. e.g., -f 1,2 or -f columnA,columnB`)
 	freqCmd.Flags().BoolP("ignore-case", "i", false, `ignore case`)
 	freqCmd.Flags().BoolP("fuzzy-fields", "F", false, `use fuzzy fields, e.g., -F -f "*name" or -F -f "id123*"`)
-	freqCmd.Flags().BoolP("sort-by-freq", "n", false, `sort by frequency`)
-	freqCmd.Flags().BoolP("sort-by-key", "k", false, `sort by key`)
-	freqCmd.Flags().BoolP("reverse", "r", false, `reverse order while sorting`)
+	freqCmd.Flags().BoolP("sort-by-freq", "n", false, `sort by frequency in ascending order`)
+	freqCmd.Flags().BoolP("sort-by-key", "k", false, `sort by key in lexicographic order, comparing fields left to right`)
+	freqCmd.Flags().BoolP("reverse", "r", false, `sort in descending order with -n or -k`)
 }
