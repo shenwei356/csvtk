@@ -22,6 +22,7 @@ package cmd
 
 import (
 	"fmt"
+	"math"
 	"regexp"
 	"runtime"
 	"strings"
@@ -310,6 +311,13 @@ Special replacement symbols:
 					r = reTab.ReplaceAllString(r, "\t")
 
 					if replaceWithNR {
+						if nr < 0 {
+							// Only a matching field needs the out-of-range number.
+							if patternRegexp.MatchString(record.All[i]) {
+								checkError(fmt.Errorf("record number {nr} overflows; reduce --start-num or --incr-num"))
+							}
+							continue
+						}
 						r = reNR.ReplaceAllString(r, fmt.Sprintf(nrFormat, nr))
 					}
 
@@ -353,7 +361,13 @@ Special replacement symbols:
 				}
 				checkError(writer.Write(record.All))
 
-				nr += incrNum
+				if replaceWithNR && nr >= 0 {
+					if nr > math.MaxInt-incrNum {
+						nr = -1 // Subsequent record numbers are out of range.
+					} else {
+						nr += incrNum
+					}
+				}
 			}
 
 			readerReport(&config, csvReader, file)

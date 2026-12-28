@@ -20,6 +20,9 @@
         - reduce memory usage when intersecting large files, especially when few keys match across inputs. [#388](https://github.com/shenwei356/csvtk/pull/388)
     - `csvtk fold/freq`:
         - **keep groups in the order their keys first appear by default**, even when a key occurs again later in the input. Contributed by @dchaudhari7177. [#391](https://github.com/shenwei356/csvtk/pull/391)
+    - `csvtk replace`:
+        - fix `{nr}` and `{NR}` ignoring `--incr-num`. Contributed by @GGGODLIN. [#392](https://github.com/shenwei356/csvtk/pull/392)
+        - report an error if a replacement would insert an out-of-range `{nr}` or `{NR}` value. [#392](https://github.com/shenwei356/csvtk/pull/392)
     - `csvtk sort`:
         - fix custom sorting with `-L/--levels` when the level file path contains a colon, including Windows absolute paths. Contributed by @wangsingjiesoul. [#387](https://github.com/shenwei356/csvtk/pull/387)
     - `csvtk mutate2/mutate3`:

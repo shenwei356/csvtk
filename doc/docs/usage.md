@@ -4223,6 +4223,10 @@ Flags:
                                             replacement (default 1)
 ```
 
+`{nr}` and `{NR}` start at `--start-num` and advance by `--incr-num` for each
+data record, including records with no match. If a matching field needs a record
+number beyond the platform's integer range, `csvtk replace` reports an error.
+
 Examples
 
 - remove Chinese characters

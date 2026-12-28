@@ -2,6 +2,10 @@ package cmd
 
 import (
 	"fmt"
+	"math"
+	"os"
+	"os/exec"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -133,5 +137,23 @@ func TestReplaceIncrNum(t *testing.T) {
 		if out != tc.want {
 			t.Errorf("{%s}: %q, want %q", tc.symbol, out, tc.want)
 		}
+	}
+}
+
+// TestReplaceRecordNumberOverflow checks the last valid number and the first overflowing match.
+func TestReplaceRecordNumberOverflow(t *testing.T) {
+	input := writeAccuracyInput(t, "input.csv", "id\na\nb\na\n")
+	max := strconv.Itoa(math.MaxInt)
+	args := []string{"replace", "-p", "^a$", "-r", "{NR}", "--incr-num", max, input}
+	cmd := exec.Command(os.Args[0], append([]string{"-test.run=^TestCLIAccuracyHelper$", "--"}, args...)...)
+	cmd.Env = append(os.Environ(), "CSVTK_ACCURACY_HELPER=1")
+	if out, err := cmd.CombinedOutput(); err == nil || !strings.Contains(string(out), "record number {nr} overflows") {
+		t.Fatalf("expected record number overflow error, got %v, output %q", err, out)
+	}
+
+	input = writeAccuracyInput(t, "boundary.csv", "id\na\nb\n")
+	out, _ := runAccuracyCLI(t, "replace", "-p", "^a$", "-r", "{nr}", "-n", max, input)
+	if want := "id\n" + max + "\nb\n"; out != want {
+		t.Fatalf("got %q, want %q", out, want)
 	}
 }
