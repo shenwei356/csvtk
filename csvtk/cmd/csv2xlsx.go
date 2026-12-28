@@ -144,7 +144,8 @@ Attention:
 					// Validate XLSX limits and convert the zero-based CSV column index.
 					cell, err = excelize.CoordinatesToCellName(col+1, line)
 					checkError(err)
-					if formatNumbers {
+					// ParseFloat also accepts text such as 1_11, inf and 0x1p4.
+					if formatNumbers && reDigitals.MatchString(val) {
 						valFloat, err = strconv.ParseFloat(val, 64)
 						if err != nil {
 							err = xlsx.SetCellValue(sheet, cell, val)
