@@ -24,3 +24,20 @@ func TestFieldSelection(t *testing.T) {
 		}
 	}
 }
+
+// TestFuzzyFieldLiteralMetacharacters: only "*" is a wildcard in a fuzzy
+// field, other regexp metacharacters in a column name stay literal.
+func TestFuzzyFieldLiteralMetacharacters(t *testing.T) {
+	header := []string{"a.b1", "axb1", "value[1", "valuex1"}
+	for _, tc := range []struct {
+		spec string
+		want []int
+	}{
+		{"a.b*", []int{1}}, {"value[*", []int{3}}, {"a*b1", []int{1, 2}},
+	} {
+		got := newFieldSelection(tc.spec).resolve(header, true)
+		if !reflect.DeepEqual(got, tc.want) {
+			t.Fatalf("%q: got %v; want %v", tc.spec, got, tc.want)
+		}
+	}
+}
