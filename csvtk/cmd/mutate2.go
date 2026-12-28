@@ -24,7 +24,6 @@ import (
 	"fmt"
 	"regexp"
 	"runtime"
-	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -84,6 +83,9 @@ Custom functions:
     Unicode is supported, e.g., len("沈伟")==2
   - ulen(), length of Unicode strings/width of Unicode strings rendered
     to a terminal, e.g., len("沈伟")==2, ulen("沈伟")==4
+
+Column references in len() and ulen() arguments use the original cell text.
+References elsewhere still use numeric conversion unless -s is set.
 
 `,
 	Run: func(cmd *cobra.Command, args []string) {
@@ -177,21 +179,13 @@ Custom functions:
 			},
 		}
 
-		containCustomFuncs := false
-		for f := range functions {
-			if regexp.MustCompile(f + `\(.+\)`).MatchString(exprStr) {
-				containCustomFuncs = true
-				break
-			}
-		}
-
 		decimalWidth := getFlagNonNegativeInt(cmd, "decimal-width")
 		decimalFormat := fmt.Sprintf("%%.%df", decimalWidth)
 
 		digitsAsString := getFlagBool(cmd, "numeric-as-string")
 
 		exprStr, fs := normalizeExpressionReferences(exprStr)
-		exprStr = markTextReferences(exprStr)
+		exprStr, references, hasLengthCall := markTextReferences(exprStr)
 
 		varSep := "__sep__"
 		fieldStr := strings.Join(fs, varSep)
@@ -224,13 +218,10 @@ Custom functions:
 			})
 
 			var parameters map[string]interface{}
+			var fields []expressionField
 
-			var col string
-			var fieldTmp int
 			var value string
 			var result interface{}
-			var namedFields map[string]int // expression column name to zero-based field index
-			var selectWithColnames bool
 			var record2 []string // for output
 			var bindings *expressionBindings
 
@@ -243,17 +234,10 @@ Custom functions:
 				if checkFirstLine {
 					checkFirstLine = false
 
-					selectWithColnames = record.SelectWithColnames
-
-					parameters = make(map[string]interface{}, len(record.All))
+					fields = resolveExpressionFields(record, references, false)
+					parameters = make(map[string]interface{}, len(fields))
 
 					if !config.NoHeaderRow || record.IsHeaderRow { // do not replace head line
-						if selectWithColnames {
-							namedFields = make(map[string]int, len(record.Selected))
-							for i, name := range record.Selected {
-								namedFields[name] = record.Fields[i] - 1
-							}
-						}
 						at, err = mutateColumnPosition(record.All, at, after, before, file)
 						checkError(err)
 
@@ -274,37 +258,19 @@ Custom functions:
 					}
 				}
 
-				// prepare parameters
-				if !selectWithColnames {
-					for _, fieldTmp = range record.Fields {
-						value = record.All[fieldTmp-1]
-						col = "${" + strconv.Itoa(fieldTmp) + "}"
-
-						checkError(setFieldParameters(parameters, exprStr, col, value, digitsAsString, hasNullCoalescence))
-					}
-				} else {
-					for name, index := range namedFields {
-						value = record.All[index]
-
-						col = "${" + name + "}"
-
-						checkError(setFieldParameters(parameters, exprStr, col, value, digitsAsString, hasNullCoalescence))
-					}
+				for _, field := range fields {
+					checkError(field.bind(parameters, record.All[field.index], digitsAsString, hasNullCoalescence))
 				}
 
 				// Bind column values separately from the expression compiled for this input.
 				if bindings == nil {
-					bindings = newExpressionBindings(exprStr, parameters, false)
+					bindings = newExpressionBindings(exprStr, parameters, false, hasLengthCall)
 					expression = nil
 				}
 				source, boundParameters, err := bindings.prepare(parameters)
 				checkError(err)
 				if expression == nil || bindings.recompile {
-					if containCustomFuncs {
-						expression, err = govaluate.NewEvaluableExpressionWithFunctions(source, functions)
-					} else {
-						expression, err = govaluate.NewEvaluableExpression(source)
-					}
+					expression, err = govaluate.NewEvaluableExpressionWithFunctions(source, functions)
 					checkError(err)
 				}
 

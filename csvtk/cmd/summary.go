@@ -55,6 +55,8 @@ Attention:
   4. Values are stored only for the numeric or text operations requested for
      each field. Memory use still grows with the retained values and groups.
   5. The same input and --rand-seed give reproducible results for the rand operation.
+  6. uniq, unique, and collapse warn once if an input value contains the list
+     separator. Use -s to choose a separator absent from the values.
 
 Available operations:
  
@@ -225,6 +227,7 @@ Available operations:
 		fieldsD := []int{}
 		fieldsDUniq := []int{}
 		var numericFields, textFields []int // Store only values needed by the requested operations.
+		var separatorFields []int           // Check joined fields until the first warning.
 		var f int
 		var v float64
 		var e error
@@ -278,12 +281,16 @@ Available operations:
 					}
 				}
 				for _, f := range fieldsDUniq {
-					var numeric, text bool
+					var numeric, text, joinsValues bool
 					for _, op := range statsI[f] {
 						if _, ok := allStats[op]; ok {
 							numeric = true
 						} else {
 							text = true
+						}
+						switch op {
+						case "uniq", "unique", "collapse":
+							joinsValues = true
 						}
 					}
 					if numeric {
@@ -292,12 +299,23 @@ Available operations:
 					if text {
 						textFields = append(textFields, f)
 					}
+					if config.Verbose && joinsValues {
+						separatorFields = append(separatorFields, f)
+					}
 				}
 
 				if !config.NoHeaderRow || record.IsHeaderRow {
 					HeaderRow = record.All
 					hasHeaderLine = true
 					continue
+				}
+			}
+
+			for _, f := range separatorFields {
+				if strings.Contains(record.All[f-1], separater) {
+					log.Warningf("csvtk summary: column %d contains the list separator %q; use -s to choose a separator absent from the input values", f, separater)
+					separatorFields = nil
+					break
 				}
 			}
 

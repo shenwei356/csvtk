@@ -8,6 +8,9 @@
         - **restore support for numbers with thousands separators such as `1,000` and `-1,234.5`**. Contributed by @Jetttyy777. [#378](https://github.com/shenwei356/csvtk/pull/378)
     - `csvtk filter2/mutate2/mutate3`:
         - preserve grouped numbers such as `1,000` as text in expressions when using `-s/--numeric-as-string`. [#378](https://github.com/shenwei356/csvtk/pull/378)
+    - `csvtk filter2/mutate2`:
+        - **keep numeric comparisons and arithmetic working in expressions that use `len()` or `ulen()`**, while measuring the original text of their arguments. Contributed by @JRusak. [#389](https://github.com/shenwei356/csvtk/pull/389)
+        - handle spaces before length arguments, compact expressions with negative operands, and lengths of date-like text. Avoid rescanning the expression for every input row. [#389](https://github.com/shenwei356/csvtk/pull/389)
     - `csvtk filter2`:
         - **fix `len()` returning the byte count for multibyte text**. It now counts Unicode characters, consistent with `mutate2` and `mutate3`. Contributed by @youdie006. [#377](https://github.com/shenwei356/csvtk/pull/377)
     - `csvtk join`:
@@ -29,6 +32,8 @@
         - fix rejection of lines whose content exactly meets the `-b/--buffer-size` limit by excluding the line ending from the limit. [#373](https://github.com/shenwei356/csvtk/pull/373)
     - `csvtk summary`:
         - fix incorrect Shannon entropy for raw counts or proportions that do not sum to 1, including counts whose sum overflows. Contributed by @Claniel. [#381](https://github.com/shenwei356/csvtk/pull/381)
+        - sort the values returned by `uniq` and `unique` lexicographically for reproducible output. Contributed by @irvanmhndra. [#390](https://github.com/shenwei356/csvtk/pull/390)
+        - warn once when an input value for `uniq`, `unique`, or `collapse` contains the list separator. [#390](https://github.com/shenwei356/csvtk/pull/390)
     - `csvtk xlsx2csv/splitxlsx`:
         - **fix sheet numbering to follow workbook order**, starting at 1. After sheets are deleted or reordered, an existing numeric selection may point to a different sheet. The default selects the first sheet in workbook order. Contributed by @jusbenny0. [#382](https://github.com/shenwei356/csvtk/pull/382)
     - `csvtk xlsx2csv`:

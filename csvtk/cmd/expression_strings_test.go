@@ -163,6 +163,8 @@ func TestExpressionLenKeepsNumericFields(t *testing.T) {
 		{"len($seq) == $length", []string{"ACGT", "AC"}},
 		{"len($1) == $2", []string{"ACGT", "AC"}},
 		{"ulen($seq) == $length", []string{"ACGT", "AC"}},
+		{"ulen ($seq) == $length && len($seq) == $length", []string{"ACGT", "AC"}},
+		{"len ($a) == 5", []string{"AC"}},
 		{"len($seq) > 1 && $a > $b", []string{"ACGT", "AC"}},
 		{"$a > 5 && len($a) == 2", []string{"ACGT"}},
 		{"len($a) == 5", []string{"AC"}},
@@ -183,6 +185,7 @@ func TestExpressionLenKeepsNumericFields(t *testing.T) {
 	}{
 		{"len($seq) + $a", []string{"14.00", "5.00", "1002.00"}},
 		{"$a + $b + len($seq, $a)", []string{"25.00", "36.00", "1027.00"}},
+		{"len ($a) + len($seq)", []string{"6.00", "4.00", "7.00"}},
 		{"(len($seq) - $length) * $a", []string{"0.00", "-2.00", "0.00"}},
 	} {
 		out, _ := runAccuracyCLI(t, "mutate2", "-n", "n", "-e", tc.expression, input)
@@ -192,6 +195,36 @@ func TestExpressionLenKeepsNumericFields(t *testing.T) {
 		}
 		if !reflect.DeepEqual(got, tc.values) {
 			t.Errorf("mutate2 %s: got %q, want %q", tc.expression, got, tc.values)
+		}
+	}
+}
+
+// TestExpressionLenWithNegativeFields covers compact expressions, including
+// the literal fallback used when govaluate must validate a regular expression.
+func TestExpressionLenWithNegativeFields(t *testing.T) {
+	input := writeAccuracyInput(t, "signed.csv", "id,a,b,pattern\nab,-2,-1,a.*\nabc,-1,-2,a.*\nabcd,8,3,a.*\n")
+	for _, filter := range []string{"len($id)>1&&$a>$b", "len($id)>1&&$a>$b&&$id=~$pattern"} {
+		out, _ := runAccuracyCLI(t, "filter2", "-f", filter, input)
+		want := [][]string{{"id", "a", "b", "pattern"}, {"abc", "-1", "-2", "a.*"}, {"abcd", "8", "3", "a.*"}}
+		if got := parseAccuracyCSV(t, out); !reflect.DeepEqual(got, want) {
+			t.Errorf("filter2 %s: got %q, want %q", filter, got, want)
+		}
+	}
+	out, _ := runAccuracyCLI(t, "mutate2", "-n", "n", "-e", "len($id)+$a", input)
+	want := [][]string{{"id", "a", "b", "pattern", "n"}, {"ab", "-2", "-1", "a.*", "0.00"}, {"abc", "-1", "-2", "a.*", "2.00"}, {"abcd", "8", "3", "a.*", "12.00"}}
+	if got := parseAccuracyCSV(t, out); !reflect.DeepEqual(got, want) {
+		t.Errorf("mutate2: got %q, want %q", got, want)
+	}
+}
+
+// TestExpressionLenUsesDateText keeps date-shaped cells as text inside length calls.
+func TestExpressionLenUsesDateText(t *testing.T) {
+	input := writeAccuracyInput(t, "dates.csv", "date,id\n2021-01-02,abc\n")
+	for _, filter := range []string{`len($date) == 10`, `ulen($date) == 10 && $id =~ '^a'`} {
+		out, _ := runAccuracyCLI(t, "filter2", "-f", filter, input)
+		want := [][]string{{"date", "id"}, {"2021-01-02", "abc"}}
+		if got := parseAccuracyCSV(t, out); !reflect.DeepEqual(got, want) {
+			t.Errorf("filter2 %s: got %q, want %q", filter, got, want)
 		}
 	}
 }

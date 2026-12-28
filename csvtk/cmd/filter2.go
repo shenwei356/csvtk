@@ -84,6 +84,9 @@ Custom functions:
   - ulen(), length of Unicode strings/width of Unicode strings rendered
     to a terminal, e.g., len("沈伟")==2, ulen("沈伟")==4
 
+Column references in len() and ulen() arguments use the original cell text.
+References elsewhere still use numeric conversion unless -s is set.
+
 `,
 	Run: func(cmd *cobra.Command, args []string) {
 		config := getConfigs(cmd)
@@ -109,7 +112,7 @@ Custom functions:
 
 		filterStr0 := filterStr
 		filterStr, fs := normalizeExpressionReferences(filterStr)
-		filterStr = markTextReferences(filterStr)
+		filterStr, references, hasLengthCall := markTextReferences(filterStr)
 
 		varSep := "__sep__"
 		fieldStr := strings.Join(fs, varSep)
@@ -148,14 +151,6 @@ Custom functions:
 				}
 				return float64(n), nil
 			},
-		}
-
-		containCustomFuncs := false
-		for f := range functions {
-			if regexp.MustCompile(f + `\(.+\)`).MatchString(filterStr) {
-				containCustomFuncs = true
-				break
-			}
 		}
 
 		// -----------------------------------
@@ -211,19 +206,11 @@ Custom functions:
 			})
 
 			var parameters map[string]interface{}
+			var fields []expressionField
 
 			var flag bool
-			var col string
-			var fieldTmp int
-			var value string
 			var result interface{}
 			var N int64
-			var i int
-			var ok bool
-			var colnames2fileds map[string][]int // column name -> []field
-			var colnamesMap map[string]*regexp.Regexp
-
-			var selectWithColnames bool
 
 			var bindings *expressionBindings
 
@@ -236,29 +223,10 @@ Custom functions:
 				if checkFirstLine {
 					checkFirstLine = false
 
-					selectWithColnames = record.SelectWithColnames
-
-					parameters = make(map[string]interface{}, len(record.All))
+					fields = resolveExpressionFields(record, references, showRowNumber)
+					parameters = make(map[string]interface{}, len(fields))
 
 					if !config.NoHeaderRow || record.IsHeaderRow { // do not replace head line
-						colnames2fileds = make(map[string][]int, len(record.Selected))
-
-						colnamesMap = make(map[string]*regexp.Regexp, len(record.Selected))
-						for i, col = range record.Selected {
-							if showRowNumber {
-								if i == 0 {
-									continue
-								}
-								i--
-							}
-							if _, ok = colnames2fileds[col]; !ok {
-								colnames2fileds[col] = []int{record.Fields[i]}
-							} else {
-								colnames2fileds[col] = append(colnames2fileds[col], record.Fields[i])
-							}
-							colnamesMap[col] = fuzzyField2Regexp(col)
-						}
-
 						if config.NoOutHeader {
 							continue
 						}
@@ -272,37 +240,19 @@ Custom functions:
 
 				N++
 
-				// prepaire parameters
-				if !selectWithColnames {
-					for _, fieldTmp = range record.Fields {
-						value = record.All[fieldTmp-1]
-						col = "${" + strconv.Itoa(fieldTmp) + "}"
-
-						checkError(setFieldParameters(parameters, filterStr, col, value, digitsAsString, hasNullCoalescence))
-					}
-				} else {
-					for col = range colnamesMap {
-						value = record.All[colnames2fileds[col][0]-1]
-
-						col = "${" + col + "}"
-
-						checkError(setFieldParameters(parameters, filterStr, col, value, digitsAsString, hasNullCoalescence))
-					}
+				for _, field := range fields {
+					checkError(field.bind(parameters, record.All[field.index], digitsAsString, hasNullCoalescence))
 				}
 
 				// Bind column values separately from the expression compiled for this input.
 				if bindings == nil {
-					bindings = newExpressionBindings(filterStr, parameters, false)
+					bindings = newExpressionBindings(filterStr, parameters, false, hasLengthCall)
 					expression = nil
 				}
 				source, boundParameters, err := bindings.prepare(parameters)
 				checkError(err)
 				if expression == nil || bindings.recompile {
-					if containCustomFuncs {
-						expression, err = govaluate.NewEvaluableExpressionWithFunctions(source, functions)
-					} else {
-						expression, err = govaluate.NewEvaluableExpression(source)
-					}
+					expression, err = govaluate.NewEvaluableExpressionWithFunctions(source, functions)
 					checkError(err)
 				}
 

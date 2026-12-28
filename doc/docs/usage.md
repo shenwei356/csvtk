@@ -1818,6 +1818,9 @@ Custom functions:
   - ulen(), length of Unicode strings/width of Unicode strings rendered
     to a terminal, e.g., len("沈伟")==2, ulen("沈伟")==4
 
+Column references in len() and ulen() arguments use the original cell text.
+References elsewhere still use numeric conversion unless -s is set.
+
 Usage:
   csvtk filter2 [flags]
 
@@ -3048,6 +3051,9 @@ Custom functions:
     Unicode is supported, e.g., len("沈伟")==2
   - ulen(), length of Unicode strings/width of Unicode strings rendered
     to a terminal, e.g., len("沈伟")==2, ulen("沈伟")==4
+
+Column references in len() and ulen() arguments use the original cell text.
+References elsewhere still use numeric conversion unless -s is set.
 
 Usage:
   csvtk mutate2 [flags]
@@ -5118,6 +5124,8 @@ Attention:
   4. Values are stored only for the numeric or text operations requested for
      each field. Memory use still grows with the retained values and groups.
   5. The same input and --rand-seed give reproducible results for the rand operation.
+  6. uniq, unique, and collapse warn once if an input value contains the list
+     separator. Use -s to choose a separator absent from the values.
 
 Available operations:
 

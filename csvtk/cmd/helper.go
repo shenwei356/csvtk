@@ -802,6 +802,7 @@ func quoteGovaluateString(value string) string {
 type expressionPart struct {
 	text     string // Literal text or the parameter key for a column reference.
 	variable bool   // Whether text names a parameter to fill in for each row.
+	quoted   bool   // Whether a variable occurs inside quotes in the original expression.
 }
 
 // expressionTemplate records replacement locations once, so inserted column

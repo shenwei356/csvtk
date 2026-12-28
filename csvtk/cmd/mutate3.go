@@ -335,7 +335,7 @@ func doMutate3(config Config, opts mutate3Opts) {
 
 			// Bind column values separately from the expression compiled for this input.
 			if bindings == nil {
-				bindings = newExpressionBindings(opts.ExprStr, parameters, true)
+				bindings = newExpressionBindings(opts.ExprStr, parameters, true, false)
 				program = nil
 				programCache = newMutate3ProgramCache(parameters)
 			}

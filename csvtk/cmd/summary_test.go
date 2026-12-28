@@ -206,3 +206,31 @@ func TestSummaryUniqueOrder(t *testing.T) {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }
+
+// TestSummarySeparatorWarning covers ambiguous joined values and quiet mode.
+func TestSummarySeparatorWarning(t *testing.T) {
+	input := writeAccuracyInput(t, "separator.csv", "g,v,other\na,x||y,p|q\na,z,p|q\nb,x,p|q\nb,y||z,p|q\n")
+	for _, tc := range []struct {
+		name, fields, output string
+		extra                []string
+		warnings             int
+	}{
+		{"uniq", "v:uniq,v:unique", "g,v:uniq,v:unique\na,x||y||z,x||y||z\nb,x||y||z,x||y||z\n", nil, 1},
+		{"unique", "v:unique", "g,v:unique\na,x||y||z\nb,x||y||z\n", nil, 1},
+		{"collapse", "v:collapse", "g,v:collapse\na,x||y||z\nb,x||y||z\n", nil, 1},
+		{"count", "v:countunique", "g,v:countunique\na,2\nb,2\n", nil, 0},
+		{"other column", "other:uniq", "g,other:uniq\na,p|q\nb,p|q\n", nil, 0},
+		{"quiet", "v:uniq", "g,v:uniq\na,x||y||z\nb,x||y||z\n", []string{"--quiet"}, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			args := append([]string{"summary", "-g", "g", "-s", "||", "-f", tc.fields, input}, tc.extra...)
+			out, stderr := runAccuracyCLI(t, args...)
+			if out != tc.output {
+				t.Errorf("got %q, want %q", out, tc.output)
+			}
+			if got := strings.Count(stderr, `contains the list separator "||"`); got != tc.warnings {
+				t.Errorf("got %d separator warnings, want %d: %s", got, tc.warnings, stderr)
+			}
+		})
+	}
+}
