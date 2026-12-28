@@ -178,12 +178,14 @@ func doMutate3(config Config, opts mutate3Opts) {
 	normalized, fs := normalizeExpressionReferences(opts.ExprStr)
 	opts.ExprStr = normalized
 
+	hasReferences := len(fs) > 0
 	varSep := "__sep__"
-	fieldStr := strings.Join(fs, varSep)
+	fieldStr := "1"
+	if hasReferences {
+		fieldStr = strings.Join(fs, varSep)
+	}
 
 	hasNullCoalescence := reNullCoalescence.MatchString(opts.ExprStr)
-
-	var program *vm.Program
 
 	customFuncs := []expr.Option{
 		expr.Function(
@@ -242,9 +244,12 @@ func doMutate3(config Config, opts mutate3Opts) {
 		var selectWithColnames bool
 		var record2 []string // for output
 		var bindings *expressionBindings
+		var program *vm.Program
 		var programCache *mutate3ProgramCache
 		var evalVM vm.VM
 		decimalFormat := fmt.Sprintf("%%.%df", opts.DecimalWidth)
+		isConst := false
+		constValue := ""
 
 		at := opts.At
 		checkFirstLine := true
@@ -258,7 +263,9 @@ func doMutate3(config Config, opts mutate3Opts) {
 
 				selectWithColnames = record.SelectWithColnames
 
-				parameters = make(map[string]interface{}, len(record.All))
+				if hasReferences {
+					parameters = make(map[string]interface{}, len(record.All))
+				}
 
 				if !config.NoHeaderRow || record.IsHeaderRow { // do not replace head line
 					if selectWithColnames {
@@ -287,83 +294,92 @@ func doMutate3(config Config, opts mutate3Opts) {
 				}
 			}
 
-			// prepare parameters
-			if !selectWithColnames {
-				for _, fieldTmp = range record.Fields {
-					value = record.All[fieldTmp-1]
-					col = "${" + strconv.Itoa(fieldTmp) + "}"
-
-					if isNumberWithGrouping(value) {
-						if opts.DigitsAsString {
-							parameters[col] = value
-						} else {
-							valueFloat, err = strconv.ParseFloat(removeComma(value), 64)
-							checkError(err)
-							parameters[col] = valueFloat
-						}
-					} else {
-						if value == "" && hasNullCoalescence {
-							parameters[col] = nil
-						} else {
-							parameters[col] = value
-						}
-					}
-				}
+			if isConst {
+				value = constValue
 			} else {
-				for name, index := range namedFields {
-					value = record.All[index]
+				if hasReferences {
+					// prepare parameters
+					if !selectWithColnames {
+						for _, fieldTmp = range record.Fields {
+							value = record.All[fieldTmp-1]
+							col = "${" + strconv.Itoa(fieldTmp) + "}"
 
-					col = "${" + name + "}"
-
-					if isNumberWithGrouping(value) {
-						if opts.DigitsAsString {
-							parameters[col] = value
-						} else {
-							valueFloat, err = strconv.ParseFloat(removeComma(value), 64)
-							checkError(err)
-							parameters[col] = valueFloat
+							if isNumberWithGrouping(value) {
+								if opts.DigitsAsString {
+									parameters[col] = value
+								} else {
+									valueFloat, err = strconv.ParseFloat(removeComma(value), 64)
+									checkError(err)
+									parameters[col] = valueFloat
+								}
+							} else {
+								if value == "" && hasNullCoalescence {
+									parameters[col] = nil
+								} else {
+									parameters[col] = value
+								}
+							}
 						}
 					} else {
-						if value == "" && hasNullCoalescence {
-							parameters[col] = nil
-						} else {
-							parameters[col] = value
+						for name, index := range namedFields {
+							value = record.All[index]
+
+							col = "${" + name + "}"
+
+							if isNumberWithGrouping(value) {
+								if opts.DigitsAsString {
+									parameters[col] = value
+								} else {
+									valueFloat, err = strconv.ParseFloat(removeComma(value), 64)
+									checkError(err)
+									parameters[col] = valueFloat
+								}
+							} else {
+								if value == "" && hasNullCoalescence {
+									parameters[col] = nil
+								} else {
+									parameters[col] = value
+								}
+							}
 						}
 					}
 				}
-			}
 
-			// Bind column values separately from the expression compiled for this input.
-			if bindings == nil {
-				bindings = newExpressionBindings(opts.ExprStr, parameters, true, false)
-				program = nil
-				programCache = newMutate3ProgramCache(parameters)
-			}
-			source, boundParameters, err := bindings.prepare(parameters)
-			checkError(err)
-			if program == nil || bindings.recompile {
-				program, err = programCache.getOrCompile(bindings.kinds, bindings.literalRow, func() (*vm.Program, error) {
-					return expr.Compile(source, append([]expr.Option{expr.Env(boundParameters)}, customFuncs...)...)
-				})
+				// Bind column values separately from the expression compiled for this input.
+				if bindings == nil {
+					bindings = newExpressionBindings(opts.ExprStr, parameters, true, false)
+					programCache = newMutate3ProgramCache(parameters)
+				}
+				source, boundParameters, err := bindings.prepare(parameters)
 				checkError(err)
-			}
+				if program == nil || bindings.recompile {
+					program, err = programCache.getOrCompile(bindings.kinds, bindings.literalRow, func() (*vm.Program, error) {
+						return expr.Compile(source, append([]expr.Option{expr.Env(boundParameters)}, customFuncs...)...)
+					})
+					checkError(err)
+				}
 
-			// check result
-			result, err = evalVM.Run(program, boundParameters)
-			if err != nil {
-				checkError(fmt.Errorf("data: %s, err: %s", record.All, err))
-			}
-			switch result.(type) {
-			case nil:
-				value = ""
-			case bool:
-				value = fmt.Sprintf("%v", result)
-			case float32, float64:
-				value = fmt.Sprintf(decimalFormat, result)
-			case int, int32, int64:
-				value = fmt.Sprintf("%d", result)
-			default:
-				value = fmt.Sprintf("%s", result)
+				// check result
+				result, err = evalVM.Run(program, boundParameters)
+				if err != nil {
+					checkError(fmt.Errorf("data: %s, err: %s", record.All, err))
+				}
+				switch result.(type) {
+				case nil:
+					value = ""
+				case bool:
+					value = fmt.Sprintf("%v", result)
+				case float32, float64:
+					value = fmt.Sprintf(decimalFormat, result)
+				case int, int32, int64:
+					value = fmt.Sprintf("%d", result)
+				default:
+					value = fmt.Sprintf("%s", result)
+				}
+
+				if !hasReferences && isMutate3Constant(program) {
+					isConst, constValue = true, value
+				}
 			}
 
 			record2 = record.All
@@ -379,6 +395,18 @@ func doMutate3(config Config, opts mutate3Opts) {
 
 		readerReport(&config, csvReader, file)
 	}
+}
+
+func isMutate3Constant(program *vm.Program) bool {
+	if len(program.Bytecode) != 1 {
+		return false
+	}
+	switch program.Bytecode[0] {
+	// OpInt is defensive: expr v1.17.8 emits OpPush for root integer literals.
+	case vm.OpPush, vm.OpInt, vm.OpTrue, vm.OpFalse, vm.OpNil:
+		return true
+	}
+	return false
 }
 
 // Set a cap on the number of cached compiled programs.

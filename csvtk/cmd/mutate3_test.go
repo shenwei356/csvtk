@@ -1,12 +1,15 @@
 package cmd
 
 import (
+	"encoding/csv"
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/expr-lang/expr/vm"
 )
@@ -421,6 +424,255 @@ func TestMutate3ProgramCache(t *testing.T) {
 		want := "x,y,res\na,b,yes\n,b,b\na,1,yes\nc,d,d\n"
 		if string(got) != want {
 			t.Fatalf("got %q, want %q", string(got), want)
+		}
+	})
+}
+
+func runMutate3Test(t *testing.T, input string, config Config, opts mutate3Opts) string {
+	t.Helper()
+	dir := t.TempDir()
+	inPath := filepath.Join(dir, "in.csv")
+	outPath := filepath.Join(dir, "out.csv")
+	if err := os.WriteFile(inPath, []byte(input), 0o600); err != nil {
+		t.Fatalf("write input: %v", err)
+	}
+	if config.CommentChar == 0 {
+		config.CommentChar = '#'
+	}
+	if config.Delimiter == 0 {
+		config.Delimiter = ','
+	}
+	if config.OutDelimiter == 0 {
+		config.OutDelimiter = ','
+	}
+	if config.NumCPUs == 0 {
+		config.NumCPUs = runtime.NumCPU()
+	}
+	config.OutFile = outPath
+	opts.Files = []string{inPath}
+
+	doMutate3(config, opts)
+
+	got, err := os.ReadFile(outPath)
+	if err != nil {
+		t.Fatalf("read output: %v", err)
+	}
+	return string(got)
+}
+
+func TestMutate3ZeroColConstants(t *testing.T) {
+	input := "a,b\n1,x\nfoo,\n\"1,000\",2.5\n"
+	cases := []struct {
+		name         string
+		expr         string
+		decimalWidth int
+		wantCell     string
+	}{
+		{"string", `"const"`, 2, "const"},
+		{"empty_string", `""`, 2, ""},
+		{"integer", `42`, 2, "42"},
+		{"folded_arithmetic", `1 + 2`, 2, "3"},
+		{"float_w2", `3.14159`, 2, "3.14"},
+		{"float_w4", `3.14159`, 4, "3.1416"},
+		{"bool_true", `true`, 2, "true"},
+		{"bool_false", `false`, 2, "false"},
+		{"nil", `nil`, 2, ""},
+		{"folded_array", `[1, 2]`, 2, "[%!s(int=1) %!s(int=2)]"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := runMutate3Test(t, input, Config{}, mutate3Opts{
+				ExprStr:      tc.expr,
+				Name:         "tag",
+				DecimalWidth: tc.decimalWidth,
+			})
+			want := fmt.Sprintf("a,b,tag\n1,x,%s\nfoo,,%s\n\"1,000\",2.5,%s\n", tc.wantCell, tc.wantCell, tc.wantCell)
+			if got != want {
+				t.Fatalf("expr %s: got %q, want %q", tc.expr, got, want)
+			}
+		})
+	}
+}
+
+func TestMutate3ZeroColNonFolded(t *testing.T) {
+	input := "a,b\n1,x\nfoo,\n2,y\n"
+	cases := []struct {
+		name         string
+		expr         string
+		decimalWidth int
+		wantCell     string
+	}{
+		{"upper", `upper("hi")`, 2, "HI"},
+		{"len", `len("abc")`, 2, "3"},
+		{"ulen_w0", `ulen("沈伟")`, 0, "4"},
+		{"ulen_w2", `ulen("沈伟")`, 2, "4.00"},
+		{"nil_coalesce", `nil ?? "fallback"`, 2, "fallback"},
+		{"shenweiNULL_coalesce", `shenweiNULL ?? "fallback"`, 2, "fallback"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := runMutate3Test(t, input, Config{}, mutate3Opts{
+				ExprStr:      tc.expr,
+				Name:         "tag",
+				DecimalWidth: tc.decimalWidth,
+			})
+			want := fmt.Sprintf("a,b,tag\n1,x,%s\nfoo,,%s\n2,y,%s\n", tc.wantCell, tc.wantCell, tc.wantCell)
+			if got != want {
+				t.Fatalf("expr %s: got %q, want %q", tc.expr, got, want)
+			}
+		})
+	}
+
+	t.Run("now", func(t *testing.T) {
+		got := runMutate3Test(t, input, Config{}, mutate3Opts{
+			ExprStr: "now()",
+			Name:    "ts",
+		})
+		rows, err := csv.NewReader(strings.NewReader(got)).ReadAll()
+		if err != nil {
+			t.Fatalf("parse output CSV: %v\noutput:\n%s", err, got)
+		}
+		if len(rows) != 4 {
+			t.Fatalf("expected 4 rows, got %d: %q", len(rows), rows)
+		}
+		if wantHeader := []string{"a", "b", "ts"}; !reflect.DeepEqual(rows[0], wantHeader) {
+			t.Fatalf("header: got %q, want %q", rows[0], wantHeader)
+		}
+		wantPrefix := [][]string{{"1", "x"}, {"foo", ""}, {"2", "y"}}
+		for i, row := range rows[1:] {
+			if !reflect.DeepEqual(row[:2], wantPrefix[i]) {
+				t.Fatalf("row %d prefix: got %q, want %q", i+1, row[:2], wantPrefix[i])
+			}
+			fields := strings.Fields(row[2])
+			if len(fields) < 3 {
+				t.Fatalf("row %d timestamp: unexpected format %q", i+1, row[2])
+			}
+			if _, err := time.Parse("2006-01-02 15:04:05.999999999 -0700", strings.Join(fields[:3], " ")); err != nil {
+				t.Fatalf("row %d timestamp %q: %v", i+1, row[2], err)
+			}
+		}
+
+		manyRows := runMutate3Test(t, "a\n"+strings.Repeat("1\n", 2000), Config{}, mutate3Opts{
+			ExprStr: "now()",
+			Name:    "ts",
+		})
+		lines := strings.Split(strings.TrimSpace(manyRows), "\n")[1:]
+		if lines[0] == lines[len(lines)-1] {
+			t.Fatalf("now() appears frozen across %d rows: %q", len(lines), lines[0])
+		}
+	})
+}
+
+func TestMutate3ZeroColEdgeCases(t *testing.T) {
+	t.Run("header_only_invalid_expr", func(t *testing.T) {
+		got := runMutate3Test(t, "a,b\n", Config{}, mutate3Opts{
+			ExprStr: "1 +",
+			Name:    "tag",
+		})
+		want := "a,b,tag\n"
+		if got != want {
+			t.Fatalf("got %q, want %q", got, want)
+		}
+	})
+
+	t.Run("unreferenced_overflow_numeric", func(t *testing.T) {
+		got := runMutate3Test(t, "a,b\n1e999,x\n2e999,y\n", Config{}, mutate3Opts{
+			ExprStr: `"const"`,
+			Name:    "tag",
+		})
+		want := "a,b,tag\n1e999,x,const\n2e999,y,const\n"
+		if got != want {
+			t.Fatalf("got %q, want %q", got, want)
+		}
+	})
+
+	t.Run("no_header_row", func(t *testing.T) {
+		got := runMutate3Test(t, "1,x\n2,y\n3,z\n", Config{NoHeaderRow: true}, mutate3Opts{
+			ExprStr: `"const"`,
+		})
+		want := "1,x,const\n2,y,const\n3,z,const\n"
+		if got != want {
+			t.Fatalf("got %q, want %q", got, want)
+		}
+	})
+
+	t.Run("keep_blank_lines_single_column", func(t *testing.T) {
+		got := runMutate3Test(t, "a\nfoo\n\nbar\n", Config{KeepBlankLines: true}, mutate3Opts{
+			ExprStr: `"const"`,
+			Name:    "tag",
+		})
+		want := "a,tag\nfoo,const\n,const\nbar,const\n"
+		if got != want {
+			t.Fatalf("with header: got %q, want %q", got, want)
+		}
+
+		gotNoHeader := runMutate3Test(t, "foo\n\nbar\n", Config{NoHeaderRow: true, KeepBlankLines: true}, mutate3Opts{
+			ExprStr: `"const"`,
+		})
+		wantNoHeader := "foo,const\n,const\nbar,const\n"
+		if gotNoHeader != wantNoHeader {
+			t.Fatalf("without header: got %q, want %q", gotNoHeader, wantNoHeader)
+		}
+	})
+
+	t.Run("positional_insertion", func(t *testing.T) {
+		input := "a,b,c\n1,2,3\n4,5,6\n"
+		for _, tc := range []struct {
+			name string
+			opts mutate3Opts
+			want string
+		}{
+			{
+				name: "at_1",
+				opts: mutate3Opts{ExprStr: `"const"`, Name: "x", At: 1},
+				want: "x,a,b,c\nconst,1,2,3\nconst,4,5,6\n",
+			},
+			{
+				name: "at_2",
+				opts: mutate3Opts{ExprStr: `"const"`, Name: "x", At: 2},
+				want: "a,x,b,c\n1,const,2,3\n4,const,5,6\n",
+			},
+			{
+				name: "after_a",
+				opts: mutate3Opts{ExprStr: `"const"`, Name: "x", After: "a"},
+				want: "a,x,b,c\n1,const,2,3\n4,const,5,6\n",
+			},
+			{
+				name: "before_c",
+				opts: mutate3Opts{ExprStr: `"const"`, Name: "x", Before: "c"},
+				want: "a,b,x,c\n1,2,const,3\n4,5,const,6\n",
+			},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				got := runMutate3Test(t, input, Config{}, tc.opts)
+				if got != tc.want {
+					t.Fatalf("got %q, want %q", got, tc.want)
+				}
+			})
+		}
+	})
+
+	t.Run("wide_mixed_types_and_empty_cells", func(t *testing.T) {
+		input := strings.Join([]string{
+			"c1,c2,c3,c4,c5,c6,c7,c8,c9,c10,c11,c12,c13,c14,c15,c16,c17,c18,c19,c20",
+			"1,2.5,text,,\"1,000\",true,false,-3.14,0,a,b,,d,e,f,1e10,,h,i,j",
+			",text,99,3.5,hello,,42,world,\"2,000\",,x,y,z,1,2,3,4,5,6,",
+			"str_2,0,,\"\",-1,foo,bar,,baz,9,8,7,6,5,4,3,2,1,0,end",
+		}, "\n") + "\n"
+		got := runMutate3Test(t, input, Config{}, mutate3Opts{
+			ExprStr: `"const"`,
+			Name:    "tag",
+		})
+		want := strings.Join([]string{
+			"c1,c2,c3,c4,c5,c6,c7,c8,c9,c10,c11,c12,c13,c14,c15,c16,c17,c18,c19,c20,tag",
+			"1,2.5,text,,\"1,000\",true,false,-3.14,0,a,b,,d,e,f,1e10,,h,i,j,const",
+			",text,99,3.5,hello,,42,world,\"2,000\",,x,y,z,1,2,3,4,5,6,,const",
+			"str_2,0,,,-1,foo,bar,,baz,9,8,7,6,5,4,3,2,1,0,end,const",
+		}, "\n") + "\n"
+		if got != want {
+			t.Fatalf("got %q, want %q", got, want)
 		}
 	})
 }
