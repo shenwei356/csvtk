@@ -504,14 +504,13 @@ func init() {
 	allStats2["rand"] = func(s []string) string { return s[rand.Intn(len(s))] }
 	allStats2["uniq"] = func(s []string) string {
 		m := make(map[string]struct{}, len(s))
+		vs := make([]string, 0, len(s)) // In the order of first appearance.
 		for _, v := range s {
+			if _, ok := m[v]; ok {
+				continue
+			}
 			m[v] = struct{}{}
-		}
-		vs := make([]string, len(m))
-		i := 0
-		for v := range m {
-			vs[i] = v
-			i++
+			vs = append(vs, v)
 		}
 		return strings.Join(vs, separater)
 	}
