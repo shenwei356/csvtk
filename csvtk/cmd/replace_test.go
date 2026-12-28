@@ -113,3 +113,25 @@ func TestReplaceIndependentExclusions(t *testing.T) {
 		}
 	}
 }
+
+// TestReplaceIncrNum checks that every kind of record number advances by --incr-num.
+func TestReplaceIncrNum(t *testing.T) {
+	input := writeAccuracyInput(t, "input.csv", "key,value\nx,a\nx,b\ny,c\nx,d\n")
+	for _, tc := range []struct {
+		symbol, want string
+	}{
+		{"nr", "key,value\nx,10\nx,15\ny,20\nx,25\n"},
+		{"gnr", "key,value\nx,10\nx,15\ny,10\nx,20\n"},
+		{"enr", "key,value\nx,10\nx,10\ny,15\nx,10\n"},
+		{"rnr", "key,value\nx,10\nx,10\ny,15\nx,20\n"},
+	} {
+		args := []string{"replace", "-f", "value", "-p", ".+", "-r", "{" + tc.symbol + "}", "-n", "10", "--incr-num", "5"}
+		if tc.symbol != "nr" {
+			args = append(args, "-g", "key")
+		}
+		out, _ := runAccuracyCLI(t, append(args, input)...)
+		if out != tc.want {
+			t.Errorf("{%s}: %q, want %q", tc.symbol, out, tc.want)
+		}
+	}
+}

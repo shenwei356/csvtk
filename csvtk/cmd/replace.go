@@ -353,7 +353,7 @@ Special replacement symbols:
 				}
 				checkError(writer.Write(record.All))
 
-				nr++
+				nr += incrNum
 			}
 
 			readerReport(&config, csvReader, file)
