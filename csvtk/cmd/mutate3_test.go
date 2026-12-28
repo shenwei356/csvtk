@@ -3,10 +3,12 @@ package cmd
 import (
 	"encoding/csv"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -477,7 +479,7 @@ func TestMutate3ZeroColConstants(t *testing.T) {
 		{"bool_true", `true`, 2, "true"},
 		{"bool_false", `false`, 2, "false"},
 		{"nil", `nil`, 2, ""},
-		{"folded_array", `[1, 2]`, 2, "[%!s(int=1) %!s(int=2)]"},
+		{"folded_array", `[1, 2]`, 2, "[1 2]"},
 	}
 
 	for _, tc := range cases {
@@ -673,6 +675,412 @@ func TestMutate3ZeroColEdgeCases(t *testing.T) {
 		}, "\n") + "\n"
 		if got != want {
 			t.Fatalf("got %q, want %q", got, want)
+		}
+	})
+}
+
+func TestMutate3ResultFormatting(t *testing.T) {
+	t.Run("string_passthrough", func(t *testing.T) {
+		input := "a\n\"\"\n\"say \"\"hi\"\"\"\n沈伟🚀\n%s %d %%\n"
+		got := runMutate3Test(t, input, Config{}, mutate3Opts{
+			ExprStr:        `$a + " | %v"`,
+			Name:           "out",
+			DigitsAsString: true,
+		})
+		rows, err := csv.NewReader(strings.NewReader(got)).ReadAll()
+		if err != nil {
+			t.Fatalf("parse CSV: %v\n%s", err, got)
+		}
+		want := [][]string{
+			{"a", "out"},
+			{"", " | %v"},
+			{`say "hi"`, `say "hi" | %v`},
+			{"沈伟🚀", "沈伟🚀 | %v"},
+			{"%s %d %%", "%s %d %% | %v"},
+		}
+		if !reflect.DeepEqual(rows, want) {
+			t.Fatalf("got %q, want %q", rows, want)
+		}
+
+		gotDirect := runMutate3Test(t, input, Config{}, mutate3Opts{
+			ExprStr:        `$a`,
+			Name:           "out",
+			DigitsAsString: true,
+		})
+		rowsDirect, err := csv.NewReader(strings.NewReader(gotDirect)).ReadAll()
+		if err != nil {
+			t.Fatalf("parse CSV: %v\n%s", err, gotDirect)
+		}
+		wantDirect := [][]string{
+			{"a", "out"},
+			{"", ""},
+			{`say "hi"`, `say "hi"`},
+			{"沈伟🚀", "沈伟🚀"},
+			{"%s %d %%", "%s %d %%"},
+		}
+		if !reflect.DeepEqual(rowsDirect, wantDirect) {
+			t.Fatalf("got %q, want %q", rowsDirect, wantDirect)
+		}
+	})
+
+	t.Run("byte_slices", func(t *testing.T) {
+		gotConst := runMutate3Test(t, "a\n1\n2\n", Config{}, mutate3Opts{
+			ExprStr: `b"abc"`,
+			Name:    "out",
+		})
+		if want := "a,out\n1,abc\n2,abc\n"; gotConst != want {
+			t.Fatalf("const []byte: got %q, want %q", gotConst, want)
+		}
+
+		gotTernary := runMutate3Test(t, "a\n1\n3\n", Config{}, mutate3Opts{
+			ExprStr: `$a > 2 ? b"big" : b"small"`,
+			Name:    "out",
+		})
+		if want := "a,out\n1,small\n3,big\n"; gotTernary != want {
+			t.Fatalf("row []byte: got %q, want %q", gotTernary, want)
+		}
+
+		gotByteIndex := runMutate3Test(t, "a\n1\n", Config{}, mutate3Opts{
+			ExprStr: `b"abc"[0]`,
+			Name:    "out",
+		})
+		if want := "a,out\n1,97\n"; gotByteIndex != want {
+			t.Fatalf("uint8 byte index: got %q, want %q", gotByteIndex, want)
+		}
+	})
+
+	t.Run("nil_values", func(t *testing.T) {
+		input := "a,b\nfoo,1\n,2\ndrop,3\n"
+		gotCoalesce := runMutate3Test(t, input, Config{}, mutate3Opts{
+			ExprStr: `$a ?? nil`,
+			Name:    "out",
+		})
+		wantCoalesce := "a,b,out\nfoo,1,foo\n,2,\ndrop,3,drop\n"
+		if gotCoalesce != wantCoalesce {
+			t.Fatalf("$a ?? nil: got %q, want %q", gotCoalesce, wantCoalesce)
+		}
+
+		gotTernary := runMutate3Test(t, input, Config{}, mutate3Opts{
+			ExprStr: `$a == "drop" ? nil : $a`,
+			Name:    "out",
+		})
+		wantTernary := "a,b,out\nfoo,1,foo\n,2,\ndrop,3,\n"
+		if gotTernary != wantTernary {
+			t.Fatalf("ternary nil: got %q, want %q", gotTernary, wantTernary)
+		}
+	})
+
+	t.Run("bool_values", func(t *testing.T) {
+		got := runMutate3Test(t, "a\n-1\n0\n5\n", Config{}, mutate3Opts{
+			ExprStr: `$a > 0`,
+			Name:    "pos",
+		})
+		want := "a,pos\n-1,false\n0,false\n5,true\n"
+		if got != want {
+			t.Fatalf("got %q, want %q", got, want)
+		}
+	})
+
+	t.Run("float64_widths_and_edges", func(t *testing.T) {
+		input := "a\n3.14159\n-2.71828\n0\n"
+		for _, tc := range []struct {
+			width int
+			want  string
+		}{
+			{0, "a,out\n3.14159,3\n-2.71828,-3\n0,0\n"},
+			{2, "a,out\n3.14159,3.14\n-2.71828,-2.72\n0,0.00\n"},
+			{4, "a,out\n3.14159,3.1416\n-2.71828,-2.7183\n0,0.0000\n"},
+		} {
+			got := runMutate3Test(t, input, Config{}, mutate3Opts{
+				ExprStr:      `$a * 1`,
+				Name:         "out",
+				DecimalWidth: tc.width,
+			})
+			if got != tc.want {
+				t.Fatalf("width=%d: got %q, want %q", tc.width, got, tc.want)
+			}
+		}
+
+		gotNegZero := runMutate3Test(t, "a\n0\n", Config{}, mutate3Opts{
+			ExprStr:      `$a * -1`,
+			Name:         "out",
+			DecimalWidth: 2,
+		})
+		if want := "a,out\n0,-0.00\n"; gotNegZero != want {
+			t.Fatalf("negative zero: got %q, want %q", gotNegZero, want)
+		}
+
+		gotLarge := runMutate3Test(t, "a\n1e80\n-1e80\n", Config{}, mutate3Opts{
+			ExprStr:      `$a * 1`,
+			Name:         "out",
+			DecimalWidth: 2,
+		})
+		wantLarge := fmt.Sprintf("a,out\n1e80,%.2f\n-1e80,%.2f\n", 1e80, -1e80)
+		if gotLarge != wantLarge {
+			t.Fatalf("large float: got %q, want %q", gotLarge, wantLarge)
+		}
+
+		gotSpecial := runMutate3Test(t, "a,b\n1,0\n-1,0\n0,0\n", Config{}, mutate3Opts{
+			ExprStr:      `$a / $b`,
+			Name:         "out",
+			DecimalWidth: 2,
+		})
+		wantSpecial := "a,b,out\n1,0,+Inf\n-1,0,-Inf\n0,0,NaN\n"
+		if gotSpecial != wantSpecial {
+			t.Fatalf("special floats: got %q, want %q", gotSpecial, wantSpecial)
+		}
+	})
+
+	t.Run("int_values", func(t *testing.T) {
+		input := "a\n42\n-99\n0\n"
+		if strconv.IntSize == 64 {
+			input += "9223372036854775807\n-9223372036854775808\n"
+		}
+		got := runMutate3Test(t, input, Config{}, mutate3Opts{
+			ExprStr:        `int($a)`,
+			Name:           "out",
+			DigitsAsString: true,
+		})
+		want := "a,out\n42,42\n-99,-99\n0,0\n"
+		if strconv.IntSize == 64 {
+			want += "9223372036854775807,9223372036854775807\n-9223372036854775808,-9223372036854775808\n"
+		}
+		if got != want {
+			t.Fatalf("got %q, want %q", got, want)
+		}
+	})
+
+	t.Run("stringer_results", func(t *testing.T) {
+		gotDate := runMutate3Test(t, "d\n2023-08-25 11:24:00\n", Config{}, mutate3Opts{
+			ExprStr: `date($d)`,
+			Name:    "parsed",
+		})
+		wantDate := "d,parsed\n2023-08-25 11:24:00,2023-08-25 11:24:00 +0000 UTC\n"
+		if gotDate != wantDate {
+			t.Fatalf("date: got %q, want %q", gotDate, wantDate)
+		}
+
+		gotDur := runMutate3Test(t, "d\n1h30m\n45s\n", Config{}, mutate3Opts{
+			ExprStr: `duration($d)`,
+			Name:    "parsed",
+		})
+		wantDur := "d,parsed\n1h30m,1h30m0s\n45s,45s\n"
+		if gotDur != wantDur {
+			t.Fatalf("duration: got %q, want %q", gotDur, wantDur)
+		}
+
+		gotTZ := runMutate3Test(t, "tz\nUTC\n", Config{}, mutate3Opts{
+			ExprStr: `timezone($tz)`,
+			Name:    "loc",
+		})
+		wantTZ := "tz,loc\nUTC,UTC\n"
+		if gotTZ != wantTZ {
+			t.Fatalf("timezone: got %q, want %q", gotTZ, wantTZ)
+		}
+	})
+
+	t.Run("slices_and_maps", func(t *testing.T) {
+		gotArray := runMutate3Test(t, "a,b\n1,2\n3,4\n", Config{}, mutate3Opts{
+			ExprStr: `[int($a), int($b)]`,
+			Name:    "arr",
+		})
+		wantArray := "a,b,arr\n1,2,[1 2]\n3,4,[3 4]\n"
+		if gotArray != wantArray {
+			t.Fatalf("array: got %q, want %q", gotArray, wantArray)
+		}
+
+		gotSplit := runMutate3Test(t, "s\n\"a,b\"\n\"x,y,z\"\n", Config{}, mutate3Opts{
+			ExprStr: `split($s, ",")`,
+			Name:    "parts",
+		})
+		wantSplit := "s,parts\n\"a,b\",[a b]\n\"x,y,z\",[x y z]\n"
+		if gotSplit != wantSplit {
+			t.Fatalf("split: got %q, want %q", gotSplit, wantSplit)
+		}
+
+		gotConstMap := runMutate3Test(t, "a\n1\n2\n", Config{}, mutate3Opts{
+			ExprStr: `{a: 1}`,
+			Name:    "m",
+		})
+		wantConstMap := "a,m\n1,map[a:1]\n2,map[a:1]\n"
+		if gotConstMap != wantConstMap {
+			t.Fatalf("const map: got %q, want %q", gotConstMap, wantConstMap)
+		}
+
+		gotRowMap := runMutate3Test(t, "a\n10\n20\n", Config{}, mutate3Opts{
+			ExprStr: `{k: int($a)}`,
+			Name:    "m",
+		})
+		wantRowMap := "a,m\n10,map[k:10]\n20,map[k:20]\n"
+		if gotRowMap != wantRowMap {
+			t.Fatalf("row map: got %q, want %q", gotRowMap, wantRowMap)
+		}
+	})
+
+	t.Run("multirow_formatting", func(t *testing.T) {
+		var inBuilder strings.Builder
+		var wantRows [][]string
+		inBuilder.WriteString("a\n")
+		wantRows = append(wantRows, []string{"a", "out"})
+
+		vals := []float64{1.25, 1e80, -987654321.5, 0.5, 42, -1e90, 7.125, 0}
+		for rep := 0; rep < 20; rep++ {
+			for _, v := range vals {
+				raw := strconv.FormatFloat(v, 'g', -1, 64)
+				inBuilder.WriteString(raw)
+				inBuilder.WriteByte('\n')
+				wantRows = append(wantRows, []string{raw, fmt.Sprintf("%.2f", v*2)})
+			}
+		}
+
+		for _, tc := range []struct {
+			name string
+			cfg  Config
+		}{
+			{"default_writer", Config{}},
+			{"quote_all", Config{QuoteAll: true}},
+			{"immediate_output", Config{ImmediateOutput: true}},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				got := runMutate3Test(t, inBuilder.String(), tc.cfg, mutate3Opts{
+					ExprStr:      `$a * 2`,
+					Name:         "out",
+					DecimalWidth: 2,
+				})
+				rows, err := csv.NewReader(strings.NewReader(got)).ReadAll()
+				if err != nil {
+					t.Fatalf("parse CSV: %v", err)
+				}
+				if !reflect.DeepEqual(rows, wantRows) {
+					t.Fatalf("rows mismatch (got %d rows, want %d)", len(rows), len(wantRows))
+				}
+			})
+		}
+
+		constInput := "a\n1\n2\n3\n4\n5\n"
+		for _, tc := range []struct {
+			name string
+			expr string
+			want string
+			cfg  Config
+		}{
+			{"const_float", "3.14159", "a,out\n1,3.14\n2,3.14\n3,3.14\n4,3.14\n5,3.14\n", Config{}},
+			{"const_float_quote_all", "3.14159", "\"a\",\"out\"\n\"1\",\"3.14\"\n\"2\",\"3.14\"\n\"3\",\"3.14\"\n\"4\",\"3.14\"\n\"5\",\"3.14\"\n", Config{QuoteAll: true}},
+			{"const_int", "123456", "a,out\n1,123456\n2,123456\n3,123456\n4,123456\n5,123456\n", Config{}},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				got := runMutate3Test(t, constInput, tc.cfg, mutate3Opts{
+					ExprStr:      tc.expr,
+					Name:         "out",
+					DecimalWidth: 2,
+				})
+				if got != tc.want {
+					t.Fatalf("got %q, want %q", got, tc.want)
+				}
+			})
+		}
+	})
+}
+
+type mutate3ValueStringer struct{ label string }
+
+func (s mutate3ValueStringer) String() string { return "val:" + s.label }
+
+type mutate3PtrStringer struct{ label string }
+
+func (s *mutate3PtrStringer) String() string { return "ptr:" + s.label }
+
+type mutate3NilSafeStringer struct{ label string }
+
+func (s *mutate3NilSafeStringer) String() string {
+	if s == nil {
+		return "nil-safe"
+	}
+	return "safe:" + s.label
+}
+
+func TestMutate3FormatResultExtraTypes(t *testing.T) {
+	t.Run("non_expr_integer_and_stringer_types", func(t *testing.T) {
+		var nilPtr *mutate3PtrStringer
+		var nilSafePtr *mutate3NilSafeStringer
+		var nilTime *time.Time
+
+		cases := []struct {
+			name string
+			in   any
+			want string
+		}{
+			{"int8_min", int8(math.MinInt8), "-128"},
+			{"int8_max", int8(math.MaxInt8), "127"},
+			{"int16_min", int16(math.MinInt16), "-32768"},
+			{"int16_max", int16(math.MaxInt16), "32767"},
+			{"int32_min", int32(math.MinInt32), "-2147483648"},
+			{"int32_max", int32(math.MaxInt32), "2147483647"},
+			{"int64_min", int64(math.MinInt64), "-9223372036854775808"},
+			{"int64_max", int64(math.MaxInt64), "9223372036854775807"},
+			{"uint_zero", uint(0), "0"},
+			{"uint_max", uint(math.MaxUint), strconv.FormatUint(uint64(math.MaxUint), 10)},
+			{"uint8_max", uint8(math.MaxUint8), "255"},
+			{"uint16_max", uint16(math.MaxUint16), "65535"},
+			{"uint32_max", uint32(math.MaxUint32), "4294967295"},
+			{"uint64_max", uint64(math.MaxUint64), "18446744073709551615"},
+			{"value_stringer", mutate3ValueStringer{label: "ok"}, "val:ok"},
+			{"ptr_stringer", &mutate3PtrStringer{label: "ok"}, "ptr:ok"},
+			{"typed_nil_ptr_stringer", nilPtr, "<nil>"},
+			{"typed_nil_safe_stringer", nilSafePtr, "nil-safe"},
+			{"typed_nil_time_ptr", nilTime, "<nil>"},
+		}
+
+		for _, tc := range cases {
+			got := formatMutate3Result(tc.in, 2)
+			if got != tc.want {
+				t.Errorf("%s: got %q, want %q", tc.name, got, tc.want)
+			}
+		}
+	})
+
+	t.Run("float32_and_float64_sprintf_parity", func(t *testing.T) {
+		f32Vals := []float32{
+			0,
+			float32(math.Copysign(0, -1)),
+			float32(math.NaN()),
+			float32(math.Inf(1)),
+			float32(math.Inf(-1)),
+			3.14159,
+			-2.71828,
+			math.MaxFloat32,
+			-math.MaxFloat32,
+			math.SmallestNonzeroFloat32,
+		}
+		f64Vals := []float64{
+			0,
+			math.Copysign(0, -1),
+			math.NaN(),
+			math.Inf(1),
+			math.Inf(-1),
+			3.14159,
+			-2.71828,
+			math.MaxFloat64,
+			-math.MaxFloat64,
+			math.SmallestNonzeroFloat64,
+		}
+
+		for _, width := range []int{0, 2, 4} {
+			spec := fmt.Sprintf("%%.%df", width)
+			for _, v := range f32Vals {
+				got := formatMutate3Result(v, width)
+				want := fmt.Sprintf(spec, v)
+				if got != want {
+					t.Errorf("float32(%v) width=%d: got %q, want %q", v, width, got, want)
+				}
+			}
+			for _, v := range f64Vals {
+				got := formatMutate3Result(v, width)
+				want := fmt.Sprintf(spec, v)
+				if got != want {
+					t.Errorf("float64(%v) width=%d: got %q, want %q", v, width, got, want)
+				}
+			}
 		}
 	})
 }

@@ -26,6 +26,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/expr-lang/expr"
 	"github.com/expr-lang/expr/vm"
@@ -247,7 +248,6 @@ func doMutate3(config Config, opts mutate3Opts) {
 		var program *vm.Program
 		var programCache *mutate3ProgramCache
 		var evalVM vm.VM
-		decimalFormat := fmt.Sprintf("%%.%df", opts.DecimalWidth)
 		isConst := false
 		constValue := ""
 
@@ -338,18 +338,7 @@ func doMutate3(config Config, opts mutate3Opts) {
 				if err != nil {
 					checkError(fmt.Errorf("data: %s, err: %s", record.All, err))
 				}
-				switch result.(type) {
-				case nil:
-					value = ""
-				case bool:
-					value = fmt.Sprintf("%v", result)
-				case float32, float64:
-					value = fmt.Sprintf(decimalFormat, result)
-				case int, int32, int64:
-					value = fmt.Sprintf("%d", result)
-				default:
-					value = fmt.Sprintf("%s", result)
-				}
+				value = formatMutate3Result(result, opts.DecimalWidth)
 
 				if !hasReferences && isMutate3Constant(program) {
 					isConst, constValue = true, value
@@ -368,6 +357,49 @@ func doMutate3(config Config, opts mutate3Opts) {
 		}
 
 		readerReport(&config, csvReader, file)
+	}
+}
+
+func formatMutate3Result(result any, decimalWidth int) string {
+	switch v := result.(type) {
+	case nil:
+		return ""
+	case string:
+		return v
+	case []byte:
+		return string(v)
+	case bool:
+		return strconv.FormatBool(v)
+	case float64:
+		return strconv.FormatFloat(v, 'f', decimalWidth, 64)
+	case float32:
+		return strconv.FormatFloat(float64(v), 'f', decimalWidth, 32)
+	case int:
+		return strconv.FormatInt(int64(v), 10)
+	case int64:
+		return strconv.FormatInt(v, 10)
+	case int32:
+		return strconv.FormatInt(int64(v), 10)
+	case int16:
+		return strconv.FormatInt(int64(v), 10)
+	case int8:
+		return strconv.FormatInt(int64(v), 10)
+	case uint:
+		return strconv.FormatUint(uint64(v), 10)
+	case uint64:
+		return strconv.FormatUint(v, 10)
+	case uint32:
+		return strconv.FormatUint(uint64(v), 10)
+	case uint16:
+		return strconv.FormatUint(uint64(v), 10)
+	case uint8:
+		return strconv.FormatUint(uint64(v), 10)
+	case time.Time:
+		return v.String()
+	case time.Duration:
+		return v.String()
+	default:
+		return fmt.Sprint(v)
 	}
 }
 
