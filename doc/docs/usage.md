@@ -5251,7 +5251,7 @@ Examples
         bar   6           1.83      0.75       1.25    2.00    1.83      2.00    1.00     3.00
         foo   4           2.62      1.80       1.38    2.25    2.62      3.50    1.00     5.00
 
-1. textual/numeric operations. The order of values returned by `uniq` may vary.
+1. textual/numeric operations. The values returned by `uniq` are sorted alphabetically.
 
         $ cat testdata/digitals2.csv \
             | csvtk summary -i -g f1 -f f2:count,f2:first,f2:last,f2:rand,f2:collapse,f2:uniq,f2:countunique \

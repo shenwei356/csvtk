@@ -507,12 +507,11 @@ func init() {
 		for _, v := range s {
 			m[v] = struct{}{}
 		}
-		vs := make([]string, len(m))
-		i := 0
+		vs := make([]string, 0, len(m))
 		for v := range m {
-			vs[i] = v
-			i++
+			vs = append(vs, v)
 		}
+		sort.Strings(vs)
 		return strings.Join(vs, separater)
 	}
 	allStats2["unique"] = allStats2["uniq"]
