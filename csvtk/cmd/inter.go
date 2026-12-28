@@ -23,10 +23,18 @@ package cmd
 import (
 	"fmt"
 	"runtime"
+	"slices"
 
 	"github.com/shenwei356/xopen"
 	"github.com/spf13/cobra"
 )
+
+// interRow holds the first file's selected fields and the current input's match state.
+type interRow struct {
+	key    string
+	fields []string
+	seen   bool
+}
 
 // interCmd represents the inter command
 var interCmd = &cobra.Command{
@@ -41,7 +49,7 @@ Attention:
   1. Fields in all files should be the same.
      If not, extract them to another file using "csvtk cut".
   2. An input without data rows makes the intersection empty; no output is written.
-  3. Rows are output in the order they first appear in the first file.
+  3. Each key is output once, in the order it first appears in the first file.
 
 `,
 	Run: func(cmd *cobra.Command, args []string) {
@@ -79,17 +87,13 @@ Attention:
 			checkError(writer.Error())
 		}()
 
-		keysMaps := make(map[string]bool, 10000)
-		valuesMaps := make(map[string][]string) // store selected columns of first file
-		var order []string                      // keys in first-file order, for deterministic output
+		rowIndex := make(map[string]int, 10000)
+		var rows []interRow // Candidates in first-file order.
 		var selectedColnames []string
 		var hasHeaderLine bool
 
-		var firstFile = true
-		var hasInter = true
-		var ok bool
-
 		for i, file := range files {
+			firstFile := i == 0
 			csvReader, err := newCSVReaderByConfig(config, file)
 
 			if err != nil {
@@ -107,8 +111,6 @@ Attention:
 				DoNotAllowDuplicatedColumnName: true,
 			})
 
-			var key string
-
 			checkFirstLine := true
 			for record := range csvReader.Ch {
 				if record.Err != nil {
@@ -119,7 +121,7 @@ Attention:
 					checkFirstLine = false
 
 					if !config.NoHeaderRow || record.IsHeaderRow { // do not replace head line
-						if i == 0 { // use colname of the first file
+						if firstFile { // use colname of the first file
 							selectedColnames = record.Selected
 						}
 						hasHeaderLine = true
@@ -128,20 +130,22 @@ Attention:
 					}
 				}
 
-				key = encodeFields(record.Selected, ignoreCase)
+				key := encodeFields(record.Selected, ignoreCase)
+				index, exists := rowIndex[key]
 
 				if firstFile {
-					if _, ok = keysMaps[key]; !ok {
-						order = append(order, key)
+					if exists {
+						// Keep the key's position and the last occurrence's fields.
+						rows[index].fields = record.Selected
+					} else {
+						rowIndex[key] = len(rows)
+						rows = append(rows, interRow{key: key, fields: record.Selected})
 					}
-					keysMaps[key] = false
-
-					valuesMaps[key] = record.Selected
 					continue
 				}
 
-				if _, ok = keysMaps[key]; ok {
-					keysMaps[key] = true
+				if exists {
+					rows[index].seen = true
 				}
 
 			}
@@ -149,41 +153,47 @@ Attention:
 			readerReport(&config, csvReader, file)
 
 			if firstFile {
-				firstFile = false
-				if len(keysMaps) == 0 {
+				if len(rows) == 0 {
 					return // Includes header-only, blank-only, and comment-only inputs.
 				}
 				continue
 			}
 
-			// remove unseen kmers
-			for key = range keysMaps {
-				if keysMaps[key] {
-					keysMaps[key] = false
-				} else {
-					delete(keysMaps, key)
+			// Compact in place to preserve order and release rejected fields.
+			kept := 0
+			for index, row := range rows {
+				if !row.seen {
+					delete(rowIndex, row.key)
+					continue
+				}
+				row.seen = false
+				rows[kept] = row
+				if kept != index {
+					rowIndex[row.key] = kept
+				}
+				kept++
+			}
+			if kept == 0 {
+				return
+			}
+			clear(rows[kept:])
+			rows = rows[:kept]
+
+			// Drop oversized backing storage before reading more inputs.
+			if i < len(files)-1 && kept <= cap(rows)/4 {
+				rows = slices.Clone(rows)
+				rowIndex = make(map[string]int, kept)
+				for index, row := range rows {
+					rowIndex[row.key] = index
 				}
 			}
-
-			if len(keysMaps) == 0 {
-				hasInter = false
-				break
-			}
-		}
-
-		if !hasInter {
-			writer.Flush()
-			checkError(writer.Error())
-			return
 		}
 
 		if hasHeaderLine && !config.NoOutHeader {
 			checkError(writer.Write(selectedColnames))
 		}
-		for _, key := range order {
-			if _, ok = keysMaps[key]; ok {
-				checkError(writer.Write(valuesMaps[key]))
-			}
+		for _, row := range rows {
+			checkError(writer.Write(row.fields))
 		}
 
 	},

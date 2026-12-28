@@ -2660,6 +2660,7 @@ Attention:
   1. Fields in all files should be the same.
      If not, extract them to another file using "csvtk cut".
   2. An input without data rows makes the intersection empty; no output is written.
+  3. Each key is output once, in the order it first appears in the first file.
 
 Usage:
   csvtk inter [flags]
@@ -2687,7 +2688,7 @@ Examples:
     shenwei,another
     Thompson,there
 
-    $ csvtk inter testdata/phones.csv testdata/region.csv | csvtk sort -k 1
+    $ csvtk inter testdata/phones.csv testdata/region.csv
     username
     gri
     ken

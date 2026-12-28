@@ -12,6 +12,9 @@
         - **fix `len()` returning the byte count for multibyte text**. It now counts Unicode characters, consistent with `mutate2` and `mutate3`. Contributed by @youdie006. [#377](https://github.com/shenwei356/csvtk/pull/377)
     - `csvtk join`:
         - fix unpredictable ordering and lowercased keys when an outer join adds keys found only in later tables. Added keys follow their first appearance and retain their original spelling with `-i/--ignore-case`. Contributed by @Claniel. [#379](https://github.com/shenwei356/csvtk/pull/379)
+    - `csvtk inter`:
+        - **output matching keys in the order they first appear in the first input file**. Contributed by @baimocn. [#388](https://github.com/shenwei356/csvtk/pull/388)
+        - reduce memory usage when intersecting large files, especially when few keys match across inputs. [#388](https://github.com/shenwei356/csvtk/pull/388)
     - `csvtk mutate2/mutate3`:
         - fix the `%!s(<nil>)` output when an expression returns no value, for example when both operands of `??` are empty. The result is now an empty cell. Contributed by @Jetttyy777. [#380](https://github.com/shenwei356/csvtk/pull/380)
         - fix `--after` and `--before` incorrectly reporting a missing column when the expression does not reference it. For repeated column names, `--after` uses the last occurrence and `--before` uses the first. Contributed by @Jetttyy777. [#385](https://github.com/shenwei356/csvtk/pull/385)
