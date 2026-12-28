@@ -1,6 +1,23 @@
 package cmd
 
-import "testing"
+import (
+	"runtime"
+	"testing"
+)
+
+func TestSortLevelPathWithColon(t *testing.T) {
+	// On Windows the absolute path already contains a drive letter and colon.
+	name := "priority:levels.txt"
+	if runtime.GOOS == "windows" {
+		name = "levels.txt"
+	}
+	levels := writeAccuracyInput(t, name, "rush\nnormal\n")
+	input := writeAccuracyInput(t, "orders.csv", "priority,id\nnormal,1\nrush,2\n")
+	out, _ := runAccuracyCLI(t, "sort", "-k", "priority:u", "-L", "priority:"+levels, input)
+	if want := "priority,id\nrush,2\nnormal,1\n"; out != want {
+		t.Fatalf("got %q, want %q", out, want)
+	}
+}
 
 // TestSortNumericColumnNames distinguishes literal names from integer indices.
 func TestSortNumericColumnNames(t *testing.T) {
