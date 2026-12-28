@@ -192,15 +192,15 @@ func TestSummaryIndependentFields(t *testing.T) {
 	assertInputError(t, "duplicated field", "summary", "-g", "1-2", "-f", "a:sum", input)
 }
 
-// TestSummaryUniqueOrder keeps unique values in the order of their first appearance.
+// TestSummaryUniqueOrder sorts unique values alphabetically.
 func TestSummaryUniqueOrder(t *testing.T) {
 	input := writeAccuracyInput(t, "unique.csv",
 		"g,v\n1,h\n1,c\n2,x\n1,a\n1,c\n1,g\n1,b\n2,\n1,h\n1,f\n2,w\n1,d\n2,x\n1,e\n")
 	out, _ := runAccuracyCLI(t, "summary", "-g", "g", "-s", ";", "-f", "v:uniq,v:unique,v:countunique", input)
 	want := [][]string{
 		{"g", "v:uniq", "v:unique", "v:countunique"},
-		{"1", "h;c;a;g;b;f;d;e", "h;c;a;g;b;f;d;e", "8"},
-		{"2", "x;;w", "x;;w", "3"},
+		{"1", "a;b;c;d;e;f;g;h", "a;b;c;d;e;f;g;h", "8"},
+		{"2", ";w;x", ";w;x", "3"},
 	}
 	if got := parseAccuracyCSV(t, out); !reflect.DeepEqual(got, want) {
 		t.Errorf("got %q, want %q", got, want)
