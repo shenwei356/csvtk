@@ -211,10 +211,10 @@ Example:
 				}
 				continue
 			}
-			N++
-
 			key = encodeFields(items[:nKeyFields], ignoreCase)
 			if _, ok = key2data[key]; !ok {
+				N++
+				orders[key] = N
 				key2data[key] = make([][]string, len(items)-nKeyFields)
 				if ignoreCase {
 					keyValues[key] = append([]string(nil), items[:nKeyFields]...)
@@ -223,7 +223,6 @@ Example:
 			for i, value := range items[nKeyFields:] {
 				key2data[key][i] = append(key2data[key][i], value)
 			}
-			orders[key] = N
 		}
 
 		orderedKey := stringutil.SortCountOfString(orders, false)

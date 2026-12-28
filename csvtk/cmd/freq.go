@@ -129,11 +129,12 @@ var freqCmd = &cobra.Command{
 				}
 			}
 
-			N++
-
 			key = encodeFields(record.Selected, ignoreCase)
 			counter[key]++
-			orders[key] = N
+			if counter[key] == 1 {
+				N++
+				orders[key] = N
+			}
 		}
 
 		var items []string
