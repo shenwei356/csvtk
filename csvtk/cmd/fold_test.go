@@ -106,3 +106,23 @@ func TestFoldIndependentExclusions(t *testing.T) {
 		t.Fatal(out)
 	}
 }
+
+// TestGroupsInOrderOfFirstAppearance keeps groups with later records in place.
+func TestGroupsInOrderOfFirstAppearance(t *testing.T) {
+	input := writeAccuracyInput(t, "groups.csv", "g,v\nx,1\ny,2\nz,3\nx,4\nY,5\n")
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"fold", "-f", "g", "-v", "v"}, "g,v\nx,1; 4\ny,2\nz,3\nY,5\n"},
+		{[]string{"fold", "-i", "-f", "g", "-v", "v"}, "g,v\nx,1; 4\ny,2; 5\nz,3\n"},
+		{[]string{"freq", "-f", "g"}, "g,frequency\nx,2\ny,1\nz,1\nY,1\n"},
+		{[]string{"freq", "-i", "-f", "g"}, "g,frequency\nx,2\ny,2\nz,1\n"},
+		{[]string{"-H", "freq", "-f", "1"}, "g,1\nx,2\ny,1\nz,1\nY,1\n"},
+	} {
+		out, _ := runAccuracyCLI(t, append(tc.args, input)...)
+		if out != tc.want {
+			t.Errorf("%v: got %q, want %q", tc.args, out, tc.want)
+		}
+	}
+}
