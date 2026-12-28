@@ -15,6 +15,8 @@
     - `csvtk inter`:
         - **output matching keys in the order they first appear in the first input file**. Contributed by @baimocn. [#388](https://github.com/shenwei356/csvtk/pull/388)
         - reduce memory usage when intersecting large files, especially when few keys match across inputs. [#388](https://github.com/shenwei356/csvtk/pull/388)
+    - `csvtk sort`:
+        - fix custom sorting with `-L/--levels` when the level file path contains a colon, including Windows absolute paths. Contributed by @wangsingjiesoul. [#387](https://github.com/shenwei356/csvtk/pull/387)
     - `csvtk mutate2/mutate3`:
         - fix the `%!s(<nil>)` output when an expression returns no value, for example when both operands of `??` are empty. The result is now an empty cell. Contributed by @Jetttyy777. [#380](https://github.com/shenwei356/csvtk/pull/380)
         - fix `--after` and `--before` incorrectly reporting a missing column when the expression does not reference it. For repeated column names, `--after` uses the last occurrence and `--before` uses the first. Contributed by @Jetttyy777. [#385](https://github.com/shenwei356/csvtk/pull/385)
@@ -31,6 +33,7 @@
         - **fix sheet numbering to follow workbook order**, starting at 1. After sheets are deleted or reordered, an existing numeric selection may point to a different sheet. The default selects the first sheet in workbook order. Contributed by @jusbenny0. [#382](https://github.com/shenwei356/csvtk/pull/382)
     - `csvtk xlsx2csv`:
         - **restore Excel date and time formatting** while preserving the stored precision of other numbers. Use the new `--raw` option to export date and time serial numbers.
+        - preserve numeric precision when a custom Excel format mixes ordinary numbers with dates or times.
     - `csvtk version`:
         - fix false update notifications when the installed version is newer than the latest published release. Report an error if the update check fails or returns an invalid release version.
     - `csvtk grep`:

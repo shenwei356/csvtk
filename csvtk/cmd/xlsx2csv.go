@@ -187,23 +187,25 @@ func formatXLSXDates(book *excelize.File, sheet string, rows [][]string) error {
 	if book.Styles == nil || book.Styles.CellXfs == nil {
 		return nil
 	}
-	dateStyles := make(map[int]bool)
+	dateStyles := make(map[int]xlsxDateFormat)
 	for styleID := 1; styleID < len(book.Styles.CellXfs.Xf); styleID++ {
 		style, err := book.GetStyle(styleID)
 		if err != nil {
 			return err
 		}
-		if isXLSXDateStyle(style) {
-			dateStyles[styleID] = true
+		if format, ok := parseXLSXDateFormat(style); ok {
+			dateStyles[styleID] = format
 		}
 	}
 	if len(dateStyles) == 0 {
 		return nil
 	}
 
+	var renderer *xlsxDateSectionRenderer
 	for rowIndex, row := range rows {
 		for colIndex, value := range row {
-			if _, err := strconv.ParseFloat(value, 64); err != nil {
+			number, err := strconv.ParseFloat(value, 64)
+			if err != nil {
 				continue
 			}
 			cell, err := excelize.CoordinatesToCellName(colIndex+1, rowIndex+1)
@@ -214,8 +216,16 @@ func formatXLSXDates(book *excelize.File, sheet string, rows [][]string) error {
 			if err != nil {
 				return err
 			}
-			if !dateStyles[styleID] {
+			format, ok := dateStyles[styleID]
+			if !ok {
 				continue
+			}
+			var dateSection string
+			if len(format.sections) > 0 {
+				dateSection = format.sectionFor(number)
+				if dateSection == "" {
+					continue
+				}
 			}
 			cellType, err := book.GetCellType(sheet, cell)
 			if err != nil {
@@ -225,7 +235,22 @@ func formatXLSXDates(book *excelize.File, sheet string, rows [][]string) error {
 			if cellType != excelize.CellTypeNumber && cellType != excelize.CellTypeUnset {
 				continue
 			}
-			row[colIndex], err = book.GetCellValue(sheet, cell)
+			if dateSection == "" {
+				row[colIndex], err = book.GetCellValue(sheet, cell)
+			} else {
+				if renderer == nil {
+					props, err := book.GetWorkbookProps()
+					if err != nil {
+						return err
+					}
+					renderer = &xlsxDateSectionRenderer{book: excelize.NewFile(), styles: make(map[string]int)}
+					defer renderer.book.Close()
+					if err := renderer.book.SetWorkbookProps(&excelize.WorkbookPropsOptions{Date1904: props.Date1904}); err != nil {
+						return err
+					}
+				}
+				row[colIndex], err = renderer.render(dateSection, value)
+			}
 			if err != nil {
 				return err
 			}
@@ -234,25 +259,161 @@ func formatXLSXDates(book *excelize.File, sheet string, rows [][]string) error {
 	return nil
 }
 
-// isXLSXDateStyle recognizes built-in and custom Excel date and time formats.
-func isXLSXDateStyle(style *excelize.Style) bool {
-	if style.CustomNumFmt != nil {
+// xlsxDateFormat stores the numeric sections of a custom format. A date
+// format with no stored sections can be rendered directly by the workbook.
+type xlsxDateFormat struct {
+	sections    []xlsxFormatSection
+	conditional bool
+}
+
+// xlsxFormatSection stores a date format code and its optional comparison.
+// An empty date code represents a section whose values must stay raw.
+type xlsxFormatSection struct {
+	dateCode string
+	operator string
+	operand  float64
+}
+
+// parseXLSXDateFormat caches the section metadata once per workbook style.
+func parseXLSXDateFormat(style *excelize.Style) (format xlsxDateFormat, hasDate bool) {
+	if style.CustomNumFmt == nil {
+		switch id := style.NumFmt; {
+		case id >= 14 && id <= 22, id >= 27 && id <= 36, id >= 45 && id <= 47,
+			id >= 50 && id <= 58, id >= 71 && id <= 81:
+			return format, true
+		}
+		return format, false
+	}
+
+	codes := splitXLSXFormat(*style.CustomNumFmt)
+	for i, code := range codes {
+		if i == 3 { // The fourth section is for text.
+			break
+		}
 		parser := nfp.NumberFormatParser()
-		for _, section := range parser.Parse(*style.CustomNumFmt) {
-			for _, token := range section.Items {
-				if token.TType == nfp.TokenTypeDateTimes || token.TType == nfp.TokenTypeElapsedDateTimes {
-					return true
+		section := xlsxFormatSection{}
+		tokens := parser.Parse(code)
+		if len(tokens) == 1 {
+			if tokens[0].Type == nfp.TokenSectionText {
+				break
+			}
+			for _, token := range tokens[0].Items {
+				switch token.TType {
+				case nfp.TokenTypeDateTimes, nfp.TokenTypeElapsedDateTimes:
+					section.dateCode = code
+					hasDate = true
+				case nfp.TokenTypeCondition:
+					operand, err := strconv.ParseFloat(token.Parts[1].Token.TValue, 64)
+					if err == nil {
+						section.operator = token.Parts[0].Token.TValue
+						section.operand = operand
+						format.conditional = true
+					}
 				}
 			}
 		}
-		return false
+		format.sections = append(format.sections, section)
 	}
-	switch id := style.NumFmt; {
-	case id >= 14 && id <= 22, id >= 27 && id <= 36, id >= 45 && id <= 47,
-		id >= 50 && id <= 58, id >= 71 && id <= 81:
-		return true
+	if len(format.sections) == 1 && !format.conditional {
+		format.sections = nil
+	}
+	return format, hasDate
+}
+
+// splitXLSXFormat preserves semicolons inside literals and bracketed tokens.
+func splitXLSXFormat(code string) []string {
+	var sections []string
+	var quoted, bracketed bool
+	start := 0
+	for i := 0; i < len(code); i++ {
+		switch code[i] {
+		case '"':
+			if !bracketed {
+				quoted = !quoted
+			}
+		case '[', ']':
+			if !quoted {
+				bracketed = code[i] == '['
+			}
+		case '\\', '_', '*':
+			if !quoted && !bracketed {
+				i++
+			}
+		case ';':
+			if !quoted && !bracketed {
+				sections = append(sections, code[start:i])
+				start = i + 1
+			}
+		}
+	}
+	return append(sections, code[start:])
+}
+
+// sectionFor selects the matching condition or the positive, negative or zero section.
+func (format xlsxDateFormat) sectionFor(number float64) string {
+	if format.conditional {
+		for _, section := range format.sections {
+			if section.operator == "" || section.matches(number) {
+				return section.dateCode
+			}
+		}
+		return ""
+	}
+	switch {
+	case number < 0 && len(format.sections) > 1:
+		return format.sections[1].dateCode
+	case number == 0 && len(format.sections) > 2:
+		return format.sections[2].dateCode
+	default:
+		return format.sections[0].dateCode
+	}
+}
+
+// matches evaluates a comparison from a bracketed Excel format condition.
+func (section xlsxFormatSection) matches(number float64) bool {
+	switch section.operator {
+	case "<":
+		return number < section.operand
+	case "<=":
+		return number <= section.operand
+	case ">":
+		return number > section.operand
+	case ">=":
+		return number >= section.operand
+	case "=":
+		return number == section.operand
+	case "<>":
+		return number != section.operand
 	}
 	return false
+}
+
+// xlsxDateSectionRenderer lets Excelize render a selected section on its own.
+// The original workbook is left untouched and styles are reused across cells.
+type xlsxDateSectionRenderer struct {
+	book   *excelize.File
+	styles map[string]int
+}
+
+// render formats the original serial in the reusable cell.
+func (renderer *xlsxDateSectionRenderer) render(code, value string) (string, error) {
+	const sheet, cell = "Sheet1", "A1"
+	style, ok := renderer.styles[code]
+	if !ok {
+		var err error
+		style, err = renderer.book.NewStyle(&excelize.Style{CustomNumFmt: &code})
+		if err != nil {
+			return "", err
+		}
+		renderer.styles[code] = style
+	}
+	if err := renderer.book.SetCellDefault(sheet, cell, value); err != nil {
+		return "", err
+	}
+	if err := renderer.book.SetCellStyle(sheet, cell, cell, style); err != nil {
+		return "", err
+	}
+	return renderer.book.GetCellValue(sheet, cell)
 }
 
 func init() {

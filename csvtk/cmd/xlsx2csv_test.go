@@ -60,6 +60,53 @@ func TestXLSX2CSVDateAndNumberFormats(t *testing.T) {
 	}
 }
 
+// TestXLSX2CSVMixedNumberFormats checks that only the selected date section is applied.
+func TestXLSX2CSVMixedNumberFormats(t *testing.T) {
+	input := filepath.Join(t.TempDir(), "mixed-formats.xlsx")
+	book := excelize.NewFile()
+	defer book.Close()
+	date1904 := true
+	if err := book.SetWorkbookProps(&excelize.WorkbookPropsOptions{Date1904: &date1904}); err != nil {
+		t.Fatal(err)
+	}
+	const sheet = "Sheet1"
+	for _, column := range []struct {
+		name   string
+		format string
+		values []float64
+	}{
+		{"A", `[>=100]0.00;yyyy-mm-dd\;`, []float64{123.456789, 92, 100, 99}},
+		{"B", `0.00;0.00;hh:mm:ss`, []float64{1.23456789, -1.23456789, 0, 2}},
+		{"C", `[>100]0.00;[<0]0.00;yyyy-mm-dd`, []float64{123.456789, -1.23456789, 100, 99}},
+		{"D", `[>100]yyyy-mm-dd;[<0]0.00`, []float64{101, -1.23456789, 100, 99.123456}},
+	} {
+		style, err := book.NewStyle(&excelize.Style{CustomNumFmt: &column.format})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for index, value := range column.values {
+			cell := column.name + strconv.Itoa(index+1)
+			if err := book.SetCellValue(sheet, cell, value); err != nil {
+				t.Fatal(err)
+			}
+			if err := book.SetCellStyle(sheet, cell, cell, style); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if err := book.SaveAs(input); err != nil {
+		t.Fatal(err)
+	}
+	const want = "123.456789,1.23456789,123.456789,1904-04-11\n1904-04-02;,-1.23456789,-1.23456789,-1.23456789\n100,00:00:00,1904-04-10,100\n1904-04-09;,2,1904-04-09,99.123456\n"
+	if out, _ := runAccuracyCLI(t, "xlsx2csv", input); out != want {
+		t.Fatalf("got %q, want %q", out, want)
+	}
+	const wantRaw = "123.456789,1.23456789,123.456789,101\n92,-1.23456789,-1.23456789,-1.23456789\n100,0,100,100\n99,2,99,99.123456\n"
+	if out, _ := runAccuracyCLI(t, "xlsx2csv", "--raw", input); out != wantRaw {
+		t.Fatalf("raw output: got %q, want %q", out, wantRaw)
+	}
+}
+
 // TestXLSX2CSVListOutput sends sheet listings to the requested plain or compressed output.
 func TestXLSX2CSVListOutput(t *testing.T) {
 	input := filepath.Join(t.TempDir(), "input.xlsx")
