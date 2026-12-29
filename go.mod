@@ -7,7 +7,7 @@ require (
 	github.com/botond-sipos/thist v1.1.0
 	github.com/casbin/govaluate v1.10.0
 	github.com/cheggaaa/pb/v3 v3.3.0
-	github.com/expr-lang/expr v1.17.8
+	github.com/expr-lang/expr v1.18.2
 	github.com/fatih/color v1.19.0
 	github.com/mattn/go-colorable v0.1.16
 	github.com/mattn/go-runewidth v0.0.31
