@@ -5,6 +5,7 @@
         - **fix dropped records when reading back single-column CSV or TSV output**. Empty fields in such output are written as `""` so CSV readers preserve the record. Contributed by @rawsun007. [#238](https://github.com/shenwei356/csvtk/issues/238), [#386](https://github.com/shenwei356/csvtk/pull/386)
         - consistently warn when selection by column name overrides `-H/--no-header-row`.
         - fix fuzzy field selection (`-F/--fuzzy-fields`) for column names containing characters such as `.` and `[`. Only `*` is a wildcard, and every other character matches literally. Contributed by @baimocn. [#395](https://github.com/shenwei356/csvtk/pull/395)
+        - Support single Unicode characters such as `§` and `界` as input delimiters (`-d`), output delimiters (`-D`), and comment markers (`-C`). Contributed by @monlex13. [#396](https://github.com/shenwei356/csvtk/pull/396)
     - `csvtk filter/filter2/mutate2/mutate3/summary`:
         - **restore support for numbers with thousands separators such as `1,000` and `-1,234.5`**. Contributed by @Jetttyy777. [#378](https://github.com/shenwei356/csvtk/pull/378)
     - `csvtk filter2/mutate2/mutate3`:
@@ -38,6 +39,9 @@
     - `csvtk fix-quotes/space2tab`:
         - grow the line buffer on demand, reducing memory use for short lines even when `-b/--buffer-size` is large. Contributed by @moorereason. [#373](https://github.com/shenwei356/csvtk/pull/373)
         - fix rejection of lines whose content exactly meets the `-b/--buffer-size` limit by excluding the line ending from the limit. [#373](https://github.com/shenwei356/csvtk/pull/373)
+        - recognize lines that start with a multibyte comment marker. [#396](https://github.com/shenwei356/csvtk/pull/396)
+    - `csvtk fix-quotes`:
+        - repair malformed quoting with multibyte delimiters without corrupting the delimiter or changing the number of fields. [#396](https://github.com/shenwei356/csvtk/pull/396)
     - `csvtk summary`:
         - fix incorrect Shannon entropy for raw counts or proportions that do not sum to 1, including counts whose sum overflows. Contributed by @Claniel. [#381](https://github.com/shenwei356/csvtk/pull/381)
         - sort the values returned by `uniq` and `unique` lexicographically for reproducible output. Contributed by @irvanmhndra. [#390](https://github.com/shenwei356/csvtk/pull/390)

@@ -160,10 +160,10 @@ func init() {
 
 	RootCmd.PersistentFlags().BoolP("quiet", "", false, "be quiet and do not show extra information and warnings")
 
-	RootCmd.PersistentFlags().StringP("delimiter", "d", ",", `delimiting character of the input CSV file`)
-	RootCmd.PersistentFlags().StringP("out-delimiter", "D", ",", `delimiting character of the output CSV file, e.g., -D $'\t' for tab`)
+	RootCmd.PersistentFlags().StringP("delimiter", "d", ",", `input CSV delimiter (one Unicode character)`)
+	RootCmd.PersistentFlags().StringP("out-delimiter", "D", ",", `output CSV delimiter (one Unicode character), e.g., -D $'\t' for tab`)
 	// RootCmd.PersistentFlags().StringP("quote-char", "q", `"`, `character used to quote strings in the input CSV file`)
-	RootCmd.PersistentFlags().StringP("comment-char", "C", `#`, "lines starting with the comment character are ignored. "+
+	RootCmd.PersistentFlags().StringP("comment-char", "C", `#`, "line comment marker (one Unicode character). An empty value disables comments. "+
 		`If your header row starts with '#', set "-C" to another uncommon symbol, e.g. '$'`)
 	RootCmd.PersistentFlags().BoolP("lazy-quotes", "l", false, `if given, a quote may appear in an unquoted field and a non-doubled quote may appear in a quoted field`)
 

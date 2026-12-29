@@ -36,6 +36,8 @@ var space2tabCmd = &cobra.Command{
 	Short: "convert space-delimited format to TSV",
 	Long: `convert space-delimited format to TSV
 
+Lines starting with the -C comment character are skipped.
+
 `,
 	Run: func(cmd *cobra.Command, args []string) {
 		config := getConfigs(cmd)
@@ -48,6 +50,7 @@ var space2tabCmd = &cobra.Command{
 		checkError(err)
 		defer closeOutput(outfh)
 
+		comment := []byte(string(config.CommentChar))
 		for _, file := range files {
 			fh, err := xopen.Ropen(file)
 			checkError(err)
@@ -56,7 +59,7 @@ var space2tabCmd = &cobra.Command{
 			skipHeader := config.NoOutHeader && !config.NoHeaderRow
 			for scanner.Scan() {
 				line := bytes.TrimRight(scanner.Bytes(), "\r\n")
-				if len(bytes.TrimSpace(line)) == 0 || rune(line[0]) == config.CommentChar {
+				if len(bytes.TrimSpace(line)) == 0 || (config.CommentChar != 0 && bytes.HasPrefix(line, comment)) {
 					continue
 				}
 				if skipHeader {

@@ -328,10 +328,11 @@ Additional Commands:
   version         print version information and check for updates
 
 Flags:
-  -C, --comment-char string    lines starting with the comment character are ignored. If your header row
-                               starts with '#', set "-C" to another uncommon symbol, e.g. '$' (default "#")
+  -C, --comment-char string    line comment marker (one Unicode character). An empty value disables
+                               comments. If your header row starts with '#', set "-C" to another
+                               uncommon symbol, e.g. '$' (default "#")
   -U, --delete-header          do not output the header row
-  -d, --delimiter string       delimiting character of the input CSV file (default ",")
+  -d, --delimiter string       input CSV delimiter (one Unicode character) (default ",")
   -h, --help                   help for csvtk
   -E, --ignore-empty-row       ignore empty rows
   -I, --ignore-illegal-row     ignore illegal rows. You can also use 'csvtk fix' to fix files with
@@ -345,7 +346,7 @@ Flags:
                                may appear in a quoted field
   -H, --no-header-row          specifies that the input CSV file does not have a header row
   -j, --num-cpus int           number of CPUs to use (default 4)
-  -D, --out-delimiter string   delimiting character of the output CSV file, e.g., -D $'\t' for tab
+  -D, --out-delimiter string   output CSV delimiter (one Unicode character), e.g., -D $'\t' for tab
                                (default ",")
   -o, --out-file string        output file ("-" for stdout, suffix .gz for gzipped output) (default "-")
   -T, --out-tabs               specifies that the output is delimited with tabs. Overrides "-D"
@@ -1979,6 +1980,8 @@ fix malformed CSV/TSV caused by double-quotes
 This command fixes fields not appropriately enclosed by double-quotes
 to meet the RFC4180 specification (https://rfc-editor.org/rfc/rfc4180.html).
 Valid quoted fields, including escaped double-quotes, are preserved.
+Use -d for a custom delimiter. Lines starting with the -C comment character
+are copied without repair.
 
 When and how to use it:
   1. Values containing bare double quotes, e.g.,
@@ -4736,6 +4739,8 @@ Usage
 $ csvtk space2tab -h
 
 convert space-delimited format to TSV
+
+Lines starting with the -C comment character are skipped.
 
 Usage:
   csvtk space2tab [flags]

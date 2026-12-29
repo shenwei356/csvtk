@@ -40,6 +40,8 @@ var fixquotesCmd = &cobra.Command{
 This command fixes fields not appropriately enclosed by double-quotes
 to meet the RFC4180 specification (https://rfc-editor.org/rfc/rfc4180.html).
 Valid quoted fields, including escaped double-quotes, are preserved.
+Use -d for a custom delimiter. Lines starting with the -C comment character
+are copied without repair.
 
 When and how to use it:
   1. Values containing bare double quotes, e.g.,
@@ -91,13 +93,13 @@ Limitation:
 		skipHeader := config.NoOutHeader && !config.NoHeaderRow
 		ncols := -1
 		var iLine int
-		commentChar := byte(config.CommentChar)
-		delimiter := byte(config.Delimiter)
+		comment := []byte(string(config.CommentChar))
+		delimiter := []byte(string(config.Delimiter))
 		for scanner.Scan() {
 			iLine++
 			line := scanner.Bytes()
 
-			if len(line) == 0 || line[0] == commentChar {
+			if len(line) == 0 || (config.CommentChar != 0 && bytes.HasPrefix(line, comment)) {
 				_, err = outfh.Write(line)
 				checkError(err)
 				checkError(outfh.WriteByte('\n'))
@@ -144,12 +146,13 @@ func init() {
 	fixquotesCmd.Flags().StringP("buffer-size", "b", "1G", lineBufferHelp)
 }
 
-// repairCSVLine counts fields and fills scratch only when a field needs quoting.
+// repairCSVLine counts fields using the delimiter's full UTF-8 encoding and fills
+// scratch only when a field needs quoting.
 // An empty result lets the caller write the original line and reuse scratch.
-func repairCSVLine(scratch, line []byte, delimiter byte) ([]byte, int) {
+func repairCSVLine(scratch, line, delimiter []byte) ([]byte, int) {
 	scratch = scratch[:0]
 	if bytes.IndexByte(line, '"') < 0 {
-		return scratch, 1 + bytes.Count(line, []byte{delimiter})
+		return scratch, 1 + bytes.Count(line, delimiter)
 	}
 
 	fields := 0
@@ -167,7 +170,7 @@ func repairCSVLine(scratch, line []byte, delimiter byte) ([]byte, int) {
 					i++
 					continue
 				}
-				if i+1 == len(line) || line[i+1] == delimiter {
+				if i+1 == len(line) || bytes.HasPrefix(line[i+1:], delimiter) {
 					end = i + 1
 				}
 				break
@@ -176,7 +179,7 @@ func repairCSVLine(scratch, line []byte, delimiter byte) ([]byte, int) {
 		validQuoted := end >= 0
 		if !validQuoted {
 			end = len(line)
-			if i := bytes.IndexByte(line[start:], delimiter); i >= 0 {
+			if i := bytes.Index(line[start:], delimiter); i >= 0 {
 				end = start + i
 			}
 		}
@@ -201,6 +204,6 @@ func repairCSVLine(scratch, line []byte, delimiter byte) ([]byte, int) {
 			}
 			return scratch, fields
 		}
-		start = end + 1
+		start = end + len(delimiter)
 	}
 }

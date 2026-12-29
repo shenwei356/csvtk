@@ -22,7 +22,7 @@ func TestRepairCSVLineScratch(t *testing.T) {
 		{`x,,y,`, "", 4},
 	} {
 		var fields int
-		scratch, fields = repairCSVLine(scratch, []byte(tc.line), ',')
+		scratch, fields = repairCSVLine(scratch, []byte(tc.line), []byte{','})
 		if string(scratch) != tc.repair || fields != tc.fields {
 			t.Fatalf("%q: got repair %q and %d fields", tc.line, scratch, fields)
 		}
@@ -130,6 +130,25 @@ func TestFixQuotesDeleteHeader(t *testing.T) {
 	}
 	invalid := writeAccuracyInput(t, "invalid.csv", "a,b\nx,y,z\n")
 	assertInputError(t, "unequal number of fields", "fix-quotes", "-U", invalid)
+}
+
+// TestFixQuotesMultibyteFlags checks that quoting and field counts use the full delimiter.
+func TestFixQuotesMultibyteFlags(t *testing.T) {
+	for _, delimiter := range []string{"§", "界", "💠"} {
+		t.Run(delimiter, func(t *testing.T) {
+			input := writeAccuracyInput(t, "input.csv", "※ comment\n"+
+				strings.Join([]string{"id", "value", "bad", "last"}, delimiter)+"\n"+
+				strings.Join([]string{"1", `"a` + delimiter + `b""c"`, `bare"quote`, ""}, delimiter)+"\n"+
+				strings.Join([]string{"2", "plain", "field", ""}, delimiter)+"\n")
+			out, _ := runAccuracyCLI(t, "fix-quotes", "-d", delimiter, "-C", "※", "-U", input)
+			want := "※ comment\n" +
+				strings.Join([]string{"1", `"a` + delimiter + `b""c"`, `"bare""quote"`, ""}, delimiter) + "\n" +
+				strings.Join([]string{"2", "plain", "field", ""}, delimiter) + "\n"
+			if out != want {
+				t.Fatalf("got %q, want %q", out, want)
+			}
+		})
+	}
 }
 
 // TestFixQuotesBufferSize validates buffer options before truncating output.

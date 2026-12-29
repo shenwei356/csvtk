@@ -62,6 +62,15 @@ func TestSpace2TabDeleteHeader(t *testing.T) {
 	}
 }
 
+// TestSpace2TabMultibyteComment checks that only the complete comment marker matches.
+func TestSpace2TabMultibyteComment(t *testing.T) {
+	input := writeAccuracyInput(t, "input.txt", "※ comment\na b\n‼ data\nx y\n")
+	out, _ := runAccuracyCLI(t, "space2tab", "-C", "※", "-U", input)
+	if want := "‼\tdata\nx\ty\n"; out != want {
+		t.Fatalf("got %q, want %q", out, want)
+	}
+}
+
 // TestSpace2TabBufferSize rejects invalid buffers before creating output.
 func TestSpace2TabBufferSize(t *testing.T) {
 	input := writeAccuracyInput(t, "input.txt", "a b\nx y\n")
