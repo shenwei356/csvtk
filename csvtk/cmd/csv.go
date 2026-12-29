@@ -775,12 +775,14 @@ func parseFields(
 }
 
 func fuzzyField2Regexp(field string) *regexp.Regexp {
-	if strings.ContainsAny(field, "*") {
-		field = strings.Replace(field, "*", ".*?", -1)
+	// Only "*" is a wildcard in a fuzzy field; every other character is
+	// literal, so a column named "a.b1" is not matched by "a.b*" via "axb1",
+	// and a name holding "[" does not break regexp compilation.
+	parts := strings.Split(field, "*")
+	for i, part := range parts {
+		parts[i] = regexp.QuoteMeta(part)
 	}
-
-	field = "^" + field + "$"
-	re, err := regexp.Compile(field)
+	re, err := regexp.Compile("^" + strings.Join(parts, ".*?") + "$")
 	checkError(err)
 	return re
 }
