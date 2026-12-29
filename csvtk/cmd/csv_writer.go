@@ -6,7 +6,6 @@ import (
 	"errors"
 	"io"
 	"strings"
-	"unicode/utf8"
 )
 
 // csvOutputOption contains options for CSV output writer.
@@ -64,7 +63,7 @@ func (w *csvOutputWriter) Write(record []string) error {
 
 // writeQuotedRecord formats one record with every field quoted.
 func (w *csvOutputWriter) writeQuotedRecord(record []string) error {
-	if w.Comma == 0 || w.Comma == '"' || w.Comma == '\r' || w.Comma == '\n' || !utf8.ValidRune(w.Comma) || w.Comma == utf8.RuneError {
+	if !isValidCSVDelimiter(w.Comma) {
 		return errors.New("csv: invalid field or comment delimiter")
 	}
 	for i, field := range record {

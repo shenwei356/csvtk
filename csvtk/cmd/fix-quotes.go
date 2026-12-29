@@ -22,6 +22,7 @@ package cmd
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"runtime"
 
@@ -74,6 +75,12 @@ Limitation:
 
 		if config.Tabs {
 			config.Delimiter = '\t'
+		}
+		if !isValidCSVDelimiter(config.Delimiter) {
+			checkError(errors.New("csv: invalid field or comment delimiter"))
+		}
+		if config.CommentChar != 0 && !isValidCSVDelimiter(config.CommentChar) {
+			checkError(errors.New("csv: invalid field or comment delimiter"))
 		}
 
 		lineBuf := getLineBuffer(cmd)

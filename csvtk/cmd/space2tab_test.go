@@ -71,6 +71,32 @@ func TestSpace2TabMultibyteComment(t *testing.T) {
 	}
 }
 
+// TestSpace2TabInvalidCommentMarker rejects invalid comment markers before opening output.
+func TestSpace2TabInvalidCommentMarker(t *testing.T) {
+	input := writeAccuracyInput(t, "input.txt", "a b\nx y\n")
+	for _, tc := range []struct {
+		value string
+		want  string
+	}{
+		{`"`, "csv: invalid field or comment delimiter"},
+		{"\r", "csv: invalid field or comment delimiter"},
+		{"\n", "csv: invalid field or comment delimiter"},
+		{"\uFFFD", "csv: invalid field or comment delimiter"},
+		{string([]byte{0xff}), "value of flag --comment-char should be valid UTF-8"},
+	} {
+		output := writeAccuracyInput(t, "output.tsv", "sentinel")
+		assertInputError(t, tc.want, "space2tab", "-C", tc.value, "-o", output, input)
+		got, err := os.ReadFile(output)
+		if err != nil || string(got) != "sentinel" {
+			t.Fatalf("comment=%q changed output: %q, %v", tc.value, got, err)
+		}
+	}
+	out, _ := runAccuracyCLI(t, "space2tab", "-C", "", input)
+	if out != "a\tb\nx\ty\n" {
+		t.Fatalf("empty comment marker: got %q", out)
+	}
+}
+
 // TestSpace2TabBufferSize rejects invalid buffers before creating output.
 func TestSpace2TabBufferSize(t *testing.T) {
 	input := writeAccuracyInput(t, "input.txt", "a b\nx y\n")

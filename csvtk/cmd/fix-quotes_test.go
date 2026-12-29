@@ -151,6 +151,39 @@ func TestFixQuotesMultibyteFlags(t *testing.T) {
 	}
 }
 
+// TestFixQuotesInvalidDelimiters rejects invalid delimiters and comment markers before opening output.
+func TestFixQuotesInvalidDelimiters(t *testing.T) {
+	input := writeAccuracyInput(t, "input.csv", "a,b\nx,y\n")
+	for _, tc := range []struct {
+		flag  string
+		value string
+		want  string
+	}{
+		{"--delimiter", "", "csv: invalid field or comment delimiter"},
+		{"--delimiter", `"`, "csv: invalid field or comment delimiter"},
+		{"--delimiter", "\r", "csv: invalid field or comment delimiter"},
+		{"--delimiter", "\n", "csv: invalid field or comment delimiter"},
+		{"--delimiter", "\uFFFD", "csv: invalid field or comment delimiter"},
+		{"--delimiter", string([]byte{0xff}), "value of flag --delimiter should be valid UTF-8"},
+		{"--comment-char", `"`, "csv: invalid field or comment delimiter"},
+		{"--comment-char", "\r", "csv: invalid field or comment delimiter"},
+		{"--comment-char", "\n", "csv: invalid field or comment delimiter"},
+		{"--comment-char", "\uFFFD", "csv: invalid field or comment delimiter"},
+		{"--comment-char", string([]byte{0xff}), "value of flag --comment-char should be valid UTF-8"},
+	} {
+		output := writeAccuracyInput(t, "output.csv", "sentinel")
+		assertInputError(t, tc.want, "fix-quotes", tc.flag, tc.value, "-o", output, input)
+		got, err := os.ReadFile(output)
+		if err != nil || string(got) != "sentinel" {
+			t.Fatalf("%s=%q changed output: %q, %v", tc.flag, tc.value, got, err)
+		}
+	}
+	out, _ := runAccuracyCLI(t, "fix-quotes", "-C", "", input)
+	if out != "a,b\nx,y\n" {
+		t.Fatalf("empty comment marker: got %q", out)
+	}
+}
+
 // TestFixQuotesBufferSize validates buffer options before truncating output.
 func TestFixQuotesBufferSize(t *testing.T) {
 	input := writeAccuracyInput(t, "input.csv", "a,b\nx,y\n")

@@ -67,3 +67,12 @@ func TestDelimiterRejectsMultipleRunes(t *testing.T) {
 		t.Fatalf("empty comment character: got %q", out)
 	}
 }
+
+func TestDelimiterRejectsInvalidUTF8(t *testing.T) {
+	input := writeAccuracyInput(t, "input.csv", "a,b\n0,\n")
+	for _, flag := range []string{"--delimiter", "--out-delimiter", "--comment-char"} {
+		t.Run(flag, func(t *testing.T) {
+			assertInputError(t, "value of flag "+flag+" should be valid UTF-8", "cut", "-f", "1-", flag, string([]byte{0xff}), input)
+		})
+	}
+}

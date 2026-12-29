@@ -4,8 +4,8 @@
         - **add `-Y/--keep-blank-lines` to read physical blank lines as empty records after detecting a single input column**. [#238](https://github.com/shenwei356/csvtk/issues/238)
         - **fix dropped records when reading back single-column CSV or TSV output**. Empty fields in such output are written as `""` so CSV readers preserve the record. Contributed by @rawsun007. [#238](https://github.com/shenwei356/csvtk/issues/238), [#386](https://github.com/shenwei356/csvtk/pull/386)
         - consistently warn when selection by column name overrides `-H/--no-header-row`.
-        - fix fuzzy field selection (`-F/--fuzzy-fields`) for column names containing characters such as `.` and `[`. Only `*` is a wildcard, and every other character matches literally. Contributed by @baimocn. [#395](https://github.com/shenwei356/csvtk/pull/395)
-        - Support single Unicode characters such as `§` and `界` as input delimiters (`-d`), output delimiters (`-D`), and comment markers (`-C`). Contributed by @monlex13. [#396](https://github.com/shenwei356/csvtk/pull/396)
+        - **fix fuzzy field selection (`-F/--fuzzy-fields`) so only `*` is a wildcard**. Other characters such as `.` and `[` now match literally; for example, regex patterns such as `-F -f "sample[12]"` no longer select `sample1` and `sample2`, so list them explicitly as `-f sample1,sample2`. Contributed by @baimocn. [#395](https://github.com/shenwei356/csvtk/pull/395)
+        - support single Unicode characters such as `§` and `界` as input delimiters (`-d`), output delimiters (`-D`), and comment markers (`-C`). Reject invalid UTF-8 sequences for these flags. Contributed by @monlex13. [#396](https://github.com/shenwei356/csvtk/pull/396)
     - `csvtk filter/filter2/mutate2/mutate3/summary`:
         - **restore support for numbers with thousands separators such as `1,000` and `-1,234.5`**. Contributed by @Jetttyy777. [#378](https://github.com/shenwei356/csvtk/pull/378)
     - `csvtk filter2/mutate2/mutate3`:
@@ -33,15 +33,17 @@
     - `csvtk mutate3`:
         - speed up evaluation and reduce allocations when the same combination of input column types recurs across rows. Contributed by @moorereason. [#376](https://github.com/shenwei356/csvtk/pull/376)
         - speed up expressions that reference no columns, including constant expressions. Such expressions also work on rows containing numbers outside the supported numeric range. Contributed by @moorereason. [#393](https://github.com/shenwei356/csvtk/pull/393)
-        - update Expr to v1.18.2. The expression engine limits nesting depth and applies its memory budget to more string operations. Calls such as `repeat()` may now report `memory budget exceeded` for large results. Contributed by @moorereason. [#394](https://github.com/shenwei356/csvtk/pull/394)
+        - update Expr to v1.18.2. The expression engine limits nesting depth and applies its memory budget to more string operations. Operations such as `repeat()`, `+`, `replace()`, `join()`, `string()`, `upper()`, and `lower()` may now report `memory budget exceeded` for large results. Contributed by @moorereason. [#394](https://github.com/shenwei356/csvtk/pull/394)
     - `csvtk comb`:
         - **make `-n 0` return the combinations of all sizes again**, as documented. Since v0.28.0, it only returned all items of each row. Contributed by @ardazeybek-dev. [#383](https://github.com/shenwei356/csvtk/pull/383)
     - `csvtk fix-quotes/space2tab`:
         - grow the line buffer on demand, reducing memory use for short lines even when `-b/--buffer-size` is large. Contributed by @moorereason. [#373](https://github.com/shenwei356/csvtk/pull/373)
         - fix rejection of lines whose content exactly meets the `-b/--buffer-size` limit by excluding the line ending from the limit. [#373](https://github.com/shenwei356/csvtk/pull/373)
         - recognize lines that start with a multibyte comment marker. [#396](https://github.com/shenwei356/csvtk/pull/396)
+        - reject invalid comment markers (`"`, carriage returns, newlines, and `U+FFFD`), matching other CSV commands.
     - `csvtk fix-quotes`:
         - repair malformed quoting with multibyte delimiters without corrupting the delimiter or changing the number of fields. [#396](https://github.com/shenwei356/csvtk/pull/396)
+        - reject invalid delimiters (empty string, `"`, carriage returns, newlines, and `U+FFFD`), matching other CSV commands.
     - `csvtk summary`:
         - fix incorrect Shannon entropy for raw counts or proportions that do not sum to 1, including counts whose sum overflows. Contributed by @Claniel. [#381](https://github.com/shenwei356/csvtk/pull/381)
         - sort the values returned by `uniq` and `unique` lexicographically for reproducible output. Contributed by @irvanmhndra. [#390](https://github.com/shenwei356/csvtk/pull/390)

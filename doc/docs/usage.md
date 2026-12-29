@@ -5647,7 +5647,7 @@ Usage:
   csvtk uniq [flags]
 
 Flags:
-      --delimiter string   delimiting character of the input CSV file (default ",")
+      --delimiter string   input CSV delimiter (one Unicode character) (default ",")
   -f, --fields string      select these fields as keys. e.g., -f 1,2 or -f columnA,columnB (default "1")
   -F, --fuzzy-fields       use fuzzy fields, e.g., -F -f "*name" or -F -f "id123*"
   -h, --help               help for uniq

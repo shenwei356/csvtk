@@ -22,6 +22,7 @@ package cmd
 
 import (
 	"bytes"
+	"errors"
 	"runtime"
 
 	"github.com/shenwei356/xopen"
@@ -43,6 +44,10 @@ Lines starting with the -C comment character are skipped.
 		config := getConfigs(cmd)
 		files := getFileListFromArgsAndFile(cmd, args, true, "infile-list", true)
 		runtime.GOMAXPROCS(config.NumCPUs)
+
+		if config.CommentChar != 0 && !isValidCSVDelimiter(config.CommentChar) {
+			checkError(errors.New("csv: invalid field or comment delimiter"))
+		}
 
 		lineBuf := getLineBuffer(cmd)
 

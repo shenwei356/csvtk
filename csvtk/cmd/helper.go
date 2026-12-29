@@ -339,6 +339,9 @@ func getFlagCommaSeparatedInts(cmd *cobra.Command, flag string) []int {
 func getFlagRune(cmd *cobra.Command, flag string) rune {
 	value, err := cmd.Flags().GetString(flag)
 	checkError(err)
+	if !utf8.ValidString(value) {
+		checkError(fmt.Errorf("value of flag --%s should be valid UTF-8", flag))
+	}
 	if utf8.RuneCountInString(value) > 1 {
 		checkError(fmt.Errorf("value of flag --%s should has length of 1", flag))
 	}
@@ -348,6 +351,10 @@ func getFlagRune(cmd *cobra.Command, flag string) rune {
 		break
 	}
 	return v
+}
+
+func isValidCSVDelimiter(r rune) bool {
+	return r != 0 && r != '"' && r != '\r' && r != '\n' && utf8.ValidRune(r) && r != utf8.RuneError
 }
 
 func getFlagFloat64(cmd *cobra.Command, flag string) float64 {
