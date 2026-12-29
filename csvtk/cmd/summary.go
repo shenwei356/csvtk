@@ -433,6 +433,8 @@ Available operations:
 					fu = allStats[s]
 					if s == "countn" {
 						record = append(record, fmt.Sprintf("%.0f", fu(values)))
+					} else if s == "argmin" || s == "argmax" { // row numbers, not values of the column
+						record = append(record, fmt.Sprintf(decimalFormat, fu(values)))
 					} else if scientifc[group][f] == 'E' {
 						record = append(record, fmt.Sprintf(decimalFormatScientificE, fu(values)))
 					} else if scientifc[group][f] == 'e' {
