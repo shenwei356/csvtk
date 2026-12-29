@@ -45,6 +45,10 @@ var combCmd = &cobra.Command{
 Rows may have different numbers of fields. Quoted fields may span multiple lines.
 Empty fields and repeated items within each row are ignored.
 
+With -n 0, a row with k distinct non-empty items yields 2^k - 1 output rows.
+For example, 20 distinct non-empty items yield 1,048,575 output rows from one
+input row.
+
 `,
 	Run: func(cmd *cobra.Command, args []string) {
 		config := getConfigs(cmd)
@@ -197,6 +201,6 @@ func init() {
 
 	combCmd.Flags().BoolP("sort", "s", false, `sort items in a combination`)
 	combCmd.Flags().BoolP("nat-sort", "S", false, `sort items in natural order`)
-	combCmd.Flags().IntP("number", "n", 2, `number of items in a combination, 0 for no limit, i.e., return all combinations`)
+	combCmd.Flags().IntP("number", "n", 2, `number of items in a combination, or 0 for all non-empty combinations`)
 	combCmd.Flags().BoolP("ignore-case", "i", false, "ignore case")
 }

@@ -460,6 +460,10 @@ compute combinations of items in each row
 Rows may have different numbers of fields. Quoted fields may span multiple lines.
 Empty fields and repeated items within each row are ignored.
 
+With -n 0, a row with k distinct non-empty items yields 2^k - 1 output rows.
+For example, 20 distinct non-empty items yield 1,048,575 output rows from one
+input row.
+
 Usage:
   csvtk comb [flags]
 
@@ -470,8 +474,7 @@ Flags:
   -h, --help          help for comb
   -i, --ignore-case   ignore case
   -S, --nat-sort      sort items in natural order
-  -n, --number int    number of items in a combination, 0 for no limit, i.e., return all combinations
-                      (default 2)
+  -n, --number int    number of items in a combination, or 0 for all non-empty combinations (default 2)
   -s, --sort          sort items in a combination
 ```
 
