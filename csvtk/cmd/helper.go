@@ -32,6 +32,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/pkg/errors"
 	"github.com/shenwei356/util/pathutil"
@@ -338,7 +339,7 @@ func getFlagCommaSeparatedInts(cmd *cobra.Command, flag string) []int {
 func getFlagRune(cmd *cobra.Command, flag string) rune {
 	value, err := cmd.Flags().GetString(flag)
 	checkError(err)
-	if len(value) > 1 {
+	if utf8.RuneCountInString(value) > 1 {
 		checkError(fmt.Errorf("value of flag --%s should has length of 1", flag))
 	}
 	var v rune
