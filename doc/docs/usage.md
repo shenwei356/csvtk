@@ -200,6 +200,8 @@ Attention:
      starts with "#", set flag "-C" to another uncommon symbol, e.g. '$'.
   5. Within a field selection, use either column numbers or column names.
      Selecting columns by name overrides "-H" and emits a warning (unless --quiet).
+     With "-F/--fuzzy-fields", only "*" is a wildcard. All other characters
+     in the field pattern match literally.
   6. The CSV parser requires all lines to have the same number of fields/columns.
      - Even lines containing only spaces will cause an error.
        Use '-I/--ignore-illegal-row' to skip these lines if necessary.
@@ -1453,7 +1455,10 @@ Examples
             1,Thompson,abc
             NA,Abel,123
 
-- **Fuzzy fields** using a wildcard character,  `csvtk cut -F -f "*_name,username"`
+- **Fuzzy fields** with `-F/--fuzzy-fields`. Only `*` is a wildcard. Every
+  other character matches literally. For example, `a.b*` matches `a.b1`,
+  and `value[*` matches `value[1`. If an existing command uses `sample[12]`
+  to select `sample1` and `sample2`, list them as `-f sample1,sample2`.
 
         $ cat testdata/names.csv \
             | csvtk cut -F -f "*_name,username"
@@ -1464,7 +1469,8 @@ Examples
         Robert,Thompson,abc
         Robert,Abel,123
 
-- All fields: `csvtk cut -F -f "*"` or `csvtk cut -f 1-`.
+- All fields with `csvtk cut -f 1-`. The wildcard form `csvtk cut -F -f "*"`
+  also selects all fields when column names contain no line breaks.
 
         $ cat testdata/names.csv \
             | csvtk cut -F -f "*"

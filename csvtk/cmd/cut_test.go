@@ -6,6 +6,23 @@ import (
 	"testing"
 )
 
+// TestCutFuzzyFieldsMatchLiteralPunctuation exercises fuzzy selection through the CLI.
+func TestCutFuzzyFieldsMatchLiteralPunctuation(t *testing.T) {
+	input := writeAccuracyInput(t, "fuzzy.csv", "a.b1,axb1,value[1,valuex1,f?o,foo,A/B\n1,2,3,4,5,6,7\n")
+	for _, tc := range []struct {
+		fields string
+		want   string
+	}{
+		{"a.b*,value[*,f?o,A*", "a.b1,value[1,f?o,A/B\n1,3,5,7\n"},
+		{"-a.b*,-value[*,-f?o,-A*", "axb1,valuex1,foo\n2,4,6\n"},
+	} {
+		out, _ := runAccuracyCLI(t, "cut", "-F", "-f", tc.fields, input)
+		if out != tc.want {
+			t.Errorf("%q: got %q, want %q", tc.fields, out, tc.want)
+		}
+	}
+}
+
 // TestCutMissingExcludedColumns keeps the missing-column flags aligned after exclusion.
 func TestCutMissingExcludedColumns(t *testing.T) {
 	input := writeAccuracyInput(t, "columns.csv", "a,b,c,d\n1,2,3,4\n")

@@ -50,6 +50,8 @@ Attention:
      starts with "#", set flag "-C" to another uncommon symbol, e.g. '$'.
   5. Within a field selection, use either column numbers or column names.
      Selecting columns by name overrides "-H" and emits a warning (unless --quiet).
+     With "-F/--fuzzy-fields", only "*" is a wildcard. All other characters
+     in the field pattern match literally.
   6. The CSV parser requires all lines to have the same number of fields/columns.
      - Even lines containing only spaces will cause an error.
        Use '-I/--ignore-illegal-row' to skip these lines if necessary.

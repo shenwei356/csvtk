@@ -4,6 +4,7 @@
         - **add `-Y/--keep-blank-lines` to read physical blank lines as empty records after detecting a single input column**. [#238](https://github.com/shenwei356/csvtk/issues/238)
         - **fix dropped records when reading back single-column CSV or TSV output**. Empty fields in such output are written as `""` so CSV readers preserve the record. Contributed by @rawsun007. [#238](https://github.com/shenwei356/csvtk/issues/238), [#386](https://github.com/shenwei356/csvtk/pull/386)
         - consistently warn when selection by column name overrides `-H/--no-header-row`.
+        - fix fuzzy field selection (`-F/--fuzzy-fields`) for column names containing characters such as `.` and `[`. Only `*` is a wildcard, and every other character matches literally. Contributed by @baimocn. [#395](https://github.com/shenwei356/csvtk/pull/395)
     - `csvtk filter/filter2/mutate2/mutate3/summary`:
         - **restore support for numbers with thousands separators such as `1,000` and `-1,234.5`**. Contributed by @Jetttyy777. [#378](https://github.com/shenwei356/csvtk/pull/378)
     - `csvtk filter2/mutate2/mutate3`:
@@ -30,6 +31,8 @@
         - fix `--after` and `--before` incorrectly reporting a missing column when the expression does not reference it. For repeated column names, `--after` uses the last occurrence and `--before` uses the first. Contributed by @Jetttyy777. [#385](https://github.com/shenwei356/csvtk/pull/385)
     - `csvtk mutate3`:
         - speed up evaluation and reduce allocations when the same combination of input column types recurs across rows. Contributed by @moorereason. [#376](https://github.com/shenwei356/csvtk/pull/376)
+        - speed up expressions that reference no columns, including constant expressions. Such expressions also work on rows containing numbers outside the supported numeric range. Contributed by @moorereason. [#393](https://github.com/shenwei356/csvtk/pull/393)
+        - update Expr to v1.18.2. The expression engine limits nesting depth and applies its memory budget to more string operations. Calls such as `repeat()` may now report `memory budget exceeded` for large results. Contributed by @moorereason. [#394](https://github.com/shenwei356/csvtk/pull/394)
     - `csvtk comb`:
         - **make `-n 0` return the combinations of all sizes again**, as documented. Since v0.28.0, it only returned all items of each row. Contributed by @ardazeybek-dev. [#383](https://github.com/shenwei356/csvtk/pull/383)
     - `csvtk fix-quotes/space2tab`:
