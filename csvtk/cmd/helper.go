@@ -601,16 +601,18 @@ func getFlagFields(cmd *cobra.Command, flag string) string {
 }
 
 func nth(i int) string {
-	switch i {
-	case 1:
-		return "1st"
-	case 2:
-		return "2nd"
-	case 3:
-		return "3rd"
-	default:
-		return fmt.Sprintf("%dth", i+1)
+	suffix := "th"
+	if i%100 < 11 || i%100 > 13 {
+		switch i % 10 {
+		case 1:
+			suffix = "st"
+		case 2:
+			suffix = "nd"
+		case 3:
+			suffix = "rd"
+		}
 	}
+	return fmt.Sprintf("%d%s", i, suffix)
 }
 
 func readCSV(config Config, file string) ([]string, [][]string, *CSVReader, error) {
