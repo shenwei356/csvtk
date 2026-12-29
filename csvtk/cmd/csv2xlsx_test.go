@@ -135,6 +135,24 @@ func TestCSV2XLSXWideTables(t *testing.T) {
 	}
 }
 
+// TestCSV2XLSXFormatNumbersKeepsText checks that --format-numbers leaves text
+// with underscores alone, so the genes 1_11 and 11_1 do not both become 111.
+func TestCSV2XLSXFormatNumbersKeepsText(t *testing.T) {
+	input := writeAccuracyInput(t, "genes.csv", "gene,length\n1_11,67\n11_1,1.5e3\n")
+	output := filepath.Join(t.TempDir(), "genes.xlsx")
+	runAccuracyCLI(t, "csv2xlsx", "--format-numbers", input, "-o", output)
+	xlsx, err := excelize.OpenFile(output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer xlsx.Close()
+	rows, err := xlsx.GetRows("Sheet1", excelize.Options{RawCellValue: true})
+	want := [][]string{{"gene", "length"}, {"1_11", "67"}, {"11_1", "1500"}}
+	if err != nil || !reflect.DeepEqual(rows, want) {
+		t.Fatalf("got %q, want %q; error: %v", rows, want, err)
+	}
+}
+
 // TestCSV2XLSXRejectsTooManyColumns checks that an oversized output fails
 // explicitly, including when the extra column comes from row numbering.
 func TestCSV2XLSXRejectsTooManyColumns(t *testing.T) {
