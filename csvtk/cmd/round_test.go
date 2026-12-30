@@ -11,3 +11,25 @@ func TestRoundNumericForms(t *testing.T) {
 		t.Fatalf("got %q, want %q", out, want)
 	}
 }
+
+// TestRoundLongNumbers keeps digits that a float64 cannot hold.
+func TestRoundLongNumbers(t *testing.T) {
+	for _, tt := range []struct{ width, value, want string }{
+		{"2", "12345678901234567890", "12345678901234567890.00"},
+		{"2", "-9007199254740993", "-9007199254740993.00"},
+		{"2", "+20261230123456789.", "20261230123456789.00"},
+		{"2", "12345678901234567.891E-05", "12345678901234567.89E-05"},
+		{"20", "0.1234567890123456789012", "0.12345678901234567890"},
+		{"20", ".1234567890123456789012", "0.12345678901234567890"},
+		// short numbers
+		{"2", "1.005", "1.00"},
+		{"2", "0.125", "0.12"},
+		{"2", "-0", "-0.00"},
+	} {
+		input := writeAccuracyInput(t, "numbers.csv", "x\n"+tt.value+"\n")
+		out, _ := runAccuracyCLI(t, "round", "-n", tt.width, input)
+		if want := "x\n" + tt.want + "\n"; out != want {
+			t.Errorf("round -n %s %s: got %q, want %q", tt.width, tt.value, out, want)
+		}
+	}
+}
