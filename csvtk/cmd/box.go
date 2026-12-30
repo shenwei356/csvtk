@@ -25,7 +25,6 @@ import (
 	"os"
 	"runtime"
 	"sort"
-	"strconv"
 	"strings"
 
 	"github.com/shenwei356/util/stringutil"
@@ -110,7 +109,7 @@ Notes:
 				}
 			}
 
-			f, err = strconv.ParseFloat(d[0], 64)
+			f, err = parseNumber(d[0])
 			if err != nil {
 				if len(headerRow) > 0 {
 					checkError(fmt.Errorf("fail to parse data: %s at column: %s. please choose the right column by flag -f (--data-field)", d[0], headerRow[0]))

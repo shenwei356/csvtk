@@ -72,6 +72,9 @@ Special replacement symbols:
   {kv}    Corresponding value of the key (captured variable $n) from the key-value file;
           n can be specified by flag --key-capt-idx (default: 1)
 
+For duplicate keys, the last matching line wins, including with -i.
+An out-of-range number causes an error when a matching field needs it.
+
 `,
 	Run: func(cmd *cobra.Command, args []string) {
 		config := getConfigs(cmd)
@@ -126,20 +129,12 @@ Special replacement symbols:
 				log.Infof("read key-value file: %s", kvFile)
 			}
 			checkError(checkInputOutputFiles([]string{kvFile}, config.OutFile))
-			kvs, err = readKVs(kvFile, kvFileAllLeftColumnsAsValue)
+			kvs, err = readKVs(kvFile, kvFileAllLeftColumnsAsValue, ignoreCase)
 			if err != nil {
 				checkError(fmt.Errorf("read key-value file: %s", err))
 			}
 			if len(kvs) == 0 {
 				checkError(fmt.Errorf("no valid data in key-value file: %s", kvFile))
-			}
-
-			if ignoreCase {
-				kvs2 := make(map[string]string, len(kvs))
-				for k, v := range kvs {
-					kvs2[strings.ToLower(k)] = v
-				}
-				kvs = kvs2
 			}
 
 			if config.Verbose {
@@ -237,8 +232,8 @@ Special replacement symbols:
 			}
 
 			var iGroup, gnr, enr, rnr int
-			iGroup = startNum - incrNum
-			rnr = startNum - incrNum
+			iGroup = startNum
+			rnr = startNum
 			var groupPre string
 			var hasGroupPre bool
 
@@ -281,22 +276,23 @@ Special replacement symbols:
 					group = encodeFields(groupColData, false)
 
 					if replaceWithGNR {
-						if _, ok = mg[group]; !ok {
-							mg[group] = startNum - incrNum
+						if previous, exists := mg[group]; exists {
+							gnr = nextNumber(previous, incrNum)
+						} else {
+							gnr = startNum
 						}
-						mg[group] += incrNum
-						gnr = mg[group]
+						mg[group] = gnr
 					}
 					if replaceWithENR {
 						if _, ok = me[group]; !ok {
-							iGroup += incrNum
 							me[group] = iGroup
+							iGroup = nextNumber(iGroup, incrNum)
 						}
 						enr = me[group]
 					}
 					if replaceWithRNR {
-						if !hasGroupPre || group != groupPre {
-							rnr += incrNum
+						if hasGroupPre && group != groupPre {
+							rnr = nextNumber(rnr, incrNum)
 						}
 						groupPre = group
 						hasGroupPre = true
@@ -310,14 +306,22 @@ Special replacement symbols:
 
 					r = reTab.ReplaceAllString(r, "\t")
 
-					if replaceWithNR {
-						if nr < 0 {
-							// Only a matching field needs the out-of-range number.
-							if patternRegexp.MatchString(record.All[i]) {
-								checkError(fmt.Errorf("record number {nr} overflows; reduce --start-num or --incr-num"))
-							}
+					if nr < 0 || gnr < 0 || enr < 0 || rnr < 0 {
+						if !patternRegexp.MatchString(record.All[i]) {
 							continue
 						}
+						token := "{nr}"
+						switch {
+						case gnr < 0:
+							token = "{gnr}"
+						case enr < 0:
+							token = "{enr}"
+						case rnr < 0:
+							token = "{rnr}"
+						}
+						checkError(fmt.Errorf("record number %s overflows; reduce --start-num or --incr-num", token))
+					}
+					if replaceWithNR {
 						r = reNR.ReplaceAllString(r, fmt.Sprintf(nrFormat, nr))
 					}
 
@@ -361,12 +365,8 @@ Special replacement symbols:
 				}
 				checkError(writer.Write(record.All))
 
-				if replaceWithNR && nr >= 0 {
-					if nr > math.MaxInt-incrNum {
-						nr = -1 // Subsequent record numbers are out of range.
-					} else {
-						nr += incrNum
-					}
+				if replaceWithNR {
+					nr = nextNumber(nr, incrNum)
 				}
 			}
 
@@ -412,4 +412,12 @@ var reTab = regexp.MustCompile(`\\t`)
 func replaceLiteralKV(template, value string) string {
 	value = strings.ReplaceAll(value, "$", "$$")
 	return reKV.ReplaceAllStringFunc(template, func(string) string { return value })
+}
+
+// nextNumber keeps overflow sticky until a matching field needs the number.
+func nextNumber(n, step int) int {
+	if n < 0 || n > math.MaxInt-step {
+		return -1
+	}
+	return n + step
 }

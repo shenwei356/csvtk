@@ -230,10 +230,59 @@ func TestXLSXSheetIndexIsPosition(t *testing.T) {
 					command, flag, index, "-o", filepath.Join(dir, "none.xlsx"), input)
 				cmd.Env = append(os.Environ(), "CSVTK_ACCURACY_HELPER=1")
 				out, err := cmd.CombinedOutput()
-				if err == nil || !strings.Contains(string(out), index+"th sheet does not exist") {
+				if err == nil || !strings.Contains(string(out), nth(len(tc.sheets)+1)+" sheet does not exist") {
 					t.Errorf("%s %s %s: got error %v, output %q", command, flag, index, err, out)
 				}
 			}
 		})
+	}
+}
+
+func TestXLSX2CSVTrailingEmptyCells(t *testing.T) {
+	for _, text := range []string{"a,b,c\n1,,\n,,\n", "v\nx\n\"\"\n\"\"\n", "a,,\nx,,\n"} {
+		input := writeAccuracyInput(t, "x.csv", text)
+		output := filepath.Join(t.TempDir(), "x.xlsx")
+		runAccuracyCLI(t, "csv2xlsx", "-o", output, input)
+		out, _ := runAccuracyCLI(t, "xlsx2csv", output)
+		if out != text {
+			t.Errorf("got %q, want %q", out, text)
+		}
+	}
+}
+
+// Older workbooks may leave the reported dimension at A1. Formatting alone
+// must not extend the CSV, while an explicit empty string must survive.
+func TestXLSX2CSVEmptyCellAndStyle(t *testing.T) {
+	for _, explicit := range []bool{true, false} {
+		book := excelize.NewFile()
+		if err := book.SetCellValue("Sheet1", "A1", "x"); err != nil {
+			t.Fatal(err)
+		}
+		want := "x\n"
+		if explicit {
+			if err := book.SetCellValue("Sheet1", "B2", ""); err != nil {
+				t.Fatal(err)
+			}
+			want = "x,\n,\n"
+		} else {
+			style, err := book.NewStyle(&excelize.Style{NumFmt: 1})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := book.SetCellStyle("Sheet1", "B2", "B2", style); err != nil {
+				t.Fatal(err)
+			}
+		}
+		path := filepath.Join(t.TempDir(), "x.xlsx")
+		if err := book.SaveAs(path); err != nil {
+			t.Fatal(err)
+		}
+		if err := book.Close(); err != nil {
+			t.Fatal(err)
+		}
+		out, _ := runAccuracyCLI(t, "xlsx2csv", path)
+		if out != want {
+			t.Errorf("got %q, want %q", out, want)
+		}
 	}
 }

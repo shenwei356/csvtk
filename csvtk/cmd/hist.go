@@ -26,7 +26,6 @@ import (
 	"os"
 	"runtime"
 	"sort"
-	"strconv"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -118,17 +117,19 @@ Notes:
 					continue
 				}
 			}
-			f, err = strconv.ParseFloat(d[0], 64)
+			f, err = parseNumber(d[0])
 			if err != nil {
+				switch strings.ToLower(d[0]) {
+				case "nan", "inf", "+inf", "-inf", "infinity", "+infinity", "-infinity":
+					checkError(fmt.Errorf("non-finite histogram value: %s", d[0]))
+				}
 				if len(headerRow) > 0 {
 					checkError(fmt.Errorf("fail to parse data: %s at column: %s. please choose the right column by flag -f (--data-field)", d[0], headerRow[0]))
 				} else {
 					checkError(fmt.Errorf("fail to parse data: %s at column: %d. please choose the right column by flag -f (--data-field)", d[0], fields[0]))
 				}
 			}
-			if math.IsNaN(f) || math.IsInf(f, 0) {
-				checkError(fmt.Errorf("non-finite histogram value: %s", d[0]))
-			}
+
 			v = append(v, f)
 		}
 

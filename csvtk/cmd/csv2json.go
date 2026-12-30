@@ -45,6 +45,7 @@ Notes:
   2. With -n/--parse-num, numeric text is normalized without rounding:
      00 becomes 0, .5 becomes 0.5, and 1. becomes 1.0.
   3. The -k/--key selector must resolve to exactly one column.
+  4. Output field names must be unique. Rename duplicate columns before conversion.
 
 `,
 	Run: func(cmd *cobra.Command, args []string) {
@@ -162,8 +163,17 @@ Notes:
 
 				if !config.NoHeaderRow || record.IsHeaderRow {
 					HeaderRow = make([]string, len(record.All))
+					seen := make(map[string]bool, len(record.All))
 					for i, col = range record.All {
+						if skipKey && i+1 == record.Fields[0] {
+							continue
+						}
 						HeaderRow[i] = quoteJSONString(col)
+						// Compare the emitted keys, including JSON's UTF-8 replacement.
+						if seen[HeaderRow[i]] {
+							checkError(fmt.Errorf("duplicate JSON field %q; rename duplicate columns first", col))
+						}
+						seen[HeaderRow[i]] = true
 					}
 					hasHeaderLine = true
 

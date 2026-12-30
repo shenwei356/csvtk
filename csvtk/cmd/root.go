@@ -51,13 +51,14 @@ Attention:
   5. Within a field selection, use either column numbers or column names.
      Selecting columns by name overrides "-H" and emits a warning (unless --quiet).
      With "-F/--fuzzy-fields", only "*" is a wildcard. All other characters
-     in the field pattern match literally.
+     in the field pattern match literally. The wildcard also matches line breaks.
   6. The CSV parser requires all lines to have the same number of fields/columns.
      - Even lines containing only spaces will cause an error.
        Use '-I/--ignore-illegal-row' to skip these lines if necessary.
      - Blank lines between records are skipped by default. Use "-Y/--keep-blank-lines"
        to read them as empty records after detecting a single input column.
        Single-column output uses "" for empty fields so they can be read back.
+       CSV output quotes records starting with the active comment marker.
      - Use '-E/--ignore-empty-row' to skip records whose fields are all empty.
        Skipped records do not determine the expected number of columns.
        File I/O and decompression errors are not skipped.

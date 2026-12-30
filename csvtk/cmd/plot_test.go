@@ -86,3 +86,16 @@ func TestPlotHistogramLogCounts(t *testing.T) {
 		t.Fatalf("invalid SVG: %s", out)
 	}
 }
+
+func TestPlotNumericGrammar(t *testing.T) {
+	input := writeAccuracyInput(t, "x.csv", "x,y\n1,1__2\n2,3\n")
+	for _, cmd := range []string{"hist", "box", "bar", "line"} {
+		args := []string{"plot", cmd, "--format", "svg"}
+		if cmd == "line" || cmd == "bar" {
+			args = append(args, "-x", "1", "-y", "2")
+		} else {
+			args = append(args, "-f", "2")
+		}
+		assertInputError(t, "1__2", append(args, input)...)
+	}
+}

@@ -96,7 +96,7 @@ func TestWatchOutputAliases(t *testing.T) {
 
 // TestWatchEmptyHistogram handles inputs without finite data and rejects zero frequency early.
 func TestWatchEmptyHistogram(t *testing.T) {
-	for _, contents := range []string{"", "v\n", "v\nNA\nNaN\nInf\n"} {
+	for _, contents := range []string{"", "v\n", "v\nNA\nNaN\nInf\n1__2\n0x1p\n"} {
 		input := writeAccuracyInput(t, "input.csv", contents)
 		image := filepath.Join(t.TempDir(), "image.png")
 		runAccuracyCLI(t, "watch", "--quiet", "-f", "v", "-O", image, input)

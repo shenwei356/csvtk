@@ -47,6 +47,8 @@ var summaryCmd = &cobra.Command{
 	Short: "summary statistics of selected numeric or text fields (grouped by group fields)",
 	Long: `summary statistics of selected numeric or text fields (grouped by group fields)
 
+` + numericFieldHelp + `
+
 Attention:
 
   1. Group and data selectors are resolved independently. They must not overlap.
@@ -339,20 +341,23 @@ Available operations:
 				data2[group][f] = append(data2[group][f], record.All[f-1])
 			}
 			for _, f = range numericFields {
-				if !isNumberWithGrouping(record.All[f-1]) {
+				text := record.All[f-1]
+				v, e = parseNumber(text)
+				if e == strconv.ErrSyntax {
 					if ignore {
 						continue
 					}
 					checkError(fmt.Errorf("column %d has non-numeric data: %s, you can use flag -i/--ignore-non-numbers to skip these data", f, record.All[f-1]))
 				}
-				if strings.Contains(record.All[f-1], "E") {
-					scientifc[group][f] = 'E'
-				} else if strings.Contains(record.All[f-1], "e") {
-					scientifc[group][f] = 'e'
-				}
-
-				v, e = strconv.ParseFloat(removeComma(record.All[f-1]), 64)
 				checkError(e)
+				// E and e can be digits in a hexadecimal mantissa.
+				if !strings.ContainsAny(text, "xX") {
+					if strings.Contains(text, "E") {
+						scientifc[group][f] = 'E'
+					} else if strings.Contains(text, "e") {
+						scientifc[group][f] = 'e'
+					}
+				}
 				if _, ok = data[group][f]; !ok {
 					data[group][f] = []float64{}
 				}
@@ -398,7 +403,9 @@ Available operations:
 		needOriginalOrder := make(map[int]bool)
 		for f, operations := range statsI {
 			for _, operation := range operations {
-				if operation == "argmin" || operation == "argmax" {
+				// Even sum and product can change after floating-point reordering.
+				switch operation {
+				case "argmin", "argmax", "sum", "prod", "mean", "variance", "stdev", "entropy":
 					needOriginalOrder[f] = true
 				}
 			}
@@ -486,10 +493,10 @@ func init() {
 	}
 	allStats["prod"] = floats.Prod
 	allStats["countn"] = func(s []float64) float64 { return float64(len(s)) }
-	allStats["mean"] = func(s []float64) float64 { return stat.Mean(s, nil) }
-	allStats["stdev"] = func(s []float64) float64 { return stat.StdDev(s, nil) }
+	allStats["mean"] = scaledStatistic(stat.Mean, 1)
+	allStats["stdev"] = scaledStatistic(stat.StdDev, 1)
 	allStats["entropy"] = entropy
-	allStats["variance"] = func(s []float64) float64 { return stat.Variance(s, nil) }
+	allStats["variance"] = scaledStatistic(stat.Variance, 2)
 	allStats["median"] = func(s []float64) float64 {
 		if len(s) == 0 {
 			return math.NaN()
@@ -569,6 +576,27 @@ func validateSummaryNames(names []string, n int) error {
 		return fmt.Errorf("number of names (%d) should be equal to number of summary columns (%d)", len(names), n)
 	}
 	return nil
+}
+
+// scaledStatistic retries overflowing moments in power-of-two units. Variance
+// has squared units, while mean and standard deviation scale linearly.
+func scaledStatistic(fn func([]float64, []float64) float64, power int) func([]float64) float64 {
+	return func(values []float64) float64 {
+		result := fn(values, nil)
+		if len(values) < 2 || (!math.IsNaN(result) && !math.IsInf(result, 0)) {
+			return result
+		}
+		var largest float64
+		for _, v := range values {
+			largest = math.Max(largest, math.Abs(v))
+		}
+		_, exp := math.Frexp(largest)
+		scaled := make([]float64, len(values))
+		for i, v := range values {
+			scaled[i] = math.Ldexp(v, -exp)
+		}
+		return math.Ldexp(fn(scaled, nil), power*exp)
+	}
 }
 
 // entropy returns the Shannon entropy of counts or proportions.

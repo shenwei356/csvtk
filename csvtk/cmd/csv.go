@@ -782,7 +782,7 @@ func fuzzyField2Regexp(field string) *regexp.Regexp {
 	for i, part := range parts {
 		parts[i] = regexp.QuoteMeta(part)
 	}
-	re, err := regexp.Compile("^" + strings.Join(parts, ".*?") + "$")
+	re, err := regexp.Compile("(?s)^" + strings.Join(parts, ".*?") + "$")
 	checkError(err)
 	return re
 }

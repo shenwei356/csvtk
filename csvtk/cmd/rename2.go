@@ -44,6 +44,9 @@ Special replacement symbols:
   {kv}  Corresponding value of the key (captured variable $n) from the key-value file;
         n can be specified by flag --key-capt-idx (default: 1)
 
+For duplicate keys, the last matching line wins, including with -i.
+An out-of-range number causes an error when a matching field needs it.
+
 
 `,
 	Run: func(cmd *cobra.Command, args []string) {
@@ -100,20 +103,12 @@ Special replacement symbols:
 				log.Infof("read key-value file: %s", kvFile)
 			}
 			checkError(checkInputOutputFiles([]string{kvFile}, config.OutFile))
-			kvs, err = readKVs(kvFile, kvFileAllLeftColumnsAsValue)
+			kvs, err = readKVs(kvFile, kvFileAllLeftColumnsAsValue, ignoreCase)
 			if err != nil {
 				checkError(fmt.Errorf("read key-value file: %s", err))
 			}
 			if len(kvs) == 0 {
 				checkError(fmt.Errorf("no valid data in key-value file: %s", kvFile))
-			}
-
-			if ignoreCase {
-				kvs2 := make(map[string]string, len(kvs))
-				for k, v := range kvs {
-					kvs2[strings.ToLower(k)] = v
-				}
-				kvs = kvs2
 			}
 
 			if config.Verbose {
@@ -189,6 +184,12 @@ Special replacement symbols:
 							r = replacement
 
 							if replaceWithNR {
+								if nr < 0 {
+									if patternRegexp.MatchString(record.All[f-1]) {
+										checkError(fmt.Errorf("column number {nr} overflows; reduce --start-num"))
+									}
+									continue
+								}
 								r = reNR.ReplaceAllString(r, fmt.Sprintf(nrFormat, nr))
 							}
 
@@ -218,7 +219,9 @@ Special replacement symbols:
 
 							record.All[f-1] = patternRegexp.ReplaceAllString(record.All[f-1], r)
 
-							nr++
+							if replaceWithNR {
+								nr = nextNumber(nr, 1)
+							}
 						}
 
 						if !config.NoOutHeader {

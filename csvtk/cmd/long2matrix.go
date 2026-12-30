@@ -24,7 +24,6 @@ import (
 	"fmt"
 	"math"
 	"runtime"
-	"strconv"
 	"strings"
 
 	"github.com/shenwei356/natsort"
@@ -41,6 +40,8 @@ var long2matrix = &cobra.Command{
 	Long: `convert the long format to a matrix
 
 The matrix header is always written; -U/--delete-header is ignored.
+
+` + numericFieldHelp + `
 
 Input: a three-column table. E.g.,
 
@@ -136,8 +137,8 @@ Output: a matrix with the same column and row names. E.g.,
 			a, b, v = row[0], row[1], row[2]
 
 			if filterByValue {
-				v1, err = strconv.ParseFloat(v, 64)
-				nonNumeric := err != nil || math.IsNaN(v1)
+				v1, err = parseNumber(v)
+				nonNumeric := err != nil
 				if (nonNumeric && !keepNonNumeric) || (!nonNumeric && (v1 < minValue || v1 > maxValue)) {
 					if clearBadValues {
 						v = na

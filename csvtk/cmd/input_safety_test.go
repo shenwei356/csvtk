@@ -252,7 +252,7 @@ func TestReadKVsPreservesLineSemantics(t *testing.T) {
 			if compressed {
 				file = writeAuxiliaryGzip(t, contents, "")
 			}
-			got, err := readKVs(file, allLeft)
+			got, err := readKVs(file, allLeft, false)
 			if err != nil || !reflect.DeepEqual(got, want) {
 				t.Fatalf("allLeft=%t, compressed=%t: incorrect key map; error: %v", allLeft, compressed, err)
 			}

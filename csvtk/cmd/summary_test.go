@@ -234,3 +234,26 @@ func TestSummarySeparatorWarning(t *testing.T) {
 		})
 	}
 }
+
+func TestSummaryQuantilesPreserveArithmetic(t *testing.T) {
+	for _, tc := range []struct{ values, ops, want string }{
+		{"1e16\n-1e16\n1\n", "1:sum,1:median,1:sum", "1.00e+00,1.00e+00,1.00e+00"},
+		{"1e-300\n1e300\n1e-300\n1e300\n", "1:prod,1:q1,1:prod", "1.00e+00,1.00e-300,1.00e+00"},
+		{"1e308\n1e308\n", "1:mean,1:stdev,1:variance", "1.00e+308,0.00e+00,0.00e+00"},
+		{"-1e308\n1e308\n", "1:mean,1:stdev", "0.00e+00,1.41e+308"},
+	} {
+		input := writeAccuracyInput(t, "x.csv", "x\n"+tc.values)
+		out, _ := runAccuracyCLI(t, "summary", "-U", "-f", tc.ops, input)
+		if out != tc.want+"\n" {
+			t.Errorf("%s: got %q, want %q", tc.ops, out, tc.want)
+		}
+	}
+}
+
+func TestSummaryNumericLiterals(t *testing.T) {
+	input := writeAccuracyInput(t, "values.csv", "v\n1_11\n0XDE\n-0xE\n0B1_0\n0b11\n0o10\n0O10\n010\n0x1p4\n")
+	out, _ := runAccuracyCLI(t, "summary", "-U", "-f", "1:countn,1:sum,1:median,1:min,1:max", input)
+	if out != "9,366.00,8.00,-14.00,222.00\n" {
+		t.Fatal(out)
+	}
+}

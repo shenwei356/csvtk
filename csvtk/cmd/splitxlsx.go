@@ -99,7 +99,7 @@ Flag -U/--delete-header suppresses headers in generated sheets; the source sheet
 
 		if sheetName == "" {
 			if sheetIndex > len(sheets) {
-				checkError(fmt.Errorf(`%dth sheet does not exist in file: %s`, sheetIndex, files[0]))
+				checkError(fmt.Errorf(`%s sheet does not exist in file: %s`, nth(sheetIndex), files[0]))
 			}
 			sheetName = sheets[sheetIndex-1]
 		} else {

@@ -181,10 +181,10 @@ Styles:
 		style := getFlagString(cmd, "style")
 		clip := getFlagBool(cmd, "clip")
 		clipMark := getFlagString(cmd, "clip-mark")
-		wrapDelimiter := getFlagString(cmd, "wrap-delimiter")
+		wrapDelimiter := getFlagRune(cmd, "wrap-delimiter")
 
-		if len(wrapDelimiter) != 1 {
-			checkError(fmt.Errorf("the value of flag -x/--wrap-delimiter should be a single character: %s", wrapDelimiter))
+		if wrapDelimiter == 0 {
+			checkError(fmt.Errorf("the value of flag -x/--wrap-delimiter should be a single Unicode character"))
 		}
 
 		outfh, err := xopen.Wopen(config.OutFile)
@@ -236,7 +236,7 @@ Styles:
 
 		tbl := stable.New()
 
-		tbl.WrapDelimiter(rune(wrapDelimiter[0]))
+		tbl.WrapDelimiter(wrapDelimiter)
 
 		if _style, ok := styles[strings.ToLower(style)]; ok {
 			tbl.Style(_style)
@@ -413,7 +413,7 @@ func init() {
 	prettyCmd.Flags().StringSliceP("min-width", "w", []string{}, "min width, multiple values (min widths for each column, 0 for no limit) should be separated by commas. E.g., -w 0,10,10 limits the min widths of 2nd and 3rd columns")
 	prettyCmd.Flags().StringSliceP("max-width", "W", []string{}, "max width, multiple values (max widths for each column, 0 for no limit) should be separated by commas. E.g., -W 40,20,0 limits the max widths of 1st and 2nd columns")
 
-	prettyCmd.Flags().StringP("wrap-delimiter", "x", " ", "delimiter for wrapping cells")
+	prettyCmd.Flags().StringP("wrap-delimiter", "x", " ", "delimiter for wrapping cells (one Unicode character)")
 	prettyCmd.Flags().IntP("buf-rows", "n", 1024, "the number of rows to determine the min and max widths (0 for all rows)")
 	prettyCmd.Flags().StringP("style", "S", "", "output style. available values: default, plain, simple, 3line, grid, light, round, regular, bold, double. check https://github.com/shenwei356/stable")
 	prettyCmd.Flags().BoolP("clip", "", false, "clip longer cells instead of wrapping")

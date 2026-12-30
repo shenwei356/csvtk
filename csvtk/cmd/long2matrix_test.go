@@ -23,3 +23,11 @@ func TestLong2MatrixNaNFiltering(t *testing.T) {
 		assertInputError(t, "value bounds", append(append([]string{"long2matrix"}, args...), input)...)
 	}
 }
+
+func TestLong2MatrixGroupedNumbers(t *testing.T) {
+	input := writeAccuracyInput(t, "x.csv", "a,b,v\nA,A,1_11\nA,B,\"1,000\"\n")
+	out, _ := runAccuracyCLI(t, "long2matrix", "-m", "100", input)
+	if out != ",A,B\nA,1_11,\"1,000\"\nB,,\n" {
+		t.Fatal(out)
+	}
+}

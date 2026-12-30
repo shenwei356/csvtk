@@ -138,7 +138,7 @@ func TestCSV2XLSXWideTables(t *testing.T) {
 // TestCSV2XLSXFormatNumbersKeepsText checks that --format-numbers leaves text
 // with underscores alone, so the genes 1_11 and 11_1 do not both become 111.
 func TestCSV2XLSXFormatNumbersKeepsText(t *testing.T) {
-	input := writeAccuracyInput(t, "genes.csv", "gene,length\n1_11,67\n11_1,1.5e3\n")
+	input := writeAccuracyInput(t, "genes.csv", "gene,length\n1_11,67\n11_1,1.5e3\n0B1_0,0O12\n0x1p4,0XFF\n1_000,Inf\n")
 	output := filepath.Join(t.TempDir(), "genes.xlsx")
 	runAccuracyCLI(t, "csv2xlsx", "--format-numbers", input, "-o", output)
 	xlsx, err := excelize.OpenFile(output)
@@ -147,7 +147,7 @@ func TestCSV2XLSXFormatNumbersKeepsText(t *testing.T) {
 	}
 	defer xlsx.Close()
 	rows, err := xlsx.GetRows("Sheet1", excelize.Options{RawCellValue: true})
-	want := [][]string{{"gene", "length"}, {"1_11", "67"}, {"11_1", "1500"}}
+	want := [][]string{{"gene", "length"}, {"1_11", "67"}, {"11_1", "1500"}, {"0B1_0", "0O12"}, {"0x1p4", "0XFF"}, {"1_000", "Inf"}}
 	if err != nil || !reflect.DeepEqual(rows, want) {
 		t.Fatalf("got %q, want %q; error: %v", rows, want, err)
 	}
@@ -188,6 +188,20 @@ func TestCSV2XLSXRejectsTooManyColumns(t *testing.T) {
 					t.Fatalf("unexpected output file after failed conversion: %v", err)
 				}
 			})
+		}
+	}
+}
+
+func TestCSV2XLSXTextLimit(t *testing.T) {
+	for _, value := range []string{strings.Repeat("x", 32767), strings.Repeat("😀", 16383) + "a"} {
+		output := filepath.Join(t.TempDir(), "x.xlsx")
+		input := writeAccuracyInput(t, "x.csv", "v\n"+value+"\n")
+		runAccuracyCLI(t, "csv2xlsx", "-o", output, input)
+		bad := writeAccuracyInput(t, "bad.csv", "v\n"+value+"b\n")
+		assertInputError(t, "cell A2 exceeds", "csv2xlsx", "-o", output, bad)
+		out, _ := runAccuracyCLI(t, "xlsx2csv", output)
+		if out != "v\n"+value+"\n" {
+			t.Fatal("boundary value changed")
 		}
 	}
 }

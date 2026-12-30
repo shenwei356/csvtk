@@ -38,6 +38,9 @@ var filterCmd = &cobra.Command{
 	Short: "filter rows by values of selected fields with an arithmetic expression",
 	Long: `filter rows by values of selected fields with an arithmetic expression
 
+` + numericFieldHelp + `
+The same formats apply to the comparison threshold.
+
 `,
 	Run: func(cmd *cobra.Command, args []string) {
 		config := getConfigs(cmd)
@@ -71,7 +74,10 @@ var filterCmd = &cobra.Command{
 		default:
 			checkError(fmt.Errorf("invalid expression: %s", expression))
 		}
-		threshold, err := strconv.ParseFloat(items[0][3], 64)
+		threshold, err := parseNumber(items[0][3])
+		if err == strconv.ErrSyntax {
+			checkError(fmt.Errorf("invalid filter: %s", filterStr))
+		}
 		checkError(err)
 
 		outfh, err := xopen.Wopen(config.OutFile)
@@ -156,7 +162,8 @@ var filterCmd = &cobra.Command{
 						continue
 					}
 
-					if !isNumberWithGrouping(val) {
+					v, err = parseNumber(val)
+					if err == strconv.ErrSyntax {
 						// A missing value cannot rule out a match in another field.
 						if any {
 							continue
@@ -165,7 +172,6 @@ var filterCmd = &cobra.Command{
 						break
 					}
 
-					v, err = strconv.ParseFloat(removeComma(val), 64)
 					checkError(err)
 
 					switch expression {
@@ -231,4 +237,4 @@ func init() {
 	filterCmd.Flags().BoolP("line-number", "n", false, `print the line number as the first column ("n")`)
 }
 
-var reFilter = regexp.MustCompile(`^(.+?)([!<=>]+)([\-\d\.e,E\+]+)$`)
+var reFilter = regexp.MustCompile(`^(.+?)([!<=>]+)([+\-0-9a-fA-FoOxXpP_.,]+)$`)

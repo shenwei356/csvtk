@@ -58,3 +58,14 @@ func TestPrettyDeleteHeader(t *testing.T) {
 		t.Fatalf("-H lost its first data row: %q", out)
 	}
 }
+
+func TestPrettyUnicodeWrapDelimiter(t *testing.T) {
+	input := writeAccuracyInput(t, "x.csv", "a\na界bcdef\n")
+	out, _ := runAccuracyCLI(t, "pretty", "-x", "界", "-W", "5", input)
+	if !strings.Contains(out, "\nbcdef") {
+		t.Fatal(out)
+	}
+	for _, x := range []string{"", "界界"} {
+		assertInputError(t, "wrap-delimiter", "pretty", "-x", x, input)
+	}
+}

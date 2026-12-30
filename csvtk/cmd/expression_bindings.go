@@ -136,16 +136,22 @@ func (field expressionField) bind(parameters map[string]interface{}, value strin
 	if field.reference == "" {
 		return nil
 	}
-	if !numericAsString && isNumberWithGrouping(value) {
-		number, err := strconv.ParseFloat(removeComma(value), 64)
-		if err != nil {
-			return err
-		}
-		parameters[field.reference] = number
-		return nil
+	v, err := expressionValue(value, numericAsString, emptyAsNil)
+	if err == nil {
+		parameters[field.reference] = v
 	}
-	parameters[field.reference] = expressionText(value, emptyAsNil)
-	return nil
+	return err
+}
+
+// expressionValue applies the same conversion to both expression engines.
+func expressionValue(value string, numericAsString, emptyAsNil bool) (interface{}, error) {
+	if !numericAsString {
+		number, err := parseNumber(value)
+		if err != strconv.ErrSyntax {
+			return number, err
+		}
+	}
+	return expressionText(value, emptyAsNil), nil
 }
 
 // expressionText preserves empty cells as nil when the expression uses ??.

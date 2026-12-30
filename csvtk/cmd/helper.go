@@ -508,7 +508,7 @@ func getConfigs(cmd *cobra.Command) Config {
 
 // csvOutputOptions passes shared output settings to every CSV writer.
 func (config Config) csvOutputOptions() csvOutputOption {
-	return csvOutputOption{QuoteAll: config.QuoteAll, ImmediateOutput: config.ImmediateOutput}
+	return csvOutputOption{Comment: config.CommentChar, QuoteAll: config.QuoteAll, ImmediateOutput: config.ImmediateOutput}
 }
 
 // flushOutput releases a complete text record or raw chunk when requested.
@@ -770,22 +770,52 @@ func parseCSVfile(cmd *cobra.Command, config Config, file string,
 	return HeaderRow, fields, Data, HeaderRowAll, DataAll, nil
 }
 
-// isNumberWithGrouping accepts plain numbers and numbers with thousands separators.
-func isNumberWithGrouping(s string) bool {
-	// Separate the two patterns so both can use one-pass matching.
-	if strings.Contains(s, ",") {
-		return reDigitalsComma.MatchString(s)
-	}
-	return reDigitals.MatchString(s)
-}
+// numericFieldHelp describes input values, independent of expression syntax.
+const numericFieldHelp = `Numeric fields accept decimals, scientific notation, thousands separators
+(1,000), Go digit separators (1_11), binary (0b101), octal (0o17), hex (0xFF)
+and hex floats (0x1p4). Prefixes are case-insensitive. 010 means ten.`
 
-// removeComma strips thousands separators before parsing a numeric field.
-func removeComma(s string) string {
-	if !strings.ContainsRune(s, ',') {
-		return s
+// parseNumber accepts finite numeric fields. Syntax errors denote text,
+// while range errors must reach callers that report numeric overflow.
+func parseNumber(value string) (float64, error) {
+	s := value
+	if len(s) > 0 && (s[0] == '-' || s[0] == '+') {
+		s = s[1:]
 	}
-
-	return strings.ReplaceAll(s, ",", "")
+	// Avoid allocating a ParseFloat error for ordinary text columns.
+	if len(s) == 0 || (s[0] != '.' && (s[0] < '0' || s[0] > '9')) {
+		return 0, strconv.ErrSyntax
+	}
+	if strings.Contains(value, ",") {
+		if !reDigitalsComma.MatchString(value) {
+			return 0, strconv.ErrSyntax
+		}
+		value = strings.ReplaceAll(value, ",", "")
+	} else if len(s) > 2 && s[0] == '0' {
+		switch s[1] {
+		case 'B', 'b', 'O', 'o', 'X', 'x':
+			// Hexadecimal floats use a binary exponent. ParseUint with
+			// base zero validates prefixes and Go digit separators.
+			if !strings.ContainsAny(s, "pP") {
+				n, err := strconv.ParseUint(s, 0, 64)
+				if err != nil {
+					if errors.Is(err, strconv.ErrSyntax) {
+						return 0, strconv.ErrSyntax
+					}
+					return 0, err
+				}
+				if value[0] == '-' {
+					return -float64(n), nil
+				}
+				return float64(n), nil
+			}
+		}
+	}
+	v, err := strconv.ParseFloat(value, 64)
+	if err != nil && errors.Is(err, strconv.ErrSyntax) {
+		return 0, strconv.ErrSyntax
+	}
+	return v, err
 }
 
 // formatExpressionFloat preserves float64 precision in both expression engines.
@@ -903,7 +933,7 @@ func forEachLine(file string, fn func(string) error) (err error) {
 }
 
 // readKVs ignores lines without a tab and retains the last value of duplicate keys.
-func readKVs(file string, allLeftAsValue bool) (map[string]string, error) {
+func readKVs(file string, allLeftAsValue, ignoreCase bool) (map[string]string, error) {
 	kvs := make(map[string]string)
 	err := forEachLine(file, func(line string) error {
 		key, value, ok := strings.Cut(line, "\t")
@@ -912,6 +942,10 @@ func readKVs(file string, allLeftAsValue bool) (map[string]string, error) {
 		}
 		if !allLeftAsValue {
 			value, _, _ = strings.Cut(value, "\t")
+		}
+		// Normalize before insertion so the last matching line always wins.
+		if ignoreCase {
+			key = strings.ToLower(key)
 		}
 		kvs[key] = value
 		return nil

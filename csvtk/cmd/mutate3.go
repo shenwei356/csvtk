@@ -46,7 +46,8 @@ The expression language is supported by Expr:
 
   https://expr-lang.org/docs/language-definition
 
-Numeric field conversion preserves 64-bit floating-point precision.
+` + numericFieldHelp + `
+Numeric field conversion uses 64-bit floating-point precision.
 Use -s/--numeric-as-string to keep numeric fields as strings.
 The -w/--decimal-width flag controls rounding of numeric output.
 
@@ -238,7 +239,6 @@ func doMutate3(config Config, opts mutate3Opts) {
 		var col string
 		var fieldTmp int
 		var value string
-		var valueFloat float64
 		var result interface{}
 		var namedFields map[string]int // expression column name to zero-based field index
 		var selectWithColnames bool
@@ -304,21 +304,8 @@ func doMutate3(config Config, opts mutate3Opts) {
 							value = record.All[fieldTmp-1]
 							col = "${" + strconv.Itoa(fieldTmp) + "}"
 
-							if isNumberWithGrouping(value) {
-								if opts.DigitsAsString {
-									parameters[col] = value
-								} else {
-									valueFloat, err = strconv.ParseFloat(removeComma(value), 64)
-									checkError(err)
-									parameters[col] = valueFloat
-								}
-							} else {
-								if value == "" && hasNullCoalescence {
-									parameters[col] = nil
-								} else {
-									parameters[col] = value
-								}
-							}
+							parameters[col], err = expressionValue(value, opts.DigitsAsString, hasNullCoalescence)
+							checkError(err)
 						}
 					} else {
 						for name, index := range namedFields {
@@ -326,21 +313,8 @@ func doMutate3(config Config, opts mutate3Opts) {
 
 							col = "${" + name + "}"
 
-							if isNumberWithGrouping(value) {
-								if opts.DigitsAsString {
-									parameters[col] = value
-								} else {
-									valueFloat, err = strconv.ParseFloat(removeComma(value), 64)
-									checkError(err)
-									parameters[col] = valueFloat
-								}
-							} else {
-								if value == "" && hasNullCoalescence {
-									parameters[col] = nil
-								} else {
-									parameters[col] = value
-								}
-							}
+							parameters[col], err = expressionValue(value, opts.DigitsAsString, hasNullCoalescence)
+							checkError(err)
 						}
 					}
 				}

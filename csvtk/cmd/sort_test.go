@@ -78,3 +78,44 @@ func TestSortSingleColumnOpenRanges(t *testing.T) {
 	input := writeAccuracyInput(t, "input.csv", "v\nb\na\n")
 	assertInputError(t, "invalid field range", "sort", "-k", "1-1", input)
 }
+
+func TestSortCombinedExclusions(t *testing.T) {
+	input := writeAccuracyInput(t, "x.csv", "a,b,c\na,2,10\nb,1,2\n")
+	for _, key := range []string{"-1,-2", "-a,-b", "-1--2"} {
+		out, _ := runAccuracyCLI(t, "sort", "-k", key, input)
+		if out != "a,b,c\na,2,10\nb,1,2\n" {
+			t.Errorf("%s: %q", key, out)
+		}
+	}
+	out, _ := runAccuracyCLI(t, "sort", "-k", "-1:n", "-k", "-2:n", input)
+	if out != "a,b,c\nb,1,2\na,2,10\n" {
+		t.Errorf("numeric: %q", out)
+	}
+	assertInputError(t, "same sort type", "sort", "-k", "-1:n,-2:r", input)
+	assertInputError(t, "no columns selected", "sort", "-k", "-1-", input)
+}
+
+func TestSortGroupedNumbers(t *testing.T) {
+	input := writeAccuracyInput(t, "x.csv", "g,v,id\na,1_2,b\na,\"1,2\",a\na,\"1,000\",c\na,20,d\nb,1,e\n")
+	out, _ := runAccuracyCLI(t, "sort", "-k", "g,v:n,id", input)
+	if out != "g,v,id\na,1_2,b\na,20,d\na,\"1,000\",c\na,\"1,2\",a\nb,1,e\n" {
+		t.Fatal(out)
+	}
+}
+
+func TestSortNumericLiterals(t *testing.T) {
+	input := writeAccuracyInput(t, "keys.csv", "n,id\n1_6,e\n0x10,d\n0O20,c\n0B10000,b\n0X1p4,a\nNaN,y\n+Inf,i\n-Inf,j\n1__2,z\n010,k\n")
+	for _, tc := range []struct{ key, want string }{
+		{"1:n,2", "jkabcdeiyz"},
+		{"1:nr,2", "yziabcdekj"},
+	} {
+		out, _ := runAccuracyCLI(t, "sort", "-U", "-k", tc.key, input)
+		var got string
+		for _, row := range parseAccuracyCSV(t, out) {
+			got += row[1]
+		}
+		if got != tc.want {
+			t.Errorf("%s: %s", tc.key, out)
+		}
+	}
+}

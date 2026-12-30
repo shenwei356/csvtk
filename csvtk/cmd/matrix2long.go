@@ -24,7 +24,6 @@ import (
 	"fmt"
 	"math"
 	"runtime"
-	"strconv"
 	"strings"
 
 	"github.com/shenwei356/xopen"
@@ -38,6 +37,8 @@ var matrix2long = &cobra.Command{
 	Use:   "matrix2long",
 	Short: "convert a matrix to the long format",
 	Long: `convert a matrix to the long format
+
+` + numericFieldHelp + `
 
 Input: a matrix with the same column and row names. E.g.,
 
@@ -172,8 +173,8 @@ Output: a three-column table. E.g.,
 				row[2] = v
 
 				if filterByValue {
-					v1, err = strconv.ParseFloat(v, 64)
-					nonNumeric := err != nil || math.IsNaN(v1)
+					v1, err = parseNumber(v)
+					nonNumeric := err != nil
 					if nonNumeric && !keepNonNumeric { // not a number
 						continue
 					}

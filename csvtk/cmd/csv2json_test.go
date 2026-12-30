@@ -270,3 +270,12 @@ func TestCSV2JSONKeySelection(t *testing.T) {
 		t.Fatalf("got %q", out)
 	}
 }
+
+func TestCSV2JSONDuplicateNames(t *testing.T) {
+	input := writeAccuracyInput(t, "x.csv", "x,x\n1,2\n")
+	assertInputError(t, "duplicate JSON field", "csv2json", input)
+	out, _ := runAccuracyCLI(t, "csv2json", "-k", "1", "-K", "-i", "", input)
+	if out != "{\"1\":{\"x\":\"2\"}}\n" {
+		t.Fatal(out)
+	}
+}

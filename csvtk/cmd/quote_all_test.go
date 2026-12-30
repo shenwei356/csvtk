@@ -116,3 +116,15 @@ func TestSingleEmptyFieldRoundTrip(t *testing.T) {
 		t.Fatalf("got %d bytes, want %d", buf.Len(), len(want))
 	}
 }
+
+func TestCSVCommentRoundTrip(t *testing.T) {
+	for _, marker := range []string{"#", "界"} {
+		input := writeAccuracyInput(t, "x.csv", "id,x,y\n1,"+marker+"data,z\n2,other,z\n")
+		out, _ := runAccuracyCLI(t, "cut", "-C", marker, "-f", "2-", input)
+		saved := writeAccuracyInput(t, "saved.csv", out)
+		count, _ := runAccuracyCLI(t, "nrow", "-C", marker, saved)
+		if count != "2\n" {
+			t.Errorf("%q: %q", out, count)
+		}
+	}
+}

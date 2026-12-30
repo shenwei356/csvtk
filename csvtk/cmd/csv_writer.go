@@ -6,10 +6,12 @@ import (
 	"errors"
 	"io"
 	"strings"
+	"unicode/utf8"
 )
 
 // csvOutputOption contains options for CSV output writer.
 type csvOutputOption struct {
+	Comment         rune // Protect records that would be read as comments.
 	QuoteAll        bool
 	ImmediateOutput bool // Flush each complete record, including downstream buffers.
 }
@@ -19,6 +21,7 @@ type csvOutputOption struct {
 type csvOutputWriter struct {
 	*csv.Writer
 	buf             *bufio.Writer // Shared with the standard writer, for records written here.
+	comment         rune
 	quoteAll        bool
 	immediateOutput bool         // Whether Write must make each record visible immediately.
 	flushOutput     func() error // Flushes a buffered or compressed destination, when present.
@@ -29,7 +32,7 @@ type csvOutputWriter struct {
 func newCSVOutputWriter(out io.Writer, opt csvOutputOption) *csvOutputWriter {
 	// The standard writer uses a bufio.Writer as it is, so both write to one buffer in order.
 	buf := bufio.NewWriter(out)
-	w := &csvOutputWriter{Writer: csv.NewWriter(buf), buf: buf, quoteAll: opt.QuoteAll}
+	w := &csvOutputWriter{Writer: csv.NewWriter(buf), buf: buf, quoteAll: opt.QuoteAll, comment: opt.Comment}
 	w.immediateOutput = opt.ImmediateOutput
 	if opt.ImmediateOutput {
 		if flusher, ok := out.(interface{ Flush() error }); ok {
@@ -46,7 +49,12 @@ func (w *csvOutputWriter) Write(record []string) error {
 	}
 	var err error
 	// An unquoted record of one empty field is a blank line, which CSV readers skip.
-	if w.quoteAll || (len(record) == 1 && record[0] == "") {
+	quote := w.quoteAll || (len(record) == 1 && record[0] == "")
+	if !quote && w.comment != 0 && len(record) > 0 && record[0] != "" {
+		first, _ := utf8.DecodeRuneInString(record[0])
+		quote = first == w.comment
+	}
+	if quote {
 		err = w.writeQuotedRecord(record)
 	} else {
 		err = w.Writer.Write(record)

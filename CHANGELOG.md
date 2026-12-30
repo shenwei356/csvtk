@@ -3,9 +3,11 @@
     - `csvtk`:
         - **add `-Y/--keep-blank-lines` to read physical blank lines as empty records after detecting a single input column**. [#238](https://github.com/shenwei356/csvtk/issues/238)
         - **fix dropped records when reading back single-column CSV or TSV output**. Empty fields in such output are written as `""` so CSV readers preserve the record. Contributed by @rawsun007. [#238](https://github.com/shenwei356/csvtk/issues/238), [#386](https://github.com/shenwei356/csvtk/pull/386)
-        - consistently warn when selection by column name overrides `-H/--no-header-row`.
+        - **match line breaks in column names with the `*` wildcard in fuzzy field selections**.
         - **fix fuzzy field selection (`-F/--fuzzy-fields`) so only `*` is a wildcard**. Other characters such as `.` and `[` now match literally; for example, regex patterns such as `-F -f "sample[12]"` no longer select `sample1` and `sample2`, so list them explicitly as `-f sample1,sample2`. Contributed by @baimocn. [#395](https://github.com/shenwei356/csvtk/pull/395)
         - support single Unicode characters such as `§` and `界` as input delimiters (`-d`), output delimiters (`-D`), and comment markers (`-C`). Reject invalid UTF-8 sequences for these flags. Contributed by @monlex13. [#396](https://github.com/shenwei356/csvtk/pull/396)
+        - quote CSV records starting with the active comment marker so they survive a round trip through csvtk.
+        - consistently warn when selection by column name overrides `-H/--no-header-row`.
     - `csvtk filter/filter2/mutate2/mutate3/summary`:
         - **restore support for numbers with thousands separators such as `1,000` and `-1,234.5`**. Contributed by @Jetttyy777. [#378](https://github.com/shenwei356/csvtk/pull/378)
     - `csvtk filter2/mutate2/mutate3`:
@@ -25,8 +27,11 @@
     - `csvtk replace`:
         - fix `{nr}` and `{NR}` ignoring `--incr-num`. Contributed by @GGGODLIN. [#392](https://github.com/shenwei356/csvtk/pull/392)
         - report an error if a replacement would insert an out-of-range `{nr}` or `{NR}` value. [#392](https://github.com/shenwei356/csvtk/pull/392)
+        - report overflow when inserting `{gnr}`, `{enr}` or `{rnr}` instead of emitting a wrapped number.
     - `csvtk sort`:
         - fix custom sorting with `-L/--levels` when the level file path contains a colon, including Windows absolute paths. Contributed by @wangsingjiesoul. [#387](https://github.com/shenwei356/csvtk/pull/387)
+        - combine excluded keys by name or index and sort by the remaining columns in input order. Multiple exclusions require the same sort type and do not support custom levels.
+        - sort `-Inf` before finite numbers and `+Inf` after them in ascending numeric order. NaN and other non-numbers follow `+Inf`.
     - `csvtk mutate2/mutate3`:
         - fix the `%!s(<nil>)` output when an expression returns no value, for example when both operands of `??` are empty. The result is now an empty cell. Contributed by @Jetttyy777. [#380](https://github.com/shenwei356/csvtk/pull/380)
         - fix `--after` and `--before` incorrectly reporting a missing column when the expression does not reference it. For repeated column names, `--after` uses the last occurrence and `--before` uses the first. Contributed by @Jetttyy777. [#385](https://github.com/shenwei356/csvtk/pull/385)
@@ -48,15 +53,31 @@
         - fix incorrect Shannon entropy for raw counts or proportions that do not sum to 1, including counts whose sum overflows. Contributed by @Claniel. [#381](https://github.com/shenwei356/csvtk/pull/381)
         - sort the values returned by `uniq` and `unique` lexicographically for reproducible output. Contributed by @irvanmhndra. [#390](https://github.com/shenwei356/csvtk/pull/390)
         - warn once when an input value for `uniq`, `unique`, or `collapse` contains the list separator. [#390](https://github.com/shenwei356/csvtk/pull/390)
+        - keep sums, products and other statistics independent of where quantiles appear in `-f`.
+        - avoid intermediate overflow in the mean, standard deviation and variance of large values.
     - `csvtk xlsx2csv/splitxlsx`:
         - **fix sheet numbering to follow workbook order**, starting at 1. After sheets are deleted or reordered, an existing numeric selection may point to a different sheet. The default selects the first sheet in workbook order. Contributed by @jusbenny0. [#382](https://github.com/shenwei356/csvtk/pull/382)
+        - use the correct ordinal suffix in errors for missing sheets.
     - `csvtk xlsx2csv`:
         - **restore Excel date and time formatting** while preserving the stored precision of other numbers. Use the new `--raw` option to export date and time serial numbers.
         - preserve numeric precision when a custom Excel format mixes ordinary numbers with dates or times.
+        - preserve trailing empty rows and columns in rectangular sheets written by `csv2xlsx`.
     - `csvtk version`:
         - fix false update notifications when the installed version is newer than the latest published release. Report an error if the update check fails or returns an invalid release version.
     - `csvtk grep`:
         - remove the unused flag `--verbose`.
+    - `csvtk replace/rename2`:
+        - use the last matching entry consistently when `-i` merges keys that differ only in case.
+    - `csvtk rename2`:
+        - report overflow when inserting an out-of-range column number with `{nr}`.
+    - `csvtk corr/filter/filter2/long2matrix/matrix2long/mutate2/mutate3/plot/sort/summary/watch`:
+        - recognize Go digit separators (`1_11` means 111), binary, octal and hexadecimal integers with case-insensitive prefixes, and hexadecimal floats such as `0x1p4`. Decimal thousands separators must form groups of three.
+    - `csvtk csv2xlsx`:
+        - report the file and cell when text exceeds 32,767 UTF-16 code units instead of silently truncating it.
+    - `csvtk csv2json`:
+        - reject duplicate output field names to prevent JSON readers from dropping values.
+    - `csvtk pretty`:
+        - allow a single Unicode character as the wrap delimiter (`-x`).
 - [csvtk v0.39.0](https://github.com/shenwei356/csvtk/releases/tag/v0.39.0)
 [![Github Releases (by Release)](https://img.shields.io/github/downloads/shenwei356/csvtk/v0.39.0/total.svg)](https://github.com/shenwei356/csvtk/releases/tag/v0.39.0)
     - `csvtk`:

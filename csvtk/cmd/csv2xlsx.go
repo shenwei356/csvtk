@@ -21,6 +21,7 @@
 package cmd
 
 import (
+	"fmt"
 	"path/filepath"
 	"runtime"
 	"strconv"
@@ -46,6 +47,10 @@ Attention:
   4. XLSX sheets support up to 16,384 columns and 1,048,576 rows, including the
      output header row and any row-number column. Exceeding these limits causes an error.
   5. Sheet names are derived from input filenames and made valid and unique.
+  6. Text longer than 32,767 UTF-16 code units per cell causes an error.
+     Characters outside the Basic Multilingual Plane count as two units.
+  7. With -f, only plain decimal and scientific notation are converted.
+     Values such as 1_11, 0b101, 0o17, 0xFF, 0x1p4 and Inf stay text.
   
 `,
 	Run: func(cmd *cobra.Command, args []string) {
@@ -145,14 +150,18 @@ Attention:
 					cell, err = excelize.CoordinatesToCellName(col+1, line)
 					checkError(err)
 					// ParseFloat also accepts text such as 1_11, inf and 0x1p4.
-					if formatNumbers && reDigitals.MatchString(val) {
+					numeric := formatNumbers && reDigitals.MatchString(val)
+					if numeric {
 						valFloat, err = strconv.ParseFloat(val, 64)
-						if err != nil {
-							err = xlsx.SetCellValue(sheet, cell, val)
-						} else {
-							err = xlsx.SetCellFloat(sheet, cell, valFloat, -1, 64)
-						}
+						numeric = err == nil
+					}
+					if numeric {
+						err = xlsx.SetCellFloat(sheet, cell, valFloat, -1, 64)
 					} else {
+						// Excelize silently truncates strings beyond this UTF-16 limit.
+						if len(val) > excelize.TotalCellChars && exceedsCellLimit(val) {
+							checkError(fmt.Errorf("%s: cell %s exceeds the XLSX limit of %d UTF-16 code units", file, cell, excelize.TotalCellChars))
+						}
 						err = xlsx.SetCellValue(sheet, cell, val)
 					}
 					// A failed cell write must not produce a successful, incomplete workbook.
@@ -161,6 +170,10 @@ Attention:
 				line++
 			}
 
+			if line > 1 {
+				// Record the full rectangle even when the last cells contain empty strings.
+				checkError(xlsx.SetSheetDimension(sheet, "A1:"+cell))
+			}
 			readerReport(&config, csvReader, file)
 		}
 
@@ -174,4 +187,19 @@ func init() {
 
 	csv2xlsxCmd.Flags().BoolP("format-numbers", "f", false, `save numbers in numeric format, instead of text`)
 
+}
+
+// Supplementary characters occupy a surrogate pair in an XLSX string.
+func exceedsCellLimit(value string) bool {
+	units := 0
+	for _, r := range value {
+		units++
+		if r > 0xffff {
+			units++
+		}
+		if units > excelize.TotalCellChars {
+			return true
+		}
+	}
+	return false
 }

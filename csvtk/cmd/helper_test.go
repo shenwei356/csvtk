@@ -5,15 +5,15 @@ import (
 	"testing"
 )
 
-// TestIsNumberWithGrouping checks where commas are allowed in decimal and scientific notation.
-func TestIsNumberWithGrouping(t *testing.T) {
+// TestParseNumber checks decimal grouping and malformed numeric literals.
+func TestParseNumber(t *testing.T) {
 	for _, s := range []string{".5", "1234.", "-.5e-2", "+12,345.67E+2", "-1,234,567.e-3"} {
-		if !isNumberWithGrouping(s) {
+		if _, err := parseNumber(s); err != nil {
 			t.Errorf("rejected %q", s)
 		}
 	}
-	for _, s := range []string{"1,234,56", "1.2,345", "1e1,000", "1,000e+", ",123"} {
-		if isNumberWithGrouping(s) {
+	for _, s := range []string{"1,234,56", "1.2,345", "1e1,000", "1,000e+", ",123", "1_0,000", "1__2", "1_", "_1", "0X", "0B102", "0o8", "0X1.8", "NaN", "Inf", "-Infinity"} {
+		if _, err := parseNumber(s); err == nil {
 			t.Errorf("accepted %q", s)
 		}
 	}

@@ -50,6 +50,8 @@ Notes:
   4. Field selectors must identify a single column; ranges are not supported.
      Image dimensions and explicit axis limits must be finite.
 
+` + numericFieldHelp + `
+
 `,
 }
 

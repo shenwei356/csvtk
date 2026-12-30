@@ -20,6 +20,10 @@ func TestExpressionNumericPrecision(t *testing.T) {
 		{"0.00000000000000012", "0.00000000000000006", "2.00"},
 		{"1e20", "2e20", "0.50"},
 		{"1.7976931348623157e308", "1.7976931348623157e308", "1.00"},
+		{"1_11", "0B11", "37.00"},
+		{"-0X1.8P1", "0o6", "-0.50"},
+		{"0b1_000", "0O_10", "1.00"},
+		{"0xDE", "1_11", "2.00"},
 		{"0", "1", "0.00"},
 	}
 	var inputText strings.Builder
@@ -85,27 +89,27 @@ func TestExpressionNumericPrecision(t *testing.T) {
 // TestExpressionNumericStrings preserves original field text when numeric
 // conversion is disabled explicitly or by the legacy string functions.
 func TestExpressionNumericStrings(t *testing.T) {
-	const text = "x\n1e-20\n"
+	const text = "x\n1e-20\n1_111\n0X_FF\n0B101\n"
 	input := writeAccuracyInput(t, "input.csv", text)
 	for _, command := range []string{"mutate2", "mutate3"} {
 		t.Run(command, func(t *testing.T) {
 			out, _ := runAccuracyCLI(t, command, "-s", "-n", "copy", "-e", "$x", input)
-			want := [][]string{{"x", "copy"}, {"1e-20", "1e-20"}}
+			want := [][]string{{"x", "copy"}, {"1e-20", "1e-20"}, {"1_111", "1_111"}, {"0X_FF", "0X_FF"}, {"0B101", "0B101"}}
 			if got := parseAccuracyCSV(t, out); !reflect.DeepEqual(got, want) {
 				t.Fatalf("got %q, want %q", got, want)
 			}
 		})
 	}
 	out, _ := runAccuracyCLI(t, "filter2", "-s", "-f", `$x == "1e-20"`, input)
-	if out != text {
-		t.Fatalf("numeric string filter: got %q, want %q", out, text)
+	if out != "x\n1e-20\n" {
+		t.Fatalf("numeric string filter: got %q", out)
 	}
 	out, _ = runAccuracyCLI(t, "filter2", "-f", "len($x) == 5", input)
 	if out != text {
 		t.Fatalf("string function filter: got %q, want %q", out, text)
 	}
 	out, _ = runAccuracyCLI(t, "mutate2", "-n", "length", "-e", "len($x)", input)
-	want := [][]string{{"x", "length"}, {"1e-20", "5.00"}}
+	want := [][]string{{"x", "length"}, {"1e-20", "5.00"}, {"1_111", "5.00"}, {"0X_FF", "5.00"}, {"0B101", "5.00"}}
 	if got := parseAccuracyCSV(t, out); !reflect.DeepEqual(got, want) {
 		t.Fatalf("string function: got %q, want %q", got, want)
 	}

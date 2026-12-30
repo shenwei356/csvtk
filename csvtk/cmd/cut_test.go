@@ -99,3 +99,12 @@ func TestCutOpenRanges(t *testing.T) {
 		}
 	}
 }
+
+func TestCutFuzzyMultiline(t *testing.T) {
+	text := "\"a\nb\",c\n1,2\n"
+	input := writeAccuracyInput(t, "x.csv", text)
+	out, _ := runAccuracyCLI(t, "cut", "-F", "-f", "*", input)
+	if out != text {
+		t.Fatal(out)
+	}
+}

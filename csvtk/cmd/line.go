@@ -26,7 +26,6 @@ import (
 	"runtime"
 	"slices"
 	"sort"
-	"strconv"
 	"strings"
 
 	"github.com/shenwei356/util/stringutil"
@@ -144,7 +143,7 @@ Notes:
 
 			if !nominal {
 				// X is considered a coordinate
-				x, err = strconv.ParseFloat(d[0], 64)
+				x, err = parseNumber(d[0])
 				if err != nil {
 					if len(headerRow) > 0 {
 						checkError(fmt.Errorf("fail to parse X value: %s at column: %s. please choose the right column by flag --data-field-x or use --data-field-x-nominal", d[0], headerRow[0]))
@@ -156,21 +155,21 @@ Notes:
 				// X is considered a nominal value
 				x = float64(slices.Index(xNominalValues, d[0]))
 			}
+			yIndex := 0
 			if len(d) > 1 {
+				yIndex = 1
 				if skipNA {
 					if _, ok = naMap[strings.ToLower(d[1])]; ok {
 						continue
 					}
 				}
-				y, err = strconv.ParseFloat(d[1], 64)
-			} else {
-				y, err = strconv.ParseFloat(d[0], 64)
 			}
+			y, err = parseNumber(d[yIndex])
 			if err != nil {
 				if len(headerRow) > 0 {
-					checkError(fmt.Errorf("fail to parse Y value: %s at column: %s. please choose the right column by flag --data-field-y", d[1], headerRow[1]))
+					checkError(fmt.Errorf("fail to parse Y value: %s at column: %s. please choose the right column by flag --data-field-y", d[yIndex], headerRow[yIndex]))
 				} else {
-					checkError(fmt.Errorf("fail to parse Y value: %s at column: %d. please choose the right column by flag --data-field-y", d[1], fields[1]))
+					checkError(fmt.Errorf("fail to parse Y value: %s at column: %d. please choose the right column by flag --data-field-y", d[yIndex], fields[yIndex]))
 				}
 			}
 

@@ -46,7 +46,8 @@ The arithmetic/string expression is supported by:
 
   https://github.com/casbin/govaluate
 
-Numeric field conversion preserves 64-bit floating-point precision.
+` + numericFieldHelp + `
+Numeric field conversion uses 64-bit floating-point precision.
 Use -s/--numeric-as-string to keep numeric fields as strings.
 
 String field values retain their literal contents, including quotes,

@@ -26,7 +26,6 @@ import (
 	"math"
 	"os"
 	"runtime"
-	"strconv"
 
 	"github.com/shenwei356/xopen"
 	"github.com/spf13/cobra"
@@ -40,6 +39,9 @@ var corrCmd = &cobra.Command{
 	Use:   "corr",
 	Short: "calculate Pearson correlation between two columns",
 	Long: `calculate Pearson correlation between two columns.
+
+` + numericFieldHelp + `
+Use -i to skip pairs containing non-numeric values.
 
 By default, correlations are written to stdout. With --pass, input rows are
 forwarded to stdout and correlations are written to stderr.`,
@@ -143,7 +145,7 @@ forwarded to stdout and correlations are written to stderr.`,
 			}
 
 			for i, f = range record.Fields {
-				val, err = strconv.ParseFloat(removeComma(record.All[f-1]), 64)
+				val, err = parseNumber(record.All[f-1])
 				if err == nil {
 					data[i] = append(data[i], transform(val))
 				} else {

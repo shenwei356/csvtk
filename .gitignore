@@ -38,3 +38,7 @@ csvtk/*.tsv
 
 .claude
 .codex
+
+# Local workspace for developing csvtk with sibling modules.
+/go.work
+/go.work.sum

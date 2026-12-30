@@ -157,3 +157,27 @@ func TestReplaceRecordNumberOverflow(t *testing.T) {
 		t.Fatalf("got %q, want %q", out, want)
 	}
 }
+
+func TestReplaceGroupOverflow(t *testing.T) {
+	max := strconv.Itoa(math.MaxInt)
+	input := writeAccuracyInput(t, "x.csv", "a,b\nx,1\nx,2\ny,3\nx,4\n")
+	for _, token := range []string{"{gnr}", "{enr}", "{rnr}"} {
+		args := []string{"replace", "-g", "1", "-f", "2", "-r", token, "-n", max}
+		assertInputError(t, token+" overflows", append(args, "-p", ".", input)...)
+		out, _ := runAccuracyCLI(t, append(args, "-p", "^1$", input)...)
+		if out != "a,b\nx,"+max+"\nx,2\ny,3\nx,4\n" {
+			t.Fatal(out)
+		}
+	}
+}
+
+func TestReplaceFoldedKeys(t *testing.T) {
+	kv := writeAccuracyInput(t, "kv.tsv", "a\tfirst\nA\tlast\n")
+	input := writeAccuracyInput(t, "x.csv", "a\na\n")
+	for _, cmd := range []string{"rename2", "replace"} {
+		out, _ := runAccuracyCLI(t, cmd, "-i", "-k", kv, "-f", "1", "-p", "(.)", "-r", "{kv}", input)
+		if cmd == "rename2" && out != "last\na\n" || cmd == "replace" && out != "a\nlast\n" {
+			t.Fatal(out)
+		}
+	}
+}

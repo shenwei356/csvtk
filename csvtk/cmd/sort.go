@@ -23,7 +23,6 @@ package cmd
 import (
 	"fmt"
 	"runtime"
-	"strconv"
 	"strings"
 
 	"github.com/pkg/errors"
@@ -62,6 +61,12 @@ Sort types:
 Combinations:
   - All sort types can be used with "r" for reversing the order, e.g., -k 1:nr
   - Multiple fields can be used, e.g., -k year:n -k name
+  - Exclusions are combined, e.g., -k -1,-2 sorts by columns 3 onward.
+    Use the same type for all exclusions, e.g., -k -1:n,-2:n.
+    Custom levels require a single selector when excluding columns.
+
+` + numericFieldHelp + `
+Ascending numeric order: -Inf, finite numbers, +Inf, then NaN and other text.
 
 `,
 	Run: func(cmd *cobra.Command, args []string) {
@@ -163,9 +168,39 @@ Combinations:
 			}
 		}
 
-		fieldsStr := strings.Join(fieldsStrs, ",")
-
-		fuzzyFields := false
+		// Resolve exclusions together. Positive selectors retain their own
+		// types, including when a range expands to multiple columns.
+		if len(sortTypes) == 0 {
+			checkError(fmt.Errorf("at least one sort key is required"))
+		}
+		selections := make([]fieldSelection, 0, len(sortTypes))
+		if strings.HasPrefix(fieldsStrs[0], "-") {
+			first := sortTypes[0]
+			for _, t := range sortTypes[1:] {
+				if t.Natural != first.Natural || t.Number != first.Number || t.Date != first.Date ||
+					t.Length != first.Length || t.Reverse != first.Reverse || t.UserDefined || first.UserDefined {
+					checkError(fmt.Errorf("multiple exclusions require the same sort type and cannot use custom levels"))
+				}
+			}
+			selections = append(selections, newFieldSelection(strings.Join(fieldsStrs, ",")))
+		} else {
+			for _, spec := range fieldsStrs {
+				selection := newFieldSelection(spec)
+				if selection.exclude {
+					checkError(fmt.Errorf("cannot mix positive and negative sort keys"))
+				}
+				if len(selections) > 0 && (len(selections[0].names) > 0) != (len(selection.names) > 0) {
+					checkError(fmt.Errorf("cannot mix field numbers and names"))
+				}
+				selections = append(selections, selection)
+			}
+		}
+		if len(selections[0].names) > 0 && config.NoHeaderRow {
+			if config.Verbose {
+				log.Warningf("colnames detected, flag -H (--no-header-row) ignored")
+			}
+			config.NoHeaderRow = false
+		}
 
 		outfh, err := xopen.Wopen(config.OutFile)
 		checkError(err)
@@ -189,8 +224,7 @@ Combinations:
 		}()
 
 		file := files[0]
-		colnames, fields, _, headerRow, data, err := parseCSVfile(cmd, config,
-			file, fieldsStr, fuzzyFields, false, true)
+		headerRow, data, reader, err := readCSV(config, file)
 
 		if err != nil {
 			if err == xopen.ErrNoContent {
@@ -202,154 +236,40 @@ Combinations:
 			checkError(err)
 		}
 
+		readerReport(&config, reader, file)
+		columns := headerRow
+		if len(columns) == 0 && len(data) > 0 {
+			columns = data[0]
+		}
 		if len(data) == 0 {
 			log.Warningf("no data to sort from file: %s", file)
-			if len(headerRow) > 0 && !config.NoOutHeader {
-				checkError(writer.Write(headerRow))
-			}
+		}
+		if len(columns) == 0 {
 			return
 		}
-
-		// checking keys
-		_m := make(map[string]interface{}, len(fields))
-		for _, f := range fields {
-			_m[strconv.Itoa(f)] = struct{}{}
-		}
-		for _, f := range colnames {
-			_m[f] = struct{}{}
-		}
-
-		var list []stringutil.MultiKeyStringSlice // data
-
-		sortTypes2 := make([]stringutil.SortType, 0, len(sortTypes))
-		var field int
-		ncols := len(data[0])
-		_fields := make([]int, 0, ncols)
-		var start, end int
-		var found [][]string
-		var ok bool
-		var col string
-		for _, t := range sortTypes {
-			_fields = _fields[:0]
-
-			if reIntegerRange.MatchString(t.FieldStr) { // field range
-				found = reIntegerRange.FindAllStringSubmatch(t.FieldStr, -1)
-				start, err = strconv.Atoi(found[0][1])
-				if err != nil {
-					checkError(fmt.Errorf("fail to parse field range: %s. it should be an integer", found[0][1]))
-				}
-
-				if found[0][2] == "" {
-					end = ncols
-					if start < 0 {
-						// An exclusion starting past the last column removes nothing.
-						end = min(start, -ncols)
-					}
-				} else {
-					end, err = strconv.Atoi(found[0][2])
-					if err != nil {
-						checkError(fmt.Errorf("fail to parse field range: %s. it should be an integer", found[0][2]))
-					}
-				}
-				if start == 0 || end == 0 {
-					checkError(fmt.Errorf("no 0 allowed in field range: %s", t.FieldStr))
-				}
-
-				if start < 0 && end < 0 {
-					if start < end {
-						for i = 1; i <= ncols; i++ {
-							if i < -end || i > -start {
-								_fields = append(_fields, i-1)
-							}
-						}
-					} else {
-						for i = 1; i <= ncols; i++ {
-							if i < -start || i > -end {
-								_fields = append(_fields, i-1)
-							}
-						}
-					}
-				} else if start > 0 && end > 0 {
-					// An open range may select only the last column.
-					if start > end || (start == end && found[0][2] != "") {
-						checkError(fmt.Errorf("invalid field range: %s. start (%d) should be less than end (%d)", t.FieldStr, start, end))
-					}
-					for i = start; i <= end; i++ {
-						_fields = append(_fields, i-1)
-					}
-				} else {
-					checkError(fmt.Errorf("invalid field range: %s. start (%d) and end (%d) should be both > 0 or < 0", t.FieldStr, start, end))
-				}
-
-			} else { // a single field
-				if reIntegers.MatchString(t.FieldStr) { // field number, might be negative
-					field, err = strconv.Atoi(t.FieldStr)
-					checkError(err)
-					if field > 0 {
-						_fields = append(_fields, field-1)
-					} else {
-						for i = 1; i <= ncols; i++ {
-							if i != -field {
-								_fields = append(_fields, i-1)
-							}
-						}
-					}
-				} else {
-					if _, ok = _m[t.FieldStr]; !ok {
-						checkError(fmt.Errorf("filed %s not matched in file: %s", t.FieldStr, file))
-					}
-
-					if len(headerRow) > 0 {
-						if reIntegers.MatchString(t.FieldStr) {
-							field, err = strconv.Atoi(t.FieldStr)
-							checkError(err)
-							field--
-						} else {
-							for i, col = range headerRow {
-								if col == t.FieldStr {
-									field = i
-									break
-								}
-							}
-						}
-					} else {
-						field, err = strconv.Atoi(t.FieldStr)
-						checkError(err)
-						field--
-					}
-
-					_fields = append(_fields, field)
-				}
+		types := make([]stringutil.SortType, 0, len(sortTypes))
+		for i, selection := range selections {
+			t := sortTypes[i]
+			fields := selection.resolve(columns, false)
+			if len(fields) == 0 {
+				checkError(fmt.Errorf("no columns selected for sorting by %s", t.FieldStr))
 			}
-
-			for _, field = range _fields { // multiple values if given a field range such as 1-
-				sortTypes2 = append(sortTypes2,
-					stringutil.SortType{
-						Index:       field,
-						IgnoreCase:  ignoreCase,
-						Natural:     t.Natural,
-						Number:      t.Number,
-						Date:        t.Date,
-						Length:      t.Length,
-						Reverse:     t.Reverse,
-						UserDefined: t.UserDefined,
-						Levels:      t.Levels,
-					})
-				// fmt.Println(sortTypes2[len(sortTypes2)-1])
+			for _, field := range fields {
+				types = append(types, stringutil.SortType{
+					Index: field - 1, IgnoreCase: ignoreCase, Natural: t.Natural, Number: t.Number,
+					Date: t.Date, Length: t.Length, Reverse: t.Reverse, UserDefined: t.UserDefined, Levels: t.Levels,
+				})
 			}
 		}
 
-		list = make([]stringutil.MultiKeyStringSlice, len(data))
-		for i, record := range data {
-			list[i] = stringutil.MultiKeyStringSlice{SortTypes: &sortTypes2, Value: record}
-		}
-		sorts.Quicksort(stringutil.MultiKeyStringSliceList(list))
+		list := stringutil.NewMultiKeySorter(data, types)
+		sorts.Quicksort(list)
 
 		if len(headerRow) > 0 && !config.NoOutHeader {
 			checkError(writer.Write(headerRow))
 		}
-		for _, s := range list {
-			checkError(writer.Write(s.Value))
+		for _, i := range list.Order() {
+			checkError(writer.Write(data[i]))
 		}
 
 	},

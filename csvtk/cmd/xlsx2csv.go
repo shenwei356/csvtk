@@ -24,6 +24,7 @@ import (
 	"fmt"
 	"runtime"
 	"strconv"
+	"strings"
 
 	"github.com/shenwei356/xopen"
 	"github.com/spf13/cobra"
@@ -41,6 +42,8 @@ var xlsx2csvCmd = &cobra.Command{
 
 Date and time cells follow their Excel number formats. Other numeric values
 are exported as stored. Use --raw to export date and time serial numbers.
+For rectangular sheets with an explicit empty string in the bottom-right
+cell, trailing empty rows and columns are preserved. Use -E to skip empty rows.
 
 `,
 	Run: func(cmd *cobra.Command, args []string) {
@@ -87,7 +90,7 @@ are exported as stored. Use --raw to export date and time serial numbers.
 
 		if sheetName == "" {
 			if sheetIndex > len(sheets) {
-				checkError(fmt.Errorf(`%dth sheet does not exist in file: %s`, sheetIndex, files[0]))
+				checkError(fmt.Errorf(`%s sheet does not exist in file: %s`, nth(sheetIndex), files[0]))
 			}
 			sheetName = sheets[sheetIndex-1]
 		} else {
@@ -119,23 +122,12 @@ are exported as stored. Use --raw to export date and time serial numbers.
 			checkError(writer.Error())
 		}()
 
-		rows, err := xlsx.GetRows(sheetName, excelize.Options{RawCellValue: true})
+		rows, nColsMax, err := readSheetRows(xlsx, sheetName)
 		checkError(err)
 		if !raw {
 			checkError(formatXLSXDates(xlsx, sheetName, rows))
 		}
 
-		var nColsMax int = -1
-		var nCols int
-		for _, row := range rows {
-			nCols = len(row)
-			if nColsMax < nCols {
-				nColsMax = nCols
-			}
-		}
-		if nColsMax < 0 {
-			nColsMax = 0
-		}
 		emptyRow := make([]string, nColsMax)
 
 		var notBlank bool
@@ -423,4 +415,77 @@ func init() {
 	xlsx2csvCmd.Flags().BoolP("list-sheets", "a", false, "list all sheets")
 	xlsx2csvCmd.Flags().Bool("raw", false, "export raw cell values, including date and time serial numbers")
 	xlsx2csvCmd.Flags().IntP("sheet-index", "i", 1, "Nth sheet to retrieve")
+}
+
+// readSheetRows keeps explicit trailing empty strings that GetRows trims.
+// A worksheet dimension alone can include formatting far beyond the data.
+func readSheetRows(book *excelize.File, sheet string) ([][]string, int, error) {
+	it, err := book.Rows(sheet)
+	if err != nil {
+		return nil, 0, err
+	}
+	var rows [][]string
+	width, height := 0, 0
+	for it.Next() {
+		row, err := it.Columns(excelize.Options{RawCellValue: true})
+		if err != nil {
+			it.Close()
+			return nil, 0, err
+		}
+		rows = append(rows, row)
+		if len(row) > 0 {
+			height = len(rows)
+			width = max(width, len(row))
+		}
+	}
+	if err := it.Close(); err != nil {
+		return nil, 0, err
+	}
+	if err := it.Error(); err != nil {
+		return nil, 0, err
+	}
+	if len(rows) == 0 {
+		return nil, 0, nil
+	}
+	dimension, err := book.GetSheetDimension(sheet)
+	if err != nil {
+		return nil, 0, err
+	}
+	_, last, ok := strings.Cut(dimension, ":")
+	if !ok {
+		last = dimension
+	}
+	cols, _, _ := excelize.CellNameToCoordinates(last)
+	if dimension == "" || dimension == "A1" {
+		// Older Excelize writers leave the dimension at A1. Count physical
+		// columns without materializing a second copy of the cell values.
+		it, err := book.Cols(sheet)
+		if err != nil {
+			return nil, 0, err
+		}
+		cols = 0
+		for it.Next() {
+			cols++
+		}
+		if err := it.Error(); err != nil {
+			return nil, 0, err
+		}
+	}
+	cols = max(cols, width)
+	if cols > 0 && (cols > width || height < len(rows)) {
+		// A CSV rectangle always has a real bottom-right cell. Ignore
+		// style-only cells and missing corners of sparse sheets.
+		cell, err := excelize.CoordinatesToCellName(cols, len(rows))
+		if err != nil {
+			return nil, 0, err
+		}
+		kind, err := book.GetCellType(sheet, cell)
+		if err != nil {
+			return nil, 0, err
+		}
+		if kind == excelize.CellTypeSharedString || kind == excelize.CellTypeInlineString {
+			width, height = cols, len(rows)
+		}
+	}
+	return rows[:height], width, nil
 }

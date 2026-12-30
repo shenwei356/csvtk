@@ -26,7 +26,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"strconv"
 	"time"
 
 	"github.com/botond-sipos/thist"
@@ -46,6 +45,9 @@ Notes:
   1. --print-freq must be positive, or -1 to report after EOF.
   2. No histogram is written when there are no finite numeric values.
   3. The image path must differ from input files, the input file list, and -o.
+  4. Non-numeric values are skipped.
+
+` + numericFieldHelp + `
 `,
 
 	Run: func(cmd *cobra.Command, args []string) {
@@ -163,7 +165,7 @@ Notes:
 					checkError(writer.Write(record.All))
 				}
 
-				p, err = strconv.ParseFloat(record.Selected[0], 64)
+				p, err = parseNumber(record.Selected[0])
 				if err != nil {
 					continue
 				}

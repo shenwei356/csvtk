@@ -9,6 +9,7 @@
 3. Column names should be unique.
 4. By default, lines starting with `#` are ignored. If the header row
     starts with `#`, set flag `-C` to another uncommon symbol, e.g. `$`.
+    CSV output quotes records starting with the active comment marker.
 5. Within a field selection, use either column numbers or column names.
     Selecting columns by name overrides `-H` and emits a warning (unless `--quiet`).
 6. The CSV parser requires all lines to have the same number of fields/columns.
@@ -66,6 +67,23 @@ treating unreadable inputs as empty files.
 `csv2json`, `csv2rst`, `headers`, and `space2tab` write text fragments directly
 to buffered output to reduce temporary string allocations during formatting.
 
+
+### Numeric input
+
+Numeric sorting, statistics, filters, expression fields, matrix value filters,
+plots and `watch` use floating-point values with 64-bit precision.
+For example, `1_6`, `0b1_0000`, `0O20`, `0x10` and `0X1P4` all equal 16.
+An explicit prefix selects the base. Leading zeros alone are decimal.
+Prefixed integers support a sign and a magnitude up to 2⁶⁴ − 1.
+
+Use underscores between digits or immediately after a base prefix.
+Decimal thousands separators must form groups of three. Do not mix commas
+and underscores in the same value. For CSV input, quote fields containing commas.
+
+Identifiers such as `1_11` and `11_1` both evaluate to 111. Use `-s` with
+`filter2`, `mutate2` or `mutate3` to keep their original text. These rules
+apply to input fields. Expression literals follow the expression engine's syntax.
+`csv2xlsx -f` keeps underscored and base-prefixed values as text.
 
 ### Blank lines in single-column input
 
@@ -201,13 +219,14 @@ Attention:
   5. Within a field selection, use either column numbers or column names.
      Selecting columns by name overrides "-H" and emits a warning (unless --quiet).
      With "-F/--fuzzy-fields", only "*" is a wildcard. All other characters
-     in the field pattern match literally.
+     in the field pattern match literally. The wildcard also matches line breaks.
   6. The CSV parser requires all lines to have the same number of fields/columns.
      - Even lines containing only spaces will cause an error.
        Use '-I/--ignore-illegal-row' to skip these lines if necessary.
      - Blank lines between records are skipped by default. Use "-Y/--keep-blank-lines"
        to read them as empty records after detecting a single input column.
        Single-column output uses "" for empty fields so they can be read back.
+       CSV output quotes records starting with the active comment marker.
      - Use '-E/--ignore-empty-row' to skip records whose fields are all empty.
        Skipped records do not determine the expected number of columns.
        File I/O and decompression errors are not skipped.
@@ -793,6 +812,11 @@ $ csvtk corr -h
 
 calculate Pearson correlation between two columns.
 
+Numeric fields accept decimals, scientific notation, thousands separators
+(1,000), Go digit separators (1_11), binary (0b101), octal (0o17), hex (0xFF)
+and hex floats (0x1p4). Prefixes are case-insensitive. 010 means ten.
+Use -i to skip pairs containing non-numeric values.
+
 By default, correlations are written to stdout. With --pass, input rows are
 forwarded to stdout and correlations are written to stderr.
 
@@ -873,6 +897,7 @@ Notes:
   2. With -n/--parse-num, numeric text is normalized without rounding:
      00 becomes 0, .5 becomes 0.5, and 1. becomes 1.0.
   3. The -k/--key selector must resolve to exactly one column.
+  4. Output field names must be unique. Rename duplicate columns before conversion.
 
 Usage:
   csvtk csv2json [flags]
@@ -1291,6 +1316,10 @@ Attention:
   4. XLSX sheets support up to 16,384 columns and 1,048,576 rows, including the
      output header row and any row-number column. Exceeding these limits causes an error.
   5. Sheet names are derived from input filenames and made valid and unique.
+  6. Text longer than 32,767 UTF-16 code units per cell causes an error.
+     Characters outside the Basic Multilingual Plane count as two units.
+  7. With -f, only plain decimal and scientific notation are converted.
+     Values such as 1_11, 0b101, 0o17, 0xFF, 0x1p4 and Inf stay text.
 
 Usage:
   csvtk csv2xlsx [flags]
@@ -1711,6 +1740,11 @@ $ csvtk filter -h
 
 filter rows by values of selected fields with an arithmetic expression
 
+Numeric fields accept decimals, scientific notation, thousands separators
+(1,000), Go digit separators (1_11), binary (0b101), octal (0o17), hex (0xFF)
+and hex floats (0x1p4). Prefixes are case-insensitive. 010 means ten.
+The same formats apply to the comparison threshold.
+
 Usage:
   csvtk filter [flags]
 
@@ -1790,7 +1824,10 @@ The arithmetic/string expression is supported by:
 
   https://github.com/casbin/govaluate
 
-Numeric field conversion preserves 64-bit floating-point precision.
+Numeric fields accept decimals, scientific notation, thousands separators
+(1,000), Go digit separators (1_11), binary (0b101), octal (0o17), hex (0xFF)
+and hex floats (0x1p4). Prefixes are case-insensitive. 010 means ten.
+Numeric field conversion uses 64-bit floating-point precision.
 Use -s/--numeric-as-string to keep numeric fields as strings.
 
 String field values retain their literal contents, including quotes,
@@ -3029,7 +3066,10 @@ The arithmetic/string expression is supported by:
 
   https://github.com/casbin/govaluate
 
-Numeric field conversion preserves 64-bit floating-point precision.
+Numeric fields accept decimals, scientific notation, thousands separators
+(1,000), Go digit separators (1_11), binary (0b101), octal (0o17), hex (0xFF)
+and hex floats (0x1p4). Prefixes are case-insensitive. 010 means ten.
+Numeric field conversion uses 64-bit floating-point precision.
 Use -s/--numeric-as-string to keep numeric fields as strings.
 The -w/--decimal-width flag controls rounding of numeric output.
 
@@ -3211,7 +3251,10 @@ The expression language is supported by Expr:
 
   https://expr-lang.org/docs/language-definition
 
-Numeric field conversion preserves 64-bit floating-point precision.
+Numeric fields accept decimals, scientific notation, thousands separators
+(1,000), Go digit separators (1_11), binary (0b101), octal (0o17), hex (0xFF)
+and hex floats (0x1p4). Prefixes are case-insensitive. 010 means ten.
+Numeric field conversion uses 64-bit floating-point precision.
 Use -s/--numeric-as-string to keep numeric fields as strings.
 The -w/--decimal-width flag controls rounding of numeric output.
 
@@ -3409,6 +3452,10 @@ Notes:
      or redirect it to a file.
   4. Field selectors must identify a single column; ranges are not supported.
      Image dimensions and explicit axis limits must be finite.
+
+Numeric fields accept decimals, scientific notation, thousands separators
+(1,000), Go digit separators (1_11), binary (0b101), octal (0o17), hex (0xFF)
+and hex floats (0x1p4). Prefixes are case-insensitive. 010 means ten.
 
 Usage:
   csvtk plot [command]
@@ -3842,7 +3889,7 @@ Flags:
   -S, --style string            output style. available values: default, plain, simple, 3line, grid,
                                 light, round, regular, bold, double. check
                                 https://github.com/shenwei356/stable
-  -x, --wrap-delimiter string   delimiter for wrapping cells (default " ")
+  -x, --wrap-delimiter string   delimiter for wrapping cells (one Unicode character) (default " ")
 ```
 
 Examples:
@@ -4074,6 +4121,9 @@ Special replacement symbols:
   {kv}  Corresponding value of the key (captured variable $n) from the key-value file;
         n can be specified by flag --key-capt-idx (default: 1)
 
+For duplicate keys, the last matching line wins, including with -i.
+An out-of-range number causes an error when a matching field needs it.
+
 Usage:
   csvtk rename2 [flags]
 
@@ -4199,6 +4249,9 @@ Special replacement symbols:
 
   {kv}    Corresponding value of the key (captured variable $n) from the key-value file;
           n can be specified by flag --key-capt-idx (default: 1)
+
+For duplicate keys, the last matching line wins, including with -i.
+An out-of-range number causes an error when a matching field needs it.
 
 Usage:
   csvtk replace [flags]
@@ -4464,6 +4517,14 @@ Sort types:
 Combinations:
   - All sort types can be used with "r" for reversing the order, e.g., -k 1:nr
   - Multiple fields can be used, e.g., -k year:n -k name
+  - Exclusions are combined, e.g., -k -1,-2 sorts by columns 3 onward.
+    Use the same type for all exclusions, e.g., -k -1:n,-2:n.
+    Custom levels require a single selector when excluding columns.
+
+Numeric fields accept decimals, scientific notation, thousands separators
+(1,000), Go digit separators (1_11), binary (0b101), octal (0o17), hex (0xFF)
+and hex floats (0x1p4). Prefixes are case-insensitive. 010 means ten.
+Ascending numeric order: -Inf, finite numbers, +Inf, then NaN and other text.
 
 Usage:
   csvtk sort [flags]
@@ -5138,6 +5199,10 @@ $ csvtk summary -h
 
 summary statistics of selected numeric or text fields (grouped by group fields)
 
+Numeric fields accept decimals, scientific notation, thousands separators
+(1,000), Go digit separators (1_11), binary (0b101), octal (0o17), hex (0xFF)
+and hex floats (0x1p4). Prefixes are case-insensitive. 010 means ten.
+
 Attention:
 
   1. Group and data selectors are resolved independently. They must not overlap.
@@ -5437,6 +5502,10 @@ convert the long format to a matrix
 
 The matrix header is always written; -U/--delete-header is ignored.
 
+Numeric fields accept decimals, scientific notation, thousands separators
+(1,000), Go digit separators (1_11), binary (0b101), octal (0o17), hex (0xFF)
+and hex floats (0x1p4). Prefixes are case-insensitive. 010 means ten.
+
 Input: a three-column table. E.g.,
 
     col1   col2   value
@@ -5533,6 +5602,10 @@ Usage
 $ csvtk matrix2long -h
 
 convert a matrix to the long format
+
+Numeric fields accept decimals, scientific notation, thousands separators
+(1,000), Go digit separators (1_11), binary (0b101), octal (0o17), hex (0xFF)
+and hex floats (0x1p4). Prefixes are case-insensitive. 010 means ten.
 
 Input: a matrix with the same column and row names. E.g.,
 
@@ -5759,6 +5832,11 @@ Notes:
   1. --print-freq must be positive, or -1 to report after EOF.
   2. No histogram is written when there are no finite numeric values.
   3. The image path must differ from input files, the input file list, and -o.
+  4. Non-numeric values are skipped.
+
+Numeric fields accept decimals, scientific notation, thousands separators
+(1,000), Go digit separators (1_11), binary (0b101), octal (0o17), hex (0xFF)
+and hex floats (0x1p4). Prefixes are case-insensitive. 010 means ten.
 
 Usage:
   csvtk watch [flags]
@@ -5804,6 +5882,8 @@ convert XLSX to CSV format
 
 Date and time cells follow their Excel number formats. Other numeric values
 are exported as stored. Use --raw to export date and time serial numbers.
+For rectangular sheets with an explicit empty string in the bottom-right
+cell, trailing empty rows and columns are preserved. Use -E to skip empty rows.
 
 Usage:
   csvtk xlsx2csv [flags]

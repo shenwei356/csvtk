@@ -111,3 +111,11 @@ func TestCorrInputCount(t *testing.T) {
 		t.Fatalf("out %q report %q", out, report)
 	}
 }
+
+func TestCorrNumericGrammar(t *testing.T) {
+	input := writeAccuracyInput(t, "x.csv", "a,b\n0B1,1\n\"1,000\",1000\n1_2,12\n\"1,2\",0\n0x1p4,16\n0O12,10\n")
+	out, _ := runAccuracyCLI(t, "corr", "-i", "-f", "1,2", input)
+	if out != "a\tb\t1.0000\n" {
+		t.Fatal(out)
+	}
+}
