@@ -241,7 +241,8 @@ Styles:
 			tbl.Multiline()
 		}
 
-		tbl.WrapDelimiter(wrapDelimiter)
+		_, err = tbl.WrapDelimiter(wrapDelimiter)
+		checkError(err)
 
 		if _style, ok := styles[strings.ToLower(style)]; ok {
 			tbl.Style(_style)
