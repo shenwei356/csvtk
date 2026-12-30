@@ -78,6 +78,7 @@
         - reject duplicate output field names to prevent JSON readers from dropping values.
     - `csvtk pretty`:
         - allow a single Unicode character as the wrap delimiter (`-x`).
+        - keep tables aligned when column names contain line breaks by displaying the breaks as spaces.
 - [csvtk v0.39.0](https://github.com/shenwei356/csvtk/releases/tag/v0.39.0)
 [![Github Releases (by Release)](https://img.shields.io/github/downloads/shenwei356/csvtk/v0.39.0/total.svg)](https://github.com/shenwei356/csvtk/releases/tag/v0.39.0)
     - `csvtk`:

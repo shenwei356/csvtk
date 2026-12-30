@@ -108,3 +108,11 @@ func TestCutFuzzyMultiline(t *testing.T) {
 		t.Fatal(out)
 	}
 }
+
+func TestCutMultilineColumnName(t *testing.T) {
+	input := writeAccuracyInput(t, "multiline.csv", "col1,\"column\ntwo\"\na,\"Line1\nLine2\"\n")
+	out, _ := runAccuracyCLI(t, "cut", "-f", "\"column\ntwo\"", input)
+	if want := "\"column\ntwo\"\n\"Line1\nLine2\"\n"; out != want {
+		t.Fatalf("got %q, want %q", out, want)
+	}
+}

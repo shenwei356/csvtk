@@ -69,3 +69,13 @@ func TestPrettyUnicodeWrapDelimiter(t *testing.T) {
 		assertInputError(t, "wrap-delimiter", "pretty", "-x", x, input)
 	}
 }
+
+func TestPrettyMultilineHeader(t *testing.T) {
+	input := writeAccuracyInput(t, "multiline.csv", "col1,\"column\ntwo\"\na,\"Line1\nLine2\"\n")
+	out, _ := runAccuracyCLI(t, "pretty", input)
+	lines := strings.Split(strings.TrimRight(out, "\n"), "\n")
+	if len(lines) != 3 || strings.Join(strings.Fields(lines[0]), " ") != "col1 column two" ||
+		strings.Join(strings.Fields(lines[2]), " ") != "a Line1 Line2" {
+		t.Fatalf("misaligned table: %q", out)
+	}
+}

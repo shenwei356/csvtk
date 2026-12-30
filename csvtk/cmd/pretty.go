@@ -323,7 +323,8 @@ Styles:
 					}
 
 					for i, col = range record.Selected {
-						header[i].Header = col
+						// Match the table renderer's handling of line breaks in data cells.
+						header[i].Header = strings.ReplaceAll(strings.ReplaceAll(col, "\r", ""), "\n", " ")
 					}
 				}
 

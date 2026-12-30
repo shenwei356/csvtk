@@ -1454,6 +1454,20 @@ Examples
         Robert,abc,abc
         Robert,123,123
 
+- To select a column name containing a line break, include CSV double quotes
+  around the name in the field list. In Bash, `$'...'` supplies the actual line
+  break.
+
+        $ csvtk cut -f $'"column\ntwo"' testdata/with-new-line.csv
+        "column
+        two"
+        "Line1
+        Line2"
+        Line3
+        "Line4
+        Line5"
+
+
 - **Unselect**:
     - select 3+ columns: `csvtk cut -f -1,-2`
 
