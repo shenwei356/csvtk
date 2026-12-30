@@ -71,11 +71,29 @@ func TestPrettyUnicodeWrapDelimiter(t *testing.T) {
 }
 
 func TestPrettyMultilineHeader(t *testing.T) {
-	input := writeAccuracyInput(t, "multiline.csv", "col1,\"column\ntwo\"\na,\"Line1\nLine2\"\n")
-	out, _ := runAccuracyCLI(t, "pretty", input)
-	lines := strings.Split(strings.TrimRight(out, "\n"), "\n")
-	if len(lines) != 3 || strings.Join(strings.Fields(lines[0]), " ") != "col1 column two" ||
-		strings.Join(strings.Fields(lines[2]), " ") != "a Line1 Line2" {
-		t.Fatalf("misaligned table: %q", out)
+	input := writeAccuracyInput(t, "multiline.csv", "col,\"column\ntwo\"\na,\"Line1\r\nLine2\"\n")
+	for _, tc := range []struct {
+		name string
+		args []string
+		want []string
+	}{
+		{"default", nil, []string{"col | column", "    | two", "a   | Line1", "    | Line2"}},
+		{"flatten", []string{"--flatten"}, []string{"col | column two", "a   | Line1 Line2"}},
+		{"wrap", []string{"-W", "3,4"}, []string{"col | colu", "    | mn", "    | two", "a   | Line", "    | 1", "    | Line", "    | 2"}},
+		{"clip", []string{"-W", "3,4", "--clip", "--clip-mark", "."}, []string{"col | col.", "    | two", "a   | Lin.", "    | Lin."}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			args := append([]string{"pretty", "-S", "grid"}, tc.args...)
+			out, _ := runAccuracyCLI(t, append(args, input)...)
+			var got []string
+			for _, line := range strings.Split(out, "\n") {
+				if strings.HasPrefix(line, "| ") && strings.HasSuffix(line, "|") {
+					got = append(got, strings.TrimRight(line[2:len(line)-1], " "))
+				}
+			}
+			if strings.Join(got, "\n") != strings.Join(tc.want, "\n") {
+				t.Fatalf("unexpected table:\n%s", out)
+			}
+		})
 	}
 }

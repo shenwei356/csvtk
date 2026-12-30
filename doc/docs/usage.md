@@ -1238,17 +1238,17 @@ Example
 1. Unicode
 
         $ cat  testdata/unicode.csv | csvtk csv2rst
-        +-------+---------+
-        | value | name    |
-        +=======+=========+
-        | 1     | 沈伟    |
-        +-------+---------+
-        | 2     | 沈伟b   |
-        +-------+---------+
-        | 3     | 沈小伟  |
-        +-------+---------+
-        | 4     | 沈小伟b |
-        +-------+---------+
+        +------+---------+
+        | 编号 | 姓名    |
+        +======+=========+
+        | 1    | 沈伟    |
+        +------+---------+
+        | 2    | 沈伟b   |
+        +------+---------+
+        | 3    | 沈小伟  |
+        +------+---------+
+        | 4    | 沈小伟b |
+        +------+---------+
         
 1. Misc
 
@@ -3765,8 +3765,9 @@ How to:
      You can also set the global or column-specific (the number of values must
      equal the number of columns) thresholds via -w/--min-width and -W/--max-width.
 
-     1a. Cells longer than the maximum width will be wrapped (default) or
-         clipped (--clip).
+     1a. Line breaks in headers and data cells are preserved by default.
+         Use --flatten to replace them with spaces. Headers and data cells
+         are wrapped (default) or clipped (--clip) to the maximum width.
          Usually, the text is wrapped at spaces (-x/--wrap-delimiter). But if one
          word is longer than the -W/--max-width, it will be split.
      1b. Text is aligned left (default), center (-m/--align-center)
@@ -3892,6 +3893,7 @@ Flags:
                                 (default 1024)
       --clip                    clip longer cells instead of wrapping
       --clip-mark string        clip mark (default "...")
+      --flatten                 replace line breaks in headers and data cells with spaces
   -h, --help                    help for pretty
   -W, --max-width strings       max width, multiple values (max widths for each column, 0 for no limit)
                                 should be separated by commas. E.g., -W 40,20,0 limits the max widths of
@@ -3926,6 +3928,35 @@ Examples:
         4    Robert       Griesemer   gri
         1    Robert       Thompson    abc
         NA   Robert       Abel        123
+
+1. Support line breaks in headers and cells.
+
+        $ csvtk pretty testdata/with-new-line.csv -S round
+        ╭──────┬────────┬────────────────────────────╮
+        │ col1 │ column │ long long long column name │
+        │      │ two    │                            │
+        ├──────┼────────┼────────────────────────────┤
+        │ a    │ Line1  │ some data                  │
+        │      │ Line2  │                            │
+        ├──────┼────────┼────────────────────────────┤
+        │ b    │ Line3  │ more data                  │
+        ├──────┼────────┼────────────────────────────┤
+        │ c    │ Line4  │ even more data             │
+        │      │ Line5  │                            │
+        ╰──────┴────────┴────────────────────────────╯
+        
+    Replace line breaks in headers and data cells with spaces.
+        
+        $ csvtk pretty testdata/with-new-line.csv -S round --flatten
+        ╭──────┬─────────────┬────────────────────────────╮
+        │ col1 │ column two  │ long long long column name │
+        ├──────┼─────────────┼────────────────────────────┤
+        │ a    │ Line1 Line2 │ some data                  │
+        ├──────┼─────────────┼────────────────────────────┤
+        │ b    │ Line3       │ more data                  │
+        ├──────┼─────────────┼────────────────────────────┤
+        │ c    │ Line4 Line5 │ even more data             │
+        ╰──────┴─────────────┴────────────────────────────╯
 
 1. three-line table
 

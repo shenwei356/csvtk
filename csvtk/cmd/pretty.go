@@ -48,8 +48,9 @@ How to:
      You can also set the global or column-specific (the number of values must
      equal the number of columns) thresholds via -w/--min-width and -W/--max-width.
 
-     1a. Cells longer than the maximum width will be wrapped (default) or
-         clipped (--clip).
+     1a. Line breaks in headers and data cells are preserved by default.
+         Use --flatten to replace them with spaces. Headers and data cells
+         are wrapped (default) or clipped (--clip) to the maximum width.
          Usually, the text is wrapped at spaces (-x/--wrap-delimiter). But if one
          word is longer than the -W/--max-width, it will be split.
      1b. Text is aligned left (default), center (-m/--align-center)
@@ -179,6 +180,7 @@ Styles:
 		maxWidths := getFlagStringSliceAsInts(cmd, "max-width")
 		bufRows := getFlagNonNegativeInt(cmd, "buf-rows")
 		style := getFlagString(cmd, "style")
+		flatten := getFlagBool(cmd, "flatten")
 		clip := getFlagBool(cmd, "clip")
 		clipMark := getFlagString(cmd, "clip-mark")
 		wrapDelimiter := getFlagRune(cmd, "wrap-delimiter")
@@ -234,7 +236,10 @@ Styles:
 			style = "default"
 		}
 
-		tbl := stable.New()
+		tbl := stable.New().LimitHeaderWidth()
+		if !flatten {
+			tbl.Multiline()
+		}
 
 		tbl.WrapDelimiter(wrapDelimiter)
 
@@ -323,8 +328,11 @@ Styles:
 					}
 
 					for i, col = range record.Selected {
-						// Match the table renderer's handling of line breaks in data cells.
-						header[i].Header = strings.ReplaceAll(strings.ReplaceAll(col, "\r", ""), "\n", " ")
+						// stable applies its default character conversions to data cells.
+						if flatten {
+							col = strings.ReplaceAll(strings.ReplaceAll(col, "\r", ""), "\n", " ")
+						}
+						header[i].Header = col
 					}
 				}
 
@@ -417,6 +425,7 @@ func init() {
 	prettyCmd.Flags().StringP("wrap-delimiter", "x", " ", "delimiter for wrapping cells (one Unicode character)")
 	prettyCmd.Flags().IntP("buf-rows", "n", 1024, "the number of rows to determine the min and max widths (0 for all rows)")
 	prettyCmd.Flags().StringP("style", "S", "", "output style. available values: default, plain, simple, 3line, grid, light, round, regular, bold, double. check https://github.com/shenwei356/stable")
+	prettyCmd.Flags().Bool("flatten", false, "replace line breaks in headers and data cells with spaces")
 	prettyCmd.Flags().BoolP("clip", "", false, "clip longer cells instead of wrapping")
 	prettyCmd.Flags().StringP("clip-mark", "", "...", "clip mark")
 }

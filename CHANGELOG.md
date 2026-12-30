@@ -8,6 +8,10 @@
         - support single Unicode characters such as `§` and `界` as input delimiters (`-d`), output delimiters (`-D`), and comment markers (`-C`). Reject invalid UTF-8 sequences for these flags. Contributed by @monlex13. [#396](https://github.com/shenwei356/csvtk/pull/396)
         - quote CSV records starting with the active comment marker so they survive a round trip through csvtk.
         - consistently warn when selection by column name overrides `-H/--no-header-row`.
+    - `csvtk pretty`:
+        - **preserve line breaks in column names and data cells, and apply maximum column widths to headers**.
+        - add `--flatten` to display line breaks in headers and data cells as spaces.
+        - allow a single Unicode character as the wrap delimiter (`-x`).
     - `csvtk filter/filter2/mutate2/mutate3/summary`:
         - **restore support for numbers with thousands separators such as `1,000` and `-1,234.5`**. Contributed by @Jetttyy777. [#378](https://github.com/shenwei356/csvtk/pull/378)
     - `csvtk filter2/mutate2/mutate3`:
@@ -76,9 +80,6 @@
         - report the file and cell when text exceeds 32,767 UTF-16 code units instead of silently truncating it.
     - `csvtk csv2json`:
         - reject duplicate output field names to prevent JSON readers from dropping values.
-    - `csvtk pretty`:
-        - allow a single Unicode character as the wrap delimiter (`-x`).
-        - keep tables aligned when column names contain line breaks by displaying the breaks as spaces.
 - [csvtk v0.39.0](https://github.com/shenwei356/csvtk/releases/tag/v0.39.0)
 [![Github Releases (by Release)](https://img.shields.io/github/downloads/shenwei356/csvtk/v0.39.0/total.svg)](https://github.com/shenwei356/csvtk/releases/tag/v0.39.0)
     - `csvtk`:
