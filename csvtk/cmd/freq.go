@@ -87,9 +87,12 @@ With -i/--ignore-case, keys keep the spelling of their first occurrence.
 			checkError(writer.Error())
 		}()
 
-		counter := make(map[string]int, 10000)
-		orders := make(map[string]int, 10000)
-		keyValues := make(map[string][]string, 10000)
+		counter := make(map[string]int, 4096)
+		var orderedKeys []string
+		var originalKeys map[string]string
+		if ignoreCase {
+			originalKeys = make(map[string]string)
+		}
 
 		file := files[0]
 		csvReader, err := newCSVReaderByConfig(config, file)
@@ -116,8 +119,6 @@ With -i/--ignore-case, keys keep the spelling of their first occurrence.
 		})
 
 		var key string
-		var N int
-
 		checkFirstLine := true
 		for record := range csvReader.Ch {
 			if record.Err != nil {
@@ -138,15 +139,23 @@ With -i/--ignore-case, keys keep the spelling of their first occurrence.
 			key = encodeFields(record.Selected, ignoreCase)
 			counter[key]++
 			if counter[key] == 1 {
-				N++
-				orders[key] = N
-				// With -i the key is case-folded; keep the first spelling
-				// for output, as fold and join do.
-				keyValues[key] = slices.Clone(record.Selected)
+				if !sortByFreq && !sortByKey {
+					orderedKeys = append(orderedKeys, key)
+				}
+				if ignoreCase {
+					// Store a compact copy so retained fields do not hold entire rows.
+					originalKeys[key] = encodeFields(record.Selected, false)
+				}
 			}
 		}
 
 		var items []string
+		outputFields := func(key string) []string {
+			if ignoreCase {
+				key = originalKeys[key]
+			}
+			return decodeFields(key)
+		}
 		var keyFields map[string][]string
 		if sortByFreq || sortByKey {
 			keyFields = make(map[string][]string, len(counter))
@@ -171,7 +180,7 @@ With -i/--ignore-case, keys keep the spelling of their first occurrence.
 				return slices.Compare(keyFields[counts[i].Key], keyFields[counts[j].Key]) < 0
 			})
 			for _, count := range counts {
-				items = slices.Clone(keyValues[count.Key])
+				items = outputFields(count.Key)
 				items = append(items, strconv.Itoa(counter[count.Key]))
 				checkError(writer.Write(items))
 			}
@@ -191,15 +200,14 @@ With -i/--ignore-case, keys keep the spelling of their first occurrence.
 			}
 
 			for _, key := range keys {
-				items = slices.Clone(keyValues[key])
+				items = outputFields(key)
 				items = append(items, strconv.Itoa(counter[key]))
 				checkError(writer.Write(items))
 			}
 		} else {
-			orderedKey := stringutil.SortCountOfString(orders, false)
-			for _, o := range orderedKey {
-				items = slices.Clone(keyValues[o.Key])
-				items = append(items, strconv.Itoa(counter[o.Key]))
+			for _, key := range orderedKeys {
+				items = outputFields(key)
+				items = append(items, strconv.Itoa(counter[key]))
 				checkError(writer.Write(items))
 			}
 		}

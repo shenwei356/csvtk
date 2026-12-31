@@ -88,6 +88,9 @@ on the [release](https://github.com/shenwei356/csvtk/releases) page.
     - `csvtk pretty`:
         - fix named alignment with row numbers and reject out-of-range alignment fields.
         - validate alignment range bounds before expanding them.
+    - `csvtk freq`:
+        - preserve the first spelling of each key with `-i/--ignore-case`. Contributed by @baimocn. [#400](https://github.com/shenwei356/csvtk/pull/400)
+        - reduce memory use and processing time when counting many distinct keys. [#400](https://github.com/shenwei356/csvtk/pull/400)
     - `csvtk replace`:
         - fix group ranges and fuzzy selectors modifying unintended columns.
     - `csvtk replace/fold/spread`:

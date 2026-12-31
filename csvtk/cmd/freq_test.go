@@ -21,3 +21,24 @@ func TestFreqIgnoreCaseKeepsFirstSpelling(t *testing.T) {
 		}
 	}
 }
+
+// TestFreqCompositeOrdering covers case-insensitive grouping and sort ties.
+func TestFreqCompositeOrdering(t *testing.T) {
+	input := writeAccuracyInput(t, "input.csv", "a,b,unused\nZ,One,first\nz,ONE,second\nA,Two,third\na,TWO,fourth\nA,One,fifth\n")
+	for _, tc := range []struct {
+		options []string
+		want    string
+	}{
+		{nil, "Z,One,2\nA,Two,2\nA,One,1\n"},
+		{[]string{"-k"}, "A,One,1\nA,Two,2\nZ,One,2\n"},
+		{[]string{"-k", "-r"}, "Z,One,2\nA,Two,2\nA,One,1\n"},
+		{[]string{"-n"}, "A,One,1\nA,Two,2\nZ,One,2\n"},
+		{[]string{"-n", "-r"}, "A,Two,2\nZ,One,2\nA,One,1\n"},
+	} {
+		args := append([]string{"freq", "-i", "-f", "a,b"}, tc.options...)
+		out, _ := runAccuracyCLI(t, append(args, input)...)
+		if want := "a,b,frequency\n" + tc.want; out != want {
+			t.Errorf("csvtk %v: got %q, want %q", args, out, want)
+		}
+	}
+}

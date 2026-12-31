@@ -28,6 +28,9 @@
         - reduce memory usage when intersecting large files, especially when few keys match across inputs. [#388](https://github.com/shenwei356/csvtk/pull/388)
     - `csvtk fold/freq`:
         - **keep groups in the order their keys first appear by default**, even when a key occurs again later in the input. Contributed by @dchaudhari7177. [#391](https://github.com/shenwei356/csvtk/pull/391)
+    - `csvtk freq`:
+        - preserve the first spelling of each key with `-i/--ignore-case`. Contributed by @baimocn. [#400](https://github.com/shenwei356/csvtk/pull/400)
+        - reduce memory use and processing time when counting many distinct keys. [#400](https://github.com/shenwei356/csvtk/pull/400)
     - `csvtk replace`:
         - fix `{nr}` and `{NR}` ignoring `--incr-num`. Contributed by @GGGODLIN. [#392](https://github.com/shenwei356/csvtk/pull/392)
         - report an error if a replacement would insert an out-of-range `{nr}` or `{NR}` value. [#392](https://github.com/shenwei356/csvtk/pull/392)

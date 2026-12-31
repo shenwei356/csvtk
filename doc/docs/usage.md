@@ -2369,6 +2369,7 @@ frequencies of selected fields
 By default, keys are listed in the order they first appear in the input.
 When sorting by frequency, keys with the same frequency are always listed
 in ascending key order. If both -n and -k are set, -n takes precedence.
+With -i/--ignore-case, keys keep the spelling of their first occurrence.
 
 Usage:
   csvtk freq [flags]
