@@ -22,6 +22,7 @@ package cmd
 
 import (
 	"fmt"
+	"math/big"
 	"runtime"
 	"strconv"
 
@@ -127,6 +128,12 @@ Scientific notation is preserved; -n rounds the mantissa.
 					found = reDigitalsCapt.FindStringSubmatch(record.All[f-1])
 					if found != nil {
 						// Round the mantissa without changing the exponent's spelling.
+						if len(found[1]) > 15 { // a float64 only holds 15 digits for sure
+							if r, ok := new(big.Rat).SetString(found[1]); ok {
+								record.All[f-1] = r.FloatString(decimalWidth) + found[2]
+								continue
+							}
+						}
 						fvalue, err = strconv.ParseFloat(found[1], 64)
 						checkError(err)
 						record.All[f-1] = fmt.Sprintf(decimalFormat, fvalue) + found[2]

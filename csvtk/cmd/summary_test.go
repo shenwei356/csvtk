@@ -207,6 +207,21 @@ func TestSummaryUniqueOrder(t *testing.T) {
 	}
 }
 
+// TestSummaryIndexInScientificColumn keeps row numbers out of scientific notation.
+func TestSummaryIndexInScientificColumn(t *testing.T) {
+	for _, tc := range []struct{ values, want string }{
+		{"0.5\n2e-8\n0.7\n", "2.0,3.0,2.0e-08"},
+		{"0.5\n2E-8\n0.7\n", "2.0,3.0,2.0E-08"},
+	} {
+		input := writeAccuracyInput(t, "pvalues.csv", "p\n"+tc.values)
+		out, _ := runAccuracyCLI(t, "summary", "-w", "1", "-f", "p:argmin,p:argmax,p:min", input)
+		want := "p:argmin,p:argmax,p:min\n" + tc.want + "\n"
+		if out != want {
+			t.Errorf("got %q, want %q", out, want)
+		}
+	}
+}
+
 // TestSummarySeparatorWarning covers ambiguous joined values and quiet mode.
 func TestSummarySeparatorWarning(t *testing.T) {
 	input := writeAccuracyInput(t, "separator.csv", "g,v,other\na,x||y,p|q\na,z,p|q\nb,x,p|q\nb,y||z,p|q\n")
