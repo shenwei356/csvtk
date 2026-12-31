@@ -64,7 +64,9 @@ Combinations:
   - Exclusions are combined, e.g., -k -1,-2 sorts by columns 3 onward.
     Use the same type for all exclusions, e.g., -k -1:n,-2:n.
     Custom levels require a single selector when excluding columns.
-  - Rows with equal keys keep their input order, also with "r".
+
+If two rows tie on every sort key, they keep their relative input order,
+even when sorting in reverse.
 
 ` + numericFieldHelp + `
 Ascending numeric order: -Inf, finite numbers, +Inf, then NaN and other text.

@@ -40,6 +40,7 @@
         - fix custom sorting with `-L/--levels` when the level file path contains a colon, including Windows absolute paths. Contributed by @wangsingjiesoul. [#387](https://github.com/shenwei356/csvtk/pull/387)
         - combine excluded keys by name or index and sort by the remaining columns in input order. Multiple exclusions require the same sort type and do not support custom levels.
         - sort `-Inf` before finite numbers and `+Inf` after them in ascending numeric order. NaN and other non-numbers follow `+Inf`.
+        - preserve the relative input order of rows that tie on every sort key, even when sorting in reverse. Contributed by @buihdk. [#402](https://github.com/shenwei356/csvtk/pull/402)
     - `csvtk mutate2/mutate3`:
         - fix the `%!s(<nil>)` output when an expression returns no value, for example when both operands of `??` are empty. The result is now an empty cell. Contributed by @Jetttyy777. [#380](https://github.com/shenwei356/csvtk/pull/380)
         - fix `--after` and `--before` incorrectly reporting a missing column when the expression does not reference it. For repeated column names, `--after` uses the last occurrence and `--before` uses the first. Contributed by @Jetttyy777. [#385](https://github.com/shenwei356/csvtk/pull/385)
