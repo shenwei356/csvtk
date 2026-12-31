@@ -314,3 +314,22 @@ func TestSplitXLSXHeaderAndListing(t *testing.T) {
 		t.Fatalf("source sheet changed: %q, %v", rows, err)
 	}
 }
+
+func TestSplitXLSXTrailingEmptyRecords(t *testing.T) {
+	input := writeAccuracyInput(t, "input.csv", "id,x,\na,1,\nb,2,\n,,\n,,\n")
+	book := filepath.Join(t.TempDir(), "input.xlsx")
+	runAccuracyCLI(t, "csv2xlsx", "-o", book, input)
+	for _, flags := range [][]string{nil, {"--raw", "-U"}} {
+		output := filepath.Join(t.TempDir(), "split.xlsx")
+		runAccuracyCLI(t, append([]string{"splitxlsx", "-f", "1", "-o", output, book}, flags...)...)
+		for sheet, want := range map[string]string{"a": "a,1,\n", "b": "b,2,\n", "NA": ",,\n,,\n"} {
+			if len(flags) == 0 {
+				want = "id,x,\n" + want
+			}
+			out, _ := runAccuracyCLI(t, "xlsx2csv", "-n", sheet, output)
+			if out != want {
+				t.Errorf("%s %v: got %q, want %q", sheet, flags, out, want)
+			}
+		}
+	}
+}

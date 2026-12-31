@@ -26,6 +26,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/shenwei356/xopen"
 	"github.com/spf13/cobra"
@@ -44,7 +45,8 @@ Notes:
   1. Column names, keys, and string values are escaped according to JSON syntax.
   2. With -n/--parse-num, numeric text is normalized without rounding:
      00 becomes 0, .5 becomes 0.5, and 1. becomes 1.0.
-  3. The -k/--key selector must resolve to exactly one column.
+  3. The -k/--key selector must resolve to exactly one column. Only the first
+     row for each key is kept after invalid UTF-8 is replaced with U+FFFD.
   4. Output field names must be unique. Rename duplicate columns before conversion.
 
 `,
@@ -84,6 +86,9 @@ Notes:
 		parseNum0 = true
 
 		indent := getFlagString(cmd, "indent")
+		if strings.Trim(indent, " \t\r\n") != "" {
+			checkError(fmt.Errorf("--indent must contain only JSON whitespace"))
+		}
 		hasIndent := indent != ""
 		var LF, SEP string
 		if hasIndent {
@@ -168,7 +173,7 @@ Notes:
 						if skipKey && i+1 == record.Fields[0] {
 							continue
 						}
-						HeaderRow[i] = quoteJSONString(col)
+						HeaderRow[i] = quoteJSONString(validJSONText(col))
 						// Compare the emitted keys, including JSON's UTF-8 replacement.
 						if seen[HeaderRow[i]] {
 							checkError(fmt.Errorf("duplicate JSON field %q; rename duplicate columns first", col))
@@ -182,7 +187,8 @@ Notes:
 			}
 
 			if keyed {
-				key = record.Selected[0]
+				// Compare decoded JSON keys, including literal replacement characters.
+				key = validJSONText(record.Selected[0])
 				if _, ok = keysMaps[key]; ok {
 					if config.Verbose {
 						log.Warningf("ignore record with duplicated key (%s) at line %d", key, record.Line)
@@ -296,11 +302,19 @@ Notes:
 
 func init() {
 	RootCmd.AddCommand(csv2jsonCmd)
-	csv2jsonCmd.Flags().StringP("indent", "i", "  ", `indentation; if blank, output JSON on one line.`)
+	csv2jsonCmd.Flags().StringP("indent", "i", "  ", `JSON whitespace for indentation; use an empty string for one line.`)
 	csv2jsonCmd.Flags().StringP("key", "k", "", "output JSON as an array of objects keyed by a given field rather than as a list. e.g., -k 1 or -k columnA")
 	csv2jsonCmd.Flags().BoolP("skip-key", "K", false, `do not put KEY in the data when using -k KEY`)
 	csv2jsonCmd.Flags().BoolP("blanks", "b", false, `do not convert "", "na", "n/a", "none", "null", "." to null`)
 	csv2jsonCmd.Flags().StringSliceP("parse-num", "n", []string{}, `parse numeric values for the nth column; multiple values are supported, with "a"/"all" for all columns`)
+}
+
+// JSON replaces each malformed byte separately, even in consecutive runs.
+func validJSONText(s string) string {
+	if utf8.ValidString(s) {
+		return s
+	}
+	return string([]rune(s))
 }
 
 // quoteJSONString encodes keys and string values with the same JSON escaping.

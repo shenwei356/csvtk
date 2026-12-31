@@ -42,8 +42,10 @@ var splitXlsxCmd = &cobra.Command{
 
 Rows are grouped by their displayed values. For example, 1.11 and 1.12
 go into the same sheet if Excel displays both as 1.1. Use --raw to group
-them separately by their stored values. Missing cells count as empty
-values. Duplicate sheet names get numeric suffixes.
+them separately by their stored values.
+
+Missing cells count as empty values. Empty rows belong to the
+empty-key group. Duplicate sheet names get numeric suffixes.
 
 The source sheet is kept and its formatting is copied. Use -U to omit headers
 from generated sheets. Merged cells and multi-row headers have limited support.
@@ -131,16 +133,9 @@ from generated sheets. Merged cells and multi-row headers have limited support.
 			usedSheetNames[name] = struct{}{}
 		}
 		Keys2RowIndex := make(map[string]map[int]struct{}, 10)
-		rows, err := xlsx.GetRows(sheetName, excelize.Options{RawCellValue: rawValues})
+		// Include explicit trailing empty records in both grouping and row removal.
+		rows, nFields, err := readSheetRows(xlsx, sheetName, rawValues)
 		checkError(err)
-		// GetRows omits trailing blank cells, so the longest row defines the
-		// available column range even when the first row is short or empty.
-		nFields := 0
-		for _, record := range rows {
-			if len(record) > nFields {
-				nFields = len(record)
-			}
-		}
 		// Resolve against the worksheet width, including cells omitted from its header.
 		header := make([]string, nFields)
 		if hasHeader && len(rows) > 0 {

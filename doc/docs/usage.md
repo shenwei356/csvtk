@@ -902,7 +902,8 @@ Notes:
   1. Column names, keys, and string values are escaped according to JSON syntax.
   2. With -n/--parse-num, numeric text is normalized without rounding:
      00 becomes 0, .5 becomes 0.5, and 1. becomes 1.0.
-  3. The -k/--key selector must resolve to exactly one column.
+  3. The -k/--key selector must resolve to exactly one column. Only the first
+     row for each key is kept after invalid UTF-8 is replaced with U+FFFD.
   4. Output field names must be unique. Rename duplicate columns before conversion.
 
 Usage:
@@ -911,7 +912,7 @@ Usage:
 Flags:
   -b, --blanks              do not convert "", "na", "n/a", "none", "null", "." to null
   -h, --help                help for csv2json
-  -i, --indent string       indentation; if blank, output JSON on one line. (default "  ")
+  -i, --indent string       JSON whitespace for indentation; use an empty string for one line. (default "  ")
   -k, --key string          output JSON as an array of objects keyed by a given field rather than as a
                             list. e.g., -k 1 or -k columnA
   -n, --parse-num strings   parse numeric values for the nth column; multiple values are supported, with
@@ -2797,6 +2798,9 @@ Attention:
      and --outer-join for an outer join.
   3. An input containing only a header contributes its columns and zero data rows.
      Inputs without CSV records are skipped.
+  4. With -H, a named key implies a header only for that input. If the first
+     table has a header, later headerless tables contribute names such as c2
+     and c3 based on their original column positions.
 
 Usage:
   csvtk join [flags]
@@ -5090,8 +5094,10 @@ split an XLSX sheet by selected columns
 
 Rows are grouped by their displayed values. For example, 1.11 and 1.12
 go into the same sheet if Excel displays both as 1.1. Use --raw to group
-them separately by their stored values. Missing cells count as empty
-values. Duplicate sheet names get numeric suffixes.
+them separately by their stored values.
+
+Missing cells count as empty values. Empty rows belong to the
+empty-key group. Duplicate sheet names get numeric suffixes.
 
 The source sheet is kept and its formatting is copied. Use -U to omit headers
 from generated sheets. Merged cells and multi-row headers have limited support.

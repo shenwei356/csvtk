@@ -23,6 +23,7 @@ package cmd
 import (
 	"fmt"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
@@ -164,7 +165,13 @@ Attention:
 						if len(val) > excelize.TotalCellChars && exceedsCellLimit(val) {
 							checkError(fmt.Errorf("%s: cell %s exceeds the XLSX limit of %d UTF-16 code units", file, cell, excelize.TotalCellChars))
 						}
-						err = xlsx.SetCellValue(sheet, cell, val)
+						// Excelize 2.11.1 stores unescaped text in shared strings.
+						// Use inline text for literal XLSX escapes to avoid decoding them.
+						if escaped := escapeXLSXText(val); escaped != val {
+							err = xlsx.SetCellDefault(sheet, cell, escaped)
+						} else {
+							err = xlsx.SetCellValue(sheet, cell, val)
+						}
 					}
 					// A failed cell write must not produce a successful, incomplete workbook.
 					checkError(err)
@@ -189,6 +196,31 @@ func init() {
 
 	csv2xlsxCmd.Flags().BoolP("format-numbers", "f", false, `save numbers in numeric format, instead of text`)
 
+}
+
+var xlsxEscape = regexp.MustCompile(`_x[0-9a-fA-F]{4}_`)
+
+// Escape each leading underscore, including the one shared by two
+// overlapping sequences such as _x005F_x0041_.
+func escapeXLSXText(s string) string {
+	if !strings.Contains(s, "_x") {
+		return s
+	}
+	var b strings.Builder
+	for {
+		match := xlsxEscape.FindStringIndex(s)
+		if match == nil {
+			break
+		}
+		b.WriteString(s[:match[0]])
+		b.WriteString("_x005F_")
+		s = s[match[0]+1:]
+	}
+	if b.Len() == 0 {
+		return s
+	}
+	b.WriteString(s)
+	return b.String()
 }
 
 // Excel keeps 15 significant digits, so a longer integer, such as an ID, would

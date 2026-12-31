@@ -45,6 +45,9 @@ Attention:
      and --outer-join for an outer join.
   3. An input containing only a header contributes its columns and zero data rows.
      Inputs without CSV records are skipped.
+  4. With -H, a named key implies a header only for that input. If the first
+     table has a header, later headerless tables contribute names such as c2
+     and c3 based on their original column positions.
 
 `,
 	Run: func(cmd *cobra.Command, args []string) {
@@ -419,6 +422,13 @@ Attention:
 			Data2 := [][]string{}
 			var colname string
 			if withHeaderRow {
+				// Preserve the first data row of headerless inputs selected by index.
+				if len(headerRow) == 0 {
+					headerRow = make([]string, nCols)
+					for j := range headerRow {
+						headerRow[j] = fmt.Sprintf("c%d", j+1)
+					}
+				}
 				newHeaderRow := HeaderRow
 				for f, colname = range headerRow {
 					if _, ok = fieldsMap[f+1]; !ok {

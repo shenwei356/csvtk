@@ -228,3 +228,14 @@ func TestCSV2XLSXTextLimit(t *testing.T) {
 		}
 	}
 }
+
+func TestCSV2XLSXLiteralEscapes(t *testing.T) {
+	data := "id\n_x0041_\nA\n_x000D_\n_x005F_x0041_\na&b_xD800_<>\n_x0041__x0042_\n"
+	input := writeAccuracyInput(t, "input.csv", data)
+	book := filepath.Join(t.TempDir(), "out.xlsx")
+	runAccuracyCLI(t, "csv2xlsx", "-o", book, input)
+	out, _ := runAccuracyCLI(t, "xlsx2csv", "--raw", book)
+	if out != data {
+		t.Fatalf("got %q, want %q", out, data)
+	}
+}

@@ -161,6 +161,11 @@ forwarded to stdout and correlations are written to stderr.`,
 
 		readerReport(&config, csvReader, file)
 
+		if !printIgnore {
+			for _, col := range data {
+				scaleCorrelationColumn(col)
+			}
+		}
 		for col1, field1 := range fields {
 			for col2, field2 := range fields {
 				if col1 >= col2 {
@@ -170,6 +175,9 @@ forwarded to stdout and correlations are written to stderr.`,
 				d1, d2 := data[col1], data[col2]
 				if printIgnore {
 					d1, d2 = removeNaNs(d1, d2)
+					// Excluded outliers must not determine the scale of the retained pairs.
+					scaleCorrelationColumn(d1)
+					scaleCorrelationColumn(d2)
 				}
 
 				pearsonr := stat.Correlation(d1, d2, nil)
@@ -186,6 +194,22 @@ forwarded to stdout and correlations are written to stderr.`,
 			}
 		}
 	},
+}
+
+// Pearson correlation is invariant under positive scaling. Keep the product
+// of the two sums of squares in range without rounding normal significands.
+func scaleCorrelationColumn(values []float64) {
+	var largest float64
+	for _, v := range values {
+		largest = math.Max(largest, math.Abs(v))
+	}
+	if largest == 0 || math.IsNaN(largest) || math.IsInf(largest, 0) {
+		return
+	}
+	_, exp := math.Frexp(largest)
+	for i, v := range values {
+		values[i] = math.Ldexp(v, -exp)
+	}
 }
 
 // removeNaNs removes entries from a pair of slices if any of the two values is NaN.

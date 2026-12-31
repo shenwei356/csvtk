@@ -233,3 +233,21 @@ func TestJoinRepeatedKeyFields(t *testing.T) {
 		assertInputError(t, "join key field selected more than once", append(args, a, b)...)
 	}
 }
+
+func TestJoinMixedHeaders(t *testing.T) {
+	left := writeAccuracyInput(t, "left.csv", "id,x\na,1\n")
+	right := writeAccuracyInput(t, "right.csv", "a,2\n")
+	for _, tc := range []struct {
+		flags []string
+		want  string
+	}{
+		{nil, "id,x,c2\na,1,2\n"},
+		{[]string{"-O", "-p", "-e"}, "id,left-x,right-c2\na,1,2\n"},
+		{[]string{"-L", "-s", "L,R"}, "id,x-L,c2-R\na,1,2\n"},
+	} {
+		out, _ := runAccuracyCLI(t, append([]string{"join", "-H", "-f", "id;1", left, right}, tc.flags...)...)
+		if out != tc.want {
+			t.Errorf("%v: got %q, want %q", tc.flags, out, tc.want)
+		}
+	}
+}

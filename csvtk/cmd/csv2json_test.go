@@ -279,3 +279,18 @@ func TestCSV2JSONDuplicateNames(t *testing.T) {
 		t.Fatal(out)
 	}
 }
+
+func TestCSV2JSONKeyReplacement(t *testing.T) {
+	input := writeAccuracyInput(t, "keys.csv", "k,v\n\x80,a\n\x81,b\n�,c\n")
+	out, warn := runAccuracyCLI(t, "csv2json", "-k", "k", "-K", "-i", "", input)
+	if strings.Count(warn, "duplicated key") != 2 || strings.Count(out, "\"v\"") != 1 || !strings.Contains(out, "\"a\"") {
+		t.Fatalf("output %q, warnings %q", out, warn)
+	}
+}
+
+func TestCSV2JSONIndent(t *testing.T) {
+	input := writeAccuracyInput(t, "input.csv", "id\na\n")
+	assertInputError(t, "--indent", "csv2json", "-i", "2", input)
+	out, _ := runAccuracyCLI(t, "csv2json", "-i", "\t", input)
+	decodeCSV2JSON(t, out)
+}

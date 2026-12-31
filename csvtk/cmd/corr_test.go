@@ -119,3 +119,13 @@ func TestCorrNumericGrammar(t *testing.T) {
 		t.Fatal(out)
 	}
 }
+
+func TestCorrExtremeScales(t *testing.T) {
+	for _, v := range []string{"1e80", "1e-90", "1e200", "5e-324"} {
+		input := writeAccuracyInput(t, "pairs.csv", "x,y,z\n0,0,1\n"+v+","+v+",0\n")
+		out, _ := runAccuracyCLI(t, "corr", input)
+		if out != "x\ty\t1.0000\nx\tz\t-1.0000\ny\tz\t-1.0000\n" {
+			t.Errorf("%s: %q", v, out)
+		}
+	}
+}

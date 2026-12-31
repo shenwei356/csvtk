@@ -115,7 +115,7 @@ cell, trailing empty rows and columns are preserved. Use -E to skip empty rows.
 			}
 		}
 
-		rows, nColsMax, err := readSheetRows(xlsx, sheetName)
+		rows, nColsMax, err := readSheetRows(xlsx, sheetName, true)
 		if err == nil && !raw {
 			err = formatXLSXDates(xlsx, sheetName, inputInfo, rows)
 		}
@@ -507,7 +507,7 @@ func init() {
 
 // readSheetRows keeps explicit trailing empty strings that GetRows trims.
 // A worksheet dimension alone can include formatting far beyond the data.
-func readSheetRows(book *excelize.File, sheet string) ([][]string, int, error) {
+func readSheetRows(book *excelize.File, sheet string, raw bool) ([][]string, int, error) {
 	it, err := book.Rows(sheet)
 	if err != nil {
 		return nil, 0, err
@@ -515,7 +515,7 @@ func readSheetRows(book *excelize.File, sheet string) ([][]string, int, error) {
 	var rows [][]string
 	width, height := 0, 0
 	for it.Next() {
-		row, err := it.Columns(excelize.Options{RawCellValue: true})
+		row, err := it.Columns(excelize.Options{RawCellValue: raw})
 		if err != nil {
 			it.Close()
 			return nil, 0, err
