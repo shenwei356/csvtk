@@ -43,6 +43,7 @@ var freqCmd = &cobra.Command{
 By default, keys are listed in the order they first appear in the input.
 When sorting by frequency, keys with the same frequency are always listed
 in ascending key order. If both -n and -k are set, -n takes precedence.
+With -i/--ignore-case, keys keep the spelling of their first occurrence.
 
 `,
 	Run: func(cmd *cobra.Command, args []string) {
@@ -88,6 +89,7 @@ in ascending key order. If both -n and -k are set, -n takes precedence.
 
 		counter := make(map[string]int, 10000)
 		orders := make(map[string]int, 10000)
+		keyValues := make(map[string][]string, 10000)
 
 		file := files[0]
 		csvReader, err := newCSVReaderByConfig(config, file)
@@ -138,6 +140,9 @@ in ascending key order. If both -n and -k are set, -n takes precedence.
 			if counter[key] == 1 {
 				N++
 				orders[key] = N
+				// With -i the key is case-folded; keep the first spelling
+				// for output, as fold and join do.
+				keyValues[key] = slices.Clone(record.Selected)
 			}
 		}
 
@@ -166,7 +171,7 @@ in ascending key order. If both -n and -k are set, -n takes precedence.
 				return slices.Compare(keyFields[counts[i].Key], keyFields[counts[j].Key]) < 0
 			})
 			for _, count := range counts {
-				items = slices.Clone(keyFields[count.Key])
+				items = slices.Clone(keyValues[count.Key])
 				items = append(items, strconv.Itoa(counter[count.Key]))
 				checkError(writer.Write(items))
 			}
@@ -186,14 +191,14 @@ in ascending key order. If both -n and -k are set, -n takes precedence.
 			}
 
 			for _, key := range keys {
-				items = slices.Clone(keyFields[key])
+				items = slices.Clone(keyValues[key])
 				items = append(items, strconv.Itoa(counter[key]))
 				checkError(writer.Write(items))
 			}
 		} else {
 			orderedKey := stringutil.SortCountOfString(orders, false)
 			for _, o := range orderedKey {
-				items = decodeFields(o.Key)
+				items = slices.Clone(keyValues[o.Key])
 				items = append(items, strconv.Itoa(counter[o.Key]))
 				checkError(writer.Write(items))
 			}
