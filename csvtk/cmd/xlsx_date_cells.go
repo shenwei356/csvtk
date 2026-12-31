@@ -21,15 +21,6 @@ type xlsxDateCell struct {
 // scanXLSXDateCells reads style IDs in worksheet order without materializing
 // Excelize's random-access worksheet. Complex layouts use the existing reader.
 func scanXLSXDateCells(book *excelize.File, sheet string, inputInfo os.FileInfo, dateStyles map[int]xlsxDateFormat) ([]xlsxDateCell, bool) {
-	if book.Styles.NumFmts != nil {
-		for _, format := range book.Styles.NumFmts.NumFmt {
-			// Preserve workbook-specific replacements for built-in formats
-			// and Excelize's handling of alternate Office format codes.
-			if format != nil && (format.NumFmtID < 164 || format.FormatCode16 != "") {
-				return nil, false
-			}
-		}
-	}
 	relPart, ok := book.Pkg.Load("xl/_rels/workbook.xml.rels")
 	if !ok || book.WorkBook == nil {
 		return nil, false

@@ -182,13 +182,38 @@ func formatXLSXDates(book *excelize.File, sheet string, inputInfo os.FileInfo, r
 	if book.Styles == nil || book.Styles.CellXfs == nil {
 		return nil
 	}
-	dateStyles := make(map[int]xlsxDateFormat)
-	for styleID := 1; styleID < len(book.Styles.CellXfs.Xf); styleID++ {
-		style, err := book.GetStyle(styleID)
-		if err != nil {
-			return err
+	// Match Excelize's cell formatting precedence. GetStyle can report a
+	// built-in format even when the workbook supplies a replacement code.
+	customFormats := make(map[int]string)
+	if book.Styles.NumFmts != nil {
+		for _, format := range book.Styles.NumFmts.NumFmt {
+			if format == nil {
+				continue
+			}
+			if _, exists := customFormats[format.NumFmtID]; exists {
+				continue
+			}
+			code := format.FormatCode
+			if format.FormatCode16 != "" {
+				code = format.FormatCode16
+			}
+			customFormats[format.NumFmtID] = code
 		}
-		if format, ok := parseXLSXDateFormat(style); ok {
+	}
+	dateStyles := make(map[int]xlsxDateFormat)
+	for styleID, style := range book.Styles.CellXfs.Xf {
+		if styleID == 0 {
+			continue
+		}
+		id := 0
+		if style.NumFmtID != nil {
+			id = *style.NumFmtID
+		}
+		spec := xlsxNumberFormat{builtIn: id}
+		if code, ok := customFormats[id]; ok {
+			spec = xlsxNumberFormat{code: code}
+		}
+		if format, ok := parseXLSXDateFormat(spec); ok {
 			dateStyles[styleID] = format
 		}
 	}
@@ -311,9 +336,9 @@ type xlsxFormatSection struct {
 }
 
 // parseXLSXDateFormat caches the section metadata once per workbook style.
-func parseXLSXDateFormat(style *excelize.Style) (format xlsxDateFormat, hasDate bool) {
-	if style.CustomNumFmt == nil {
-		switch id := style.NumFmt; {
+func parseXLSXDateFormat(spec xlsxNumberFormat) (format xlsxDateFormat, hasDate bool) {
+	if spec.code == "" {
+		switch id := spec.builtIn; {
 		case id >= 14 && id <= 22, id >= 27 && id <= 36, id >= 45 && id <= 47,
 			id >= 50 && id <= 58, id >= 71 && id <= 81:
 			format.full.builtIn = id
@@ -322,7 +347,7 @@ func parseXLSXDateFormat(style *excelize.Style) (format xlsxDateFormat, hasDate 
 		return format, false
 	}
 
-	codes := splitXLSXFormat(*style.CustomNumFmt)
+	codes := splitXLSXFormat(spec.code)
 	for i, code := range codes {
 		if i == 3 { // The fourth section is for text.
 			break
@@ -352,7 +377,7 @@ func parseXLSXDateFormat(style *excelize.Style) (format xlsxDateFormat, hasDate 
 		format.sections = append(format.sections, section)
 	}
 	if len(format.sections) == 1 && !format.conditional {
-		format.full.code = *style.CustomNumFmt
+		format.full = spec
 		format.sections = nil
 	}
 	return format, hasDate

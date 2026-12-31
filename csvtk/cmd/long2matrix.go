@@ -137,7 +137,7 @@ Output: a matrix with the same column and row names. E.g.,
 			a, b, v = row[0], row[1], row[2]
 
 			if filterByValue {
-				v1, err = parseNumber(v)
+				v1, err = parseMatrixNumber(v)
 				nonNumeric := err != nil
 				if (nonNumeric && !keepNonNumeric) || (!nonNumeric && (v1 < minValue || v1 > maxValue)) {
 					if clearBadValues {

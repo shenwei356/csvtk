@@ -173,7 +173,7 @@ Output: a three-column table. E.g.,
 				row[2] = v
 
 				if filterByValue {
-					v1, err = parseNumber(v)
+					v1, err = parseMatrixNumber(v)
 					nonNumeric := err != nil
 					if nonNumeric && !keepNonNumeric { // not a number
 						continue

@@ -112,6 +112,69 @@ func TestXLSX2CSVOverriddenBuiltInDateFormat(t *testing.T) {
 	}
 }
 
+func TestXLSX2CSVEffectiveNumberFormats(t *testing.T) {
+	input := filepath.Join(t.TempDir(), "overridden.xlsx")
+	book := excelize.NewFile()
+	defer book.Close()
+	const sheet = "Sheet1"
+	for _, tc := range []struct {
+		cell       string
+		value      float64
+		builtIn    int
+		code       string
+		officeCode string
+	}{
+		{"A1", 123.456789, 14, "0.0", ""},
+		{"B1", 45293, 2, "yyyy/mm/dd", ""},
+		{"C1", 45293, 0, "0.00", "yyyy-mm-dd"},
+		{"D1", 123.456789, 0, "dd-mmm-yyyy", "0.000"},
+	} {
+		style, err := book.NewStyle(&excelize.Style{CustomNumFmt: &tc.code})
+		if err != nil {
+			t.Fatal(err)
+		}
+		formats := book.Styles.NumFmts.NumFmt
+		format := formats[len(formats)-1]
+		format.FormatCode16 = tc.officeCode
+		if tc.builtIn != 0 {
+			style, err = book.NewStyle(&excelize.Style{NumFmt: tc.builtIn})
+			if err != nil {
+				t.Fatal(err)
+			}
+			format.NumFmtID = tc.builtIn
+		}
+		if err := book.SetCellValue(sheet, tc.cell, tc.value); err != nil {
+			t.Fatal(err)
+		}
+		if err := book.SetCellStyle(sheet, tc.cell, tc.cell, style); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := book.SaveAs(input); err != nil {
+		t.Fatal(err)
+	}
+	const want = "123.456789,2024/01/02,2024-01-02,123.456789\n"
+	if out, _ := runAccuracyCLI(t, "xlsx2csv", input); out != want {
+		t.Errorf("got %q, want %q", out, want)
+	}
+	const wantRaw = "123.456789,45293,45293,123.456789\n"
+	if out, _ := runAccuracyCLI(t, "xlsx2csv", "--raw", input); out != wantRaw {
+		t.Errorf("raw output: got %q, want %q", out, wantRaw)
+	}
+
+	// Merged sheets use the cell lookup path for the same effective formats.
+	if err := book.MergeCell(sheet, "E1", "F1"); err != nil {
+		t.Fatal(err)
+	}
+	merged := filepath.Join(t.TempDir(), "merged.xlsx")
+	if err := book.SaveAs(merged); err != nil {
+		t.Fatal(err)
+	}
+	if out, _ := runAccuracyCLI(t, "xlsx2csv", merged); out != want {
+		t.Errorf("merged sheet: got %q, want %q", out, want)
+	}
+}
+
 // TestXLSX2CSVMixedNumberFormats checks that only the selected date section is applied.
 func TestXLSX2CSVMixedNumberFormats(t *testing.T) {
 	input := filepath.Join(t.TempDir(), "mixed-formats.xlsx")

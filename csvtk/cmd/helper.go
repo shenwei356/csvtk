@@ -853,6 +853,26 @@ func parseNumber(value string) (float64, error) {
 	return v, err
 }
 
+// Matrix bounds can be infinite. Treat infinity as numeric but keep NaN
+// subject to --keep-non-numeric.
+func parseMatrixNumber(value string) (float64, error) {
+	number, err := parseNumber(value)
+	if err != strconv.ErrSyntax || value == "" {
+		return number, err
+	}
+	magnitude := value
+	if value[0] == '+' || value[0] == '-' {
+		magnitude = value[1:]
+	}
+	if strings.EqualFold(magnitude, "inf") || strings.EqualFold(magnitude, "infinity") {
+		if value[0] == '-' {
+			return math.Inf(-1), nil
+		}
+		return math.Inf(1), nil
+	}
+	return number, err
+}
+
 // formatExpressionFloat preserves float64 precision in both expression engines.
 // govaluate needs decimal notation; a decimal point keeps whole values as floats
 // in Expr, including values beyond the integer range. The value must be finite.

@@ -85,6 +85,9 @@ Identifiers such as `1_11` and `11_1` both evaluate to 111. Use `-s` with
 apply to input fields. Expression literals follow the expression engine's syntax.
 `csv2xlsx -f` keeps underscored and base-prefixed values as text.
 
+`long2matrix` and `matrix2long` compare `-Inf` and `+Inf` against the
+numeric bounds. Use `-N` to retain text and `NaN` during value filtering.
+
 ### Blank lines in single-column input
 
 CSV and TSV readers skip physical blank lines between records by default. Use
@@ -5927,6 +5930,9 @@ Examples
 
 
 ## xlsx2csv
+
+Date and time detection uses the workbook's effective number format, including
+custom overrides of built-in formats.
 
 Usage
 

@@ -75,6 +75,7 @@
         - use the correct ordinal suffix in errors for missing sheets.
     - `csvtk xlsx2csv`:
         - **restore Excel date and time formatting** while preserving the stored precision of other numbers. Use the new `--raw` option to export date and time serial numbers.
+        - honor workbook number format overrides when identifying dates and times, so ordinary numbers keep their stored precision.
         - preserve numeric precision when a custom Excel format mixes ordinary numbers with dates or times.
         - preserve trailing empty rows and columns in rectangular sheets written by `csv2xlsx`.
         - use less memory when exporting worksheets that contain date or time cells.
@@ -91,6 +92,8 @@
         - report overflow when inserting an out-of-range column number with `{nr}`.
     - `csvtk corr/filter/filter2/long2matrix/matrix2long/mutate2/mutate3/plot/sort/summary/watch`:
         - recognize Go digit separators (`1_11` means 111), binary, octal and hexadecimal integers with case-insensitive prefixes, and hexadecimal floats such as `0x1p4`. Decimal thousands separators must form groups of three.
+    - `csvtk long2matrix/matrix2long`:
+        - apply numeric value bounds to `-Inf` and `+Inf`, including when `--keep-non-numeric` is set.
     - `csvtk csv2xlsx`:
         - report the file and cell when text exceeds 32,767 UTF-16 code units instead of silently truncating it.
     - `csvtk csv2json`:

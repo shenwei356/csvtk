@@ -30,3 +30,20 @@ func TestMatrix2LongGroupedNumbers(t *testing.T) {
 		t.Fatal(out)
 	}
 }
+
+func TestMatrix2LongInfinityFiltering(t *testing.T) {
+	input := writeAccuracyInput(t, "x.csv", ",A,B\nA,1,+Inf\nB,-Infinity,2\n")
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"-m", "0", "-N"}, "col1,col2,value\nA,A,1\nB,B,2\n"},
+		{[]string{"-m", "0", "-M", "+Inf"}, "col1,col2,value\nA,A,1\nA,B,+Inf\nB,B,2\n"},
+		{[]string{"-m", "-Inf", "-M", "0"}, "col1,col2,value\nB,A,-Infinity\n"},
+	} {
+		args := append([]string{"matrix2long", input}, tc.args...)
+		if out, _ := runAccuracyCLI(t, args...); out != tc.want {
+			t.Errorf("%v: got %q, want %q", tc.args, out, tc.want)
+		}
+	}
+}
