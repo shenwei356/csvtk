@@ -76,3 +76,13 @@ func TestDelimiterRejectsInvalidUTF8(t *testing.T) {
 		})
 	}
 }
+
+func TestOutTabsOverridesDelimiter(t *testing.T) {
+	input := writeAccuracyInput(t, "input.csv", "a,b\n1,2\n")
+	for _, cmd := range []string{"cut", "freq"} {
+		out, _ := runAccuracyCLI(t, cmd, "-f", "1,2", "-T", "-D", "界", input)
+		if !strings.HasPrefix(out, "a\tb") || !strings.Contains(out, "\n1\t2") {
+			t.Errorf("%s: got %q", cmd, out)
+		}
+	}
+}

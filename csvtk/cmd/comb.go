@@ -22,6 +22,7 @@ package cmd
 
 import (
 	"fmt"
+	"math"
 	"runtime"
 	"slices"
 	"sort"
@@ -48,6 +49,9 @@ Empty fields and repeated items within each row are ignored.
 With -n 0, a row with k distinct non-empty items yields 2^k - 1 output rows.
 For example, 20 distinct non-empty items yield 1,048,575 output rows from one
 input row.
+
+For fixed sizes, an overflow while counting combinations causes an error
+before any combinations from that row are written.
 
 `,
 	Run: func(cmd *cobra.Command, args []string) {
@@ -151,6 +155,7 @@ input row.
 					}
 				} else {
 					number = min(number0, len(items))
+					checkError(checkCombinationCount(len(items), number))
 					generator := combin.NewCombinationGenerator(len(items), number)
 					comb = slices.Grow(comb[:0], number)[:number]
 					for generator.Next() {
@@ -169,6 +174,22 @@ input row.
 			}
 		}
 	},
+}
+
+// Gonum's Binomial multiplies before dividing. Even a representable count
+// can overflow at that intermediate step and silently truncate the iterator.
+func checkCombinationCount(n, k int) error {
+	size := k
+	k = min(k, n-k)
+	count := 1
+	for i := 1; i <= k; i++ {
+		factor := n - k + i
+		if count > math.MaxInt/factor {
+			return fmt.Errorf("combination count overflow for %d items and size %d", n, size)
+		}
+		count = count * factor / i
+	}
+	return nil
 }
 
 // nextSubset replaces the ascending indices in subset with the next non-empty

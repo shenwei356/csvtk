@@ -497,10 +497,10 @@ func init() {
 	}
 	allStats["prod"] = floats.Prod
 	allStats["countn"] = func(s []float64) float64 { return float64(len(s)) }
-	allStats["mean"] = scaledStatistic(stat.Mean, 1)
-	allStats["stdev"] = scaledStatistic(stat.StdDev, 1)
+	allStats["mean"] = scaledStatistic(stat.Mean, 1, 0)
+	allStats["stdev"] = scaledStatistic(stat.StdDev, 1, 0x1p-511)
 	allStats["entropy"] = entropy
-	allStats["variance"] = scaledStatistic(stat.Variance, 2)
+	allStats["variance"] = scaledStatistic(stat.Variance, 2, 0)
 	allStats["median"] = func(s []float64) float64 {
 		if len(s) == 0 {
 			return math.NaN()
@@ -582,13 +582,16 @@ func validateSummaryNames(names []string, n int) error {
 	return nil
 }
 
-// scaledStatistic retries overflowing moments in power-of-two units. Variance
-// has squared units, while mean and standard deviation scale linearly.
-func scaledStatistic(fn func([]float64, []float64) float64, power int) func([]float64) float64 {
+// scaledStatistic retries in power-of-two units on overflow. For standard
+// deviation, also retry below sqrt(min normal) where variance loses precision.
+func scaledStatistic(fn func([]float64, []float64) float64, power int, minMagnitude float64) func([]float64) float64 {
 	return func(values []float64) float64 {
 		result := fn(values, nil)
-		if len(values) < 2 || (!math.IsNaN(result) && !math.IsInf(result, 0)) {
+		if len(values) < 2 || (math.Abs(result) >= minMagnitude && !math.IsInf(result, 0)) {
 			return result
+		}
+		if result == 0 && allEqual(values) {
+			return 0
 		}
 		var largest float64
 		for _, v := range values {
@@ -601,6 +604,15 @@ func scaledStatistic(fn func([]float64, []float64) float64, power int) func([]fl
 		}
 		return math.Ldexp(fn(scaled, nil), power*exp)
 	}
+}
+
+func allEqual(values []float64) bool {
+	for _, v := range values[1:] {
+		if v != values[0] {
+			return false
+		}
+	}
+	return true
 }
 
 // entropy returns the Shannon entropy of counts or proportions.

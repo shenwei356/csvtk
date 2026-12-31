@@ -486,6 +486,9 @@ With -n 0, a row with k distinct non-empty items yields 2^k - 1 output rows.
 For example, 20 distinct non-empty items yield 1,048,575 output rows from one
 input row.
 
+For fixed sizes, an overflow while counting combinations causes an error
+before any combinations from that row are written.
+
 Usage:
   csvtk comb [flags]
 
@@ -1981,6 +1984,8 @@ How to:
      of --na (empty by default) before output.
   3. An error will be reported if the number of columns of any remaining row
      is larger than the maximum number of columns.
+  4. With -Y, a single field in the first accepted record enables blank-line
+     preservation. Later wider rows do not change this decision.
 
 Usage:
   csvtk fix [flags]
@@ -2568,6 +2573,9 @@ Attention:
      or giving comma-separated values (CSV format).
      Therefore, please use double quotation marks for patterns containing
      commas, e.g., -p '"A{2,}"'
+  3. For overlapping regular expressions, the first match wins in -p order,
+     followed by -P file order. With --delete-matched, only that pattern is
+     removed. Identical patterns are counted once.
 
 Usage:
   csvtk grep [flags]

@@ -224,7 +224,8 @@ func (csvReader *CSVReader) Read(opt ReadOption) {
 		var colnames2fileds map[string][]int // column name -> []field
 		var colnamesMap map[string]*regexp.Regexp
 
-		var ignoreFields []bool // only used for allowMissingColumn
+		var missingNames []string // Missing selectors in output order, independent of duplicate expansion.
+		var ignoreFields []bool   // only used for allowMissingColumn
 		checkFields := true
 		var items []string
 		var noRecord bool
@@ -243,12 +244,13 @@ func (csvReader *CSVReader) Read(opt ReadOption) {
 		var err error
 		var isHeaderRow bool
 		var numRecords uint64
+		var singleColumn bool // Variable-width readers cannot infer this from FieldsPerRecord.
 
 		// Limit parsing in the producer so prefix consumers can finish without
 		// leaving a blocked sender or reading another record from an open pipe.
 		for opt.MaxRecords == 0 || numRecords < opt.MaxRecords {
 			if csvReader.blankLines != nil {
-				csvReader.blankLines.recordStart = csvReader.Reader.FieldsPerRecord == 1
+				csvReader.blankLines.recordStart = singleColumn
 			}
 			inferWidth := csvReader.Reader.FieldsPerRecord == 0
 			record, err = csvReader.Reader.Read()
@@ -414,7 +416,8 @@ func (csvReader *CSVReader) Read(opt ReadOption) {
 								}
 							}
 						} else {
-							for _, col = range colnames {
+							for _, name := range colnames {
+								col = name
 								if ignoreFieldCase {
 									col = strings.ToLower(col)
 								}
@@ -422,6 +425,7 @@ func (csvReader *CSVReader) Read(opt ReadOption) {
 									fields = append(fields, colnames2fileds[col]...)
 								} else if blankMissingColumn {
 									fields = append(fields, -1)
+									missingNames = append(missingNames, name)
 								}
 							}
 						}
@@ -550,6 +554,9 @@ func (csvReader *CSVReader) Read(opt ReadOption) {
 				checkFields = false
 			}
 
+			if numRecords == 0 {
+				singleColumn = len(record) == 1
+			}
 			items = make([]string, 0, len(fields))
 			numRecords++
 
@@ -568,7 +575,8 @@ func (csvReader *CSVReader) Read(opt ReadOption) {
 						if f == 0 || f > len(record) || f < 0 {
 							if blankMissingColumn {
 								if handleHeaderRow {
-									items = append(items, colnames[i])
+									items = append(items, missingNames[0])
+									missingNames = missingNames[1:]
 								} else {
 									items = append(items, "")
 								}

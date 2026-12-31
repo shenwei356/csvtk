@@ -504,6 +504,10 @@ func getConfigs(cmd *cobra.Command) Config {
 		QuoteAll:        getFlagBool(cmd, "quote-all"),
 		ImmediateOutput: getFlagBool(cmd, "immediate-output"),
 	}
+	// Normalize before validation so every CSV writer honors -T over -D.
+	if config.OutTabs {
+		config.OutDelimiter = '\t'
+	}
 	config.validateDelimiters(cmd.Name())
 	return config
 }
@@ -535,7 +539,7 @@ func (config Config) validateDelimiters(command string) {
 }
 
 func (config Config) csvOutputDelimiter() rune {
-	if (config.OutTabs || config.Tabs) && config.OutDelimiter == ',' {
+	if config.OutTabs || config.Tabs && config.OutDelimiter == ',' {
 		return '\t'
 	}
 	return config.OutDelimiter
@@ -692,40 +696,22 @@ func dataFrameColumns(config Config, file string, headerRow []string, width int,
 		// in case that col names are not unique in headerRow
 		colnames = make([]string, len(headerRow))
 		colnamesCount := make(map[string]int, len(headerRow))
-		var colLower string
 		for i, col := range headerRow {
+			key := col
 			if ignoreCase {
-				colLower = strings.ToLower(col)
+				key = strings.ToLower(col)
 			}
-
-			if colnamesCount[col] > 0 ||
-				(ignoreCase && colnamesCount[colLower] > 0) {
-
+			newName = key
+			if count := colnamesCount[key]; count > 0 {
 				if config.Verbose {
 					log.Warningf(`duplicated colname (%s) in file: %s. this may bring incorrect result`, col, file)
 				}
 
-				newName = fmt.Sprintf("%s_%d", col, colnamesCount[col])
-				if ignoreCase {
-					newName = strings.ToLower(newName)
-				}
-				colname2headerRow[newName] = col
-				colnames[i] = newName
-				if ignoreCase {
-					colnamesCount[colLower]++
-				} else {
-					colnamesCount[col]++
-				}
-			} else {
-				if ignoreCase {
-					colname2headerRow[colLower] = col
-					col = colLower
-				} else {
-					colname2headerRow[col] = col
-				}
-				colnames[i] = col
-				colnamesCount[col] = 1
+				newName = fmt.Sprintf("%s_%d", key, count)
 			}
+			colnamesCount[key]++
+			colname2headerRow[newName] = col
+			colnames[i] = newName
 		}
 	} else {
 		if width > 0 {

@@ -9,6 +9,7 @@
         - quote CSV records starting with the active comment marker so they survive a round trip through csvtk.
         - consistently warn when selection by column name overrides `-H/--no-header-row`.
         - reject invalid CSV delimiters and comment markers before opening the output file.
+        - honor `-T/--out-tabs` even when `-D/--out-delimiter` specifies another delimiter.
     - `csvtk pretty`:
         - **preserve line breaks in column names and data cells, and apply maximum column widths to headers**.
         - add `--flatten` to display line breaks in headers and data cells as spaces.
@@ -22,6 +23,11 @@
         - handle spaces before length arguments, compact expressions with negative operands, and lengths of date-like text. Avoid rescanning the expression for every input row. [#389](https://github.com/shenwei356/csvtk/pull/389)
     - `csvtk filter2`:
         - **fix `len()` returning the byte count for multibyte text**. It now counts Unicode characters, consistent with `mutate2` and `mutate3`. Contributed by @youdie006. [#377](https://github.com/shenwei356/csvtk/pull/377)
+    - `csvtk cut`:
+        - fix a crash or incorrect headers with `-b` when a missing column follows a duplicated column name.
+        - honor `-U` when selecting columns by name overrides `-H`.
+    - `csvtk concat`:
+        - fix missing values with `-i` when duplicate column names differ in case across files.
     - `csvtk join`:
         - fix unpredictable ordering and lowercased keys when an outer join adds keys found only in later tables. Added keys follow their first appearance and retain their original spelling with `-i/--ignore-case`. Contributed by @Claniel. [#379](https://github.com/shenwei356/csvtk/pull/379)
     - `csvtk inter`:
@@ -54,6 +60,7 @@
         - update Expr to v1.18.2. The expression engine limits nesting depth and applies its memory budget to more string operations. Operations such as `repeat()`, `+`, `replace()`, `join()`, `string()`, `upper()`, and `lower()` may now report `memory budget exceeded` for large results. Contributed by @moorereason. [#394](https://github.com/shenwei356/csvtk/pull/394)
     - `csvtk comb`:
         - **make `-n 0` return the combinations of all sizes again**, as documented. Since v0.28.0, it only returned all items of each row. Contributed by @ardazeybek-dev. [#383](https://github.com/shenwei356/csvtk/pull/383)
+        - report overflow when counting fixed-size combinations instead of silently producing partial or empty output.
     - `csvtk fix-quotes/space2tab`:
         - grow the line buffer on demand, reducing memory use for short lines even when `-b/--buffer-size` is large. Contributed by @moorereason. [#373](https://github.com/shenwei356/csvtk/pull/373)
         - fix rejection of lines whose content exactly meets the `-b/--buffer-size` limit by excluding the line ending from the limit. [#373](https://github.com/shenwei356/csvtk/pull/373)
@@ -69,6 +76,7 @@
         - keep sums, products and other statistics independent of where quantiles appear in `-f`.
         - avoid intermediate overflow in the mean, standard deviation and variance of large values.
         - print `argmin` and `argmax` positions without scientific notation, even for columns containing scientific notation. Contributed by @Th4phat. [#181](https://github.com/shenwei356/csvtk/issues/181), [#399](https://github.com/shenwei356/csvtk/pull/399)
+        - fix standard deviations reported as zero when squaring tiny differences causes underflow.
     - `csvtk round`:
         - preserve the digits of long numbers. Contributed by @ChinmayShringi. [#401](https://github.com/shenwei356/csvtk/pull/401)
         - round decimal ties to the nearest even digit regardless of the input's length.
@@ -88,6 +96,7 @@
         - fix false update notifications when the installed version is newer than the latest published release. Report an error if the update check fails or returns an invalid release version.
     - `csvtk grep`:
         - remove the unused flag `--verbose`.
+        - match overlapping regular expressions in `-p` order followed by `-P` file order, so `--delete-matched` produces reproducible results.
     - `csvtk replace/rename2`:
         - use the last matching entry consistently when `-i` merges keys that differ only in case.
     - `csvtk rename2`:

@@ -123,17 +123,13 @@ Examples:
 			checkError(writer.Error())
 		}()
 
-		handleHeaderRow := !config.NoHeaderRow
 		for ; ok; record, ok = <-csvReader.Ch {
 			if record.Err != nil {
 				checkError(record.Err)
 			}
 
-			if handleHeaderRow {
-				handleHeaderRow = false
-				if config.NoOutHeader {
-					continue
-				}
+			if record.IsHeaderRow && config.NoOutHeader {
+				continue
 			}
 
 			checkError(writer.Write(record.Selected))

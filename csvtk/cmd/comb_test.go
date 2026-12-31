@@ -57,3 +57,8 @@ func TestNextSubset(t *testing.T) {
 		}
 	}
 }
+
+func TestCombCountOverflow(t *testing.T) {
+	input := writeAccuracyInput(t, "input.csv", strings.Join(strings.Split("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789", ""), ",")+"\n")
+	assertInputError(t, "combination count overflow", "comb", "-H", "-n", "31", input)
+}

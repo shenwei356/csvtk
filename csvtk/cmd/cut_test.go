@@ -137,3 +137,24 @@ func TestCutMultilineColumnName(t *testing.T) {
 		t.Fatalf("got %q, want %q", out, want)
 	}
 }
+
+func TestCutBlankAfterDuplicate(t *testing.T) {
+	input := writeAccuracyInput(t, "input.csv", "a,a,c\n1,2,3\n")
+	for fields, want := range map[string]string{
+		"a,b":   "a,a,b\n1,2,\n",
+		"a,b,c": "a,a,b,c\n1,2,,3\n",
+	} {
+		out, _ := runAccuracyCLI(t, "cut", "-b", "-f", fields, input)
+		if out != want {
+			t.Errorf("%s: got %q, want %q", fields, out, want)
+		}
+	}
+}
+
+func TestCutDeleteInferredHeader(t *testing.T) {
+	input := writeAccuracyInput(t, "input.csv", "a,b\n1,2\n")
+	out, _ := runAccuracyCLI(t, "cut", "-H", "-U", "-f", "a", input)
+	if out != "1\n" {
+		t.Fatalf("got %q", out)
+	}
+}

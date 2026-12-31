@@ -225,3 +225,12 @@ func TestConcatFileListStdin(t *testing.T) {
 		})
 	}
 }
+
+func TestConcatDuplicateCase(t *testing.T) {
+	a := writeAccuracyInput(t, "a.csv", "a,a,a\n1,2,3\n")
+	b := writeAccuracyInput(t, "b.csv", "A,A,a\n4,5,6\n")
+	out, _ := runAccuracyCLI(t, "concat", "-i", a, b)
+	if out != "a,a,a\n1,2,3\n4,5,6\n" {
+		t.Fatalf("got %q", out)
+	}
+}

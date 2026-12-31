@@ -84,3 +84,16 @@ func TestFixDeleteHeader(t *testing.T) {
 		t.Fatal(out)
 	}
 }
+
+func TestFixKeepBlankLines(t *testing.T) {
+	input := writeAccuracyInput(t, "input.csv", "\nv\n# comment\n\n\"a\n\nb\"\n\n")
+	out, _ := runAccuracyCLI(t, "fix", "-Y", "-n", "2", input)
+	if out != "v\n\"\"\n\"a\n\nb\"\n\"\"\n" {
+		t.Fatalf("got %q", out)
+	}
+	mixed := writeAccuracyInput(t, "mixed.csv", "a\nx,y\n\n")
+	out, _ = runAccuracyCLI(t, "fix", "-Y", mixed)
+	if out != "a,\nx,y\n,\n" {
+		t.Fatalf("mixed widths: got %q", out)
+	}
+}

@@ -272,3 +272,11 @@ func TestSummaryNumericLiterals(t *testing.T) {
 		t.Fatal(out)
 	}
 }
+
+func TestSummaryTinyStdev(t *testing.T) {
+	input := writeAccuracyInput(t, "input.csv", "n\n1e-200\n3e-200\n")
+	out, _ := runAccuracyCLI(t, "summary", "-f", "n:stdev", input)
+	if out != "n:stdev\n1.41e-200\n" {
+		t.Fatalf("got %q", out)
+	}
+}

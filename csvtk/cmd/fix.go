@@ -44,6 +44,8 @@ How to:
      of --na (empty by default) before output.
   3. An error will be reported if the number of columns of any remaining row
      is larger than the maximum number of columns.
+  4. With -Y, a single field in the first accepted record enables blank-line
+     preservation. Later wider rows do not change this decision.
 
 `,
 	Run: func(cmd *cobra.Command, args []string) {

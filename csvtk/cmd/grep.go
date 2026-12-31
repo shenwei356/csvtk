@@ -26,6 +26,7 @@ import (
 	"io"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -51,6 +52,9 @@ Attention:
      or giving comma-separated values (CSV format).
      Therefore, please use double quotation marks for patterns containing
      commas, e.g., -p '"A{2,}"'
+  3. For overlapping regular expressions, the first match wins in -p order,
+     followed by -P file order. With --delete-matched, only that pattern is
+     removed. Identical patterns are counted once.
 
 `,
 	Run: func(cmd *cobra.Command, args []string) {
@@ -80,50 +84,43 @@ Attention:
 		printLineNumber := getFlagBool(cmd, "line-number") || config.ShowRowNumber
 		deleteMatched := getFlagBool(cmd, "delete-matched")
 
-		patternsMap := make(map[string]*regexp.Regexp)
-		for _, pattern := range patterns {
-			if useRegexp {
-				p := pattern
-				if ignoreCase {
-					p = "(?i)" + p
-				}
-				re, err := regexp.Compile(p)
-				checkError(err)
-				patternsMap[pattern] = re
-			} else {
-				if ignoreCase {
-					patternsMap[strings.ToLower(pattern)] = nil
-				} else {
-					patternsMap[pattern] = nil
-				}
+		patternsMap := make(map[string]struct{})
+		var regexps []*regexp.Regexp
+		addPattern := func(pattern string) error {
+			if ignoreCase && !useRegexp {
+				pattern = strings.ToLower(pattern)
 			}
+			if _, exists := patternsMap[pattern]; exists {
+				return nil
+			}
+			patternsMap[pattern] = struct{}{}
+			if useRegexp {
+				if ignoreCase {
+					pattern = "(?i)" + pattern
+				}
+				re, err := regexp.Compile(pattern)
+				if err != nil {
+					return err
+				}
+				regexps = append(regexps, re)
+			}
+			return nil
 		}
-
+		for _, pattern := range patterns {
+			checkError(addPattern(pattern))
+		}
 		if patternFile != "" {
 			checkError(checkInputOutputFiles([]string{patternFile}, config.OutFile))
 			noHighlight = true
-			// Finish reading and validating the pattern file before producing output.
 			checkError(forEachLine(patternFile, func(pattern string) error {
 				if pattern == "" {
 					return nil
 				}
-				if useRegexp {
-					p := pattern
-					if ignoreCase {
-						p = "(?i)" + p
-					}
-					re, err := regexp.Compile(p)
-					if err != nil {
-						return err
-					}
-					patternsMap[pattern] = re
-				} else if ignoreCase {
-					patternsMap[strings.ToLower(pattern)] = nil
-				} else {
-					patternsMap[pattern] = nil
-				}
-				return nil
+				return addPattern(pattern)
 			}))
+		}
+		if useRegexp {
+			patternsMap = nil // Only needed to deduplicate patterns during compilation.
 		}
 
 		fuzzyFields := getFlagBool(cmd, "fuzzy-fields")
@@ -178,7 +175,6 @@ Attention:
 			})
 
 			var k string
-			var re *regexp.Regexp
 			var ok bool
 
 			var target string
@@ -219,12 +215,18 @@ Attention:
 				for i, target = range record.Selected {
 					hitOne = false
 					if useRegexp {
-						for k, re = range patternsMap {
+						for index, re := range regexps {
 							if re.MatchString(target) {
 								hitOne = true
 								reHit = re
 								if deleteMatched && !invert {
-									delete(patternsMap, k)
+									// Ordered input often matches the first remaining pattern.
+									if index == 0 {
+										regexps[0] = nil
+										regexps = regexps[1:]
+									} else {
+										regexps = slices.Delete(regexps, index, index+1)
+									}
 								}
 								break
 							}
