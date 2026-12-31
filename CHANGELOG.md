@@ -8,6 +8,7 @@
         - support single Unicode characters such as `§` and `界` as input delimiters (`-d`), output delimiters (`-D`), and comment markers (`-C`). Reject invalid UTF-8 sequences for these flags. Contributed by @monlex13. [#396](https://github.com/shenwei356/csvtk/pull/396)
         - quote CSV records starting with the active comment marker so they survive a round trip through csvtk.
         - consistently warn when selection by column name overrides `-H/--no-header-row`.
+        - reject invalid CSV delimiters and comment markers before opening the output file.
     - `csvtk pretty`:
         - **preserve line breaks in column names and data cells, and apply maximum column widths to headers**.
         - add `--flatten` to display line breaks in headers and data cells as spaces.
@@ -30,7 +31,7 @@
         - **keep groups in the order their keys first appear by default**, even when a key occurs again later in the input. Contributed by @dchaudhari7177. [#391](https://github.com/shenwei356/csvtk/pull/391)
     - `csvtk freq`:
         - preserve the first spelling of each key with `-i/--ignore-case`. Contributed by @baimocn. [#400](https://github.com/shenwei356/csvtk/pull/400)
-        - reduce memory use and processing time when counting many distinct keys. [#400](https://github.com/shenwei356/csvtk/pull/400)
+        - reduce memory use and processing time when counting many distinct keys.
     - `csvtk replace`:
         - fix `{nr}` and `{NR}` ignoring `--incr-num`. Contributed by @GGGODLIN. [#392](https://github.com/shenwei356/csvtk/pull/392)
         - report an error if a replacement would insert an out-of-range `{nr}` or `{NR}` value. [#392](https://github.com/shenwei356/csvtk/pull/392)
@@ -62,6 +63,10 @@
         - warn once when an input value for `uniq`, `unique`, or `collapse` contains the list separator. [#390](https://github.com/shenwei356/csvtk/pull/390)
         - keep sums, products and other statistics independent of where quantiles appear in `-f`.
         - avoid intermediate overflow in the mean, standard deviation and variance of large values.
+        - print `argmin` and `argmax` positions without scientific notation, even for columns containing scientific notation. Contributed by @Th4phat. [#181](https://github.com/shenwei356/csvtk/issues/181), [#399](https://github.com/shenwei356/csvtk/pull/399)
+    - `csvtk round`:
+        - preserve the digits of long numbers. Contributed by @ChinmayShringi. [#401](https://github.com/shenwei356/csvtk/pull/401)
+        - round decimal ties to the nearest even digit regardless of the input's length.
     - `csvtk xlsx2csv/splitxlsx`:
         - **fix sheet numbering to follow workbook order**, starting at 1. After sheets are deleted or reordered, an existing numeric selection may point to a different sheet. The default selects the first sheet in workbook order. Contributed by @jusbenny0. [#382](https://github.com/shenwei356/csvtk/pull/382)
         - use the correct ordinal suffix in errors for missing sheets.
@@ -69,6 +74,10 @@
         - **restore Excel date and time formatting** while preserving the stored precision of other numbers. Use the new `--raw` option to export date and time serial numbers.
         - preserve numeric precision when a custom Excel format mixes ordinary numbers with dates or times.
         - preserve trailing empty rows and columns in rectangular sheets written by `csv2xlsx`.
+        - use less memory when exporting worksheets that contain date or time cells.
+        - preserve existing output files when the requested worksheet is missing.
+    - `csvtk splitxlsx`:
+        - add `--raw` to group by stored values, including date and time serials. By default, cells with the same displayed value are grouped together.
     - `csvtk version`:
         - fix false update notifications when the installed version is newer than the latest published release. Report an error if the update check fails or returns an invalid release version.
     - `csvtk grep`:

@@ -59,6 +59,8 @@ Attention:
   5. The same input and --rand-seed give reproducible results for the rand operation.
   6. uniq, unique, and collapse warn once if an input value contains the list
      separator. Use -s to choose a separator absent from the values.
+  7. argmin and argmax return one-based positions among the numeric values
+     in each group and column. With -i, skipped values do not count.
 
 Available operations:
  

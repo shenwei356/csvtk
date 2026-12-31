@@ -1,10 +1,31 @@
 package cmd
 
 import (
+	"os"
 	"reflect"
 	"strings"
 	"testing"
 )
+
+func TestCutValidatesBeforeOpeningOutput(t *testing.T) {
+	input := writeAccuracyInput(t, "input.csv", "a,b\n1,2\n")
+	for _, test := range []struct {
+		flags []string
+		err   string
+	}{
+		{[]string{"-f", "1", "-C", ","}, "invalid field or comment delimiter"},
+		{[]string{"-f", "1", "-D", `"`}, "invalid field or comment delimiter"},
+		{[]string{"-f", "9"}, "out of range"},
+	} {
+		output := writeAccuracyInput(t, "output.csv", "previous output\n")
+		args := append([]string{"cut", input, "-o", output}, test.flags...)
+		assertInputError(t, test.err, args...)
+		got, err := os.ReadFile(output)
+		if err != nil || string(got) != "previous output\n" {
+			t.Fatalf("cut %v changed the existing output to %q: %v", test.flags, got, err)
+		}
+	}
+}
 
 // TestCutFuzzyFieldsMatchLiteralPunctuation exercises fuzzy selection through the CLI.
 func TestCutFuzzyFieldsMatchLiteralPunctuation(t *testing.T) {

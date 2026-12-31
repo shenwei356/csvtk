@@ -478,7 +478,7 @@ func getConfigs(cmd *cobra.Command) Config {
 		threads = runtime.NumCPU()
 	}
 
-	return Config{
+	config := Config{
 		Verbose: verbose,
 		NumCPUs: threads,
 
@@ -504,6 +504,41 @@ func getConfigs(cmd *cobra.Command) Config {
 		QuoteAll:        getFlagBool(cmd, "quote-all"),
 		ImmediateOutput: getFlagBool(cmd, "immediate-output"),
 	}
+	config.validateDelimiters(cmd.Name())
+	return config
+}
+
+// Validate the effective CSV dialect before commands can truncate their output.
+func (config Config) validateDelimiters(command string) {
+	switch command {
+	case "cat", "space2tab", "fix-quotes", "xlsx2csv", "splitxlsx":
+		// These commands use their own input and output formats.
+		return
+	}
+
+	input := config.Delimiter
+	if config.Tabs || command == "tab2csv" {
+		input = '\t'
+	}
+	if !isValidCSVDelimiter(input) || config.CommentChar == input ||
+		(config.CommentChar != 0 && !isValidCSVDelimiter(config.CommentChar)) {
+		checkError(fmt.Errorf("csv: invalid field or comment delimiter"))
+	}
+	switch command {
+	case "tab2csv", "csv2tab", "csv2html", "csv2json", "csv2md", "csv2rst", "csv2xlsx",
+		"bar", "box", "hist", "line", "del-quotes", "dim", "headers", "ncol", "nrow", "pretty":
+		return // These commands do not use the configured CSV output delimiter.
+	}
+	if !isValidCSVDelimiter(config.csvOutputDelimiter()) {
+		checkError(fmt.Errorf("csv: invalid field or comment delimiter"))
+	}
+}
+
+func (config Config) csvOutputDelimiter() rune {
+	if (config.OutTabs || config.Tabs) && config.OutDelimiter == ',' {
+		return '\t'
+	}
+	return config.OutDelimiter
 }
 
 // csvOutputOptions passes shared output settings to every CSV writer.

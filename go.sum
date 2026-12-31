@@ -118,8 +118,8 @@ github.com/shenwei356/natsort v0.0.0-20220117010048-580176ad49fb h1:pb0RhpaADsFr
 github.com/shenwei356/natsort v0.0.0-20220117010048-580176ad49fb/go.mod h1:SiiGiRFyRtV7S9RamOrmQR5gpGIRhWJM1w0EtmuQ1io=
 github.com/shenwei356/stable v0.4.0 h1:tr8NsxJf8WHF/aJNgXszzI2zvlQJevDfBqcfY0Gdub8=
 github.com/shenwei356/stable v0.4.0/go.mod h1:AINJsTtkTt6efLigIeMYu0kA38AlJT6vLLRa0zx+qi0=
-github.com/shenwei356/util v0.6.0 h1:qcoB/yTYEHp3POhcym70Lag6qvDWi9/wgVeTnUuw9CY=
-github.com/shenwei356/util v0.6.0/go.mod h1:1wpSc+2MvCD0uvz4492FCramIgOIwoH4iJlQ6ME20ZQ=
+github.com/shenwei356/util v0.6.1 h1:8Li5Dokep4fcAnWHdI5mhG2mxb2hPWalattiMCkdQAo=
+github.com/shenwei356/util v0.6.1/go.mod h1:1wpSc+2MvCD0uvz4492FCramIgOIwoH4iJlQ6ME20ZQ=
 github.com/shenwei356/xopen v0.5.2 h1:eQg68fFzTtGESy3EQ5gcYuYvoLcZZkLBpKsK8gWQig8=
 github.com/shenwei356/xopen v0.5.2/go.mod h1:yIMIkuiI0RhDVfz2b94m3okS+XC+4xK6j5SVvNoVAiY=
 github.com/spf13/cobra v1.10.2 h1:DMTTonx5m65Ic0GOoRY2c16WCbHxOOw6xxezuLaBpcU=

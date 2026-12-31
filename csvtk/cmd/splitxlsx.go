@@ -37,17 +37,16 @@ var splitXlsxCmd = &cobra.Command{
 	GroupID: "format",
 
 	Use:   "splitxlsx",
-	Short: "split an XLSX sheet into multiple sheets according to column values",
-	Long: `split an XLSX sheet into multiple sheets according to column values
+	Short: "split an XLSX sheet by selected columns",
+	Long: `split an XLSX sheet by selected columns
 
-Strength: Sheet properties are preserved.
-Limitation: Complex sheet structures are not fully supported, such as
-  1. merged cells
-  2. more than one header row
+Rows are grouped by their displayed values. For example, 1.11 and 1.12
+go into the same sheet if Excel displays both as 1.1. Use --raw to group
+them separately by their stored values. Missing cells count as empty
+values. Duplicate sheet names get numeric suffixes.
 
-Groups that would have the same sheet name receive distinct numeric suffixes.
-Missing cells in selected columns are treated as empty values.
-Flag -U/--delete-header suppresses headers in generated sheets; the source sheet is preserved.
+The source sheet is kept and its formatting is copied. Use -U to omit headers
+from generated sheets. Merged cells and multi-row headers have limited support.
 
 `,
 	Run: func(cmd *cobra.Command, args []string) {
@@ -67,6 +66,7 @@ Flag -U/--delete-header suppresses headers in generated sheets; the source sheet
 		sheetIndex := getFlagPositiveInt(cmd, "sheet-index")
 		fuzzyFields := getFlagBool(cmd, "fuzzy-fields")
 		ignoreCase := getFlagBool(cmd, "ignore-case")
+		rawValues := getFlagBool(cmd, "raw")
 
 		fieldStr := getFlagString(cmd, "fields")
 		if fieldStr == "" {
@@ -131,7 +131,7 @@ Flag -U/--delete-header suppresses headers in generated sheets; the source sheet
 			usedSheetNames[name] = struct{}{}
 		}
 		Keys2RowIndex := make(map[string]map[int]struct{}, 10)
-		rows, err := xlsx.GetRows(sheetName)
+		rows, err := xlsx.GetRows(sheetName, excelize.Options{RawCellValue: rawValues})
 		checkError(err)
 		// GetRows omits trailing blank cells, so the longest row defines the
 		// available column range even when the first row is short or empty.
@@ -144,7 +144,19 @@ Flag -U/--delete-header suppresses headers in generated sheets; the source sheet
 		// Resolve against the worksheet width, including cells omitted from its header.
 		header := make([]string, nFields)
 		if hasHeader && len(rows) > 0 {
-			copy(header, rows[0])
+			headerValues := rows[0]
+			if rawValues && len(selection.names) > 0 {
+				// Raw grouping still resolves named columns against their displayed headers.
+				sheetRows, err := xlsx.Rows(sheetName)
+				checkError(err)
+				if sheetRows.Next() {
+					headerValues, err = sheetRows.Columns()
+				}
+				closeErr := sheetRows.Close()
+				checkError(err)
+				checkError(closeErr)
+			}
+			copy(header, headerValues)
 		}
 		var fields []int
 		if len(rows) > 0 {
@@ -267,10 +279,11 @@ func truncateSheetName(name string, limit int) string {
 
 func init() {
 	RootCmd.AddCommand(splitXlsxCmd)
-	splitXlsxCmd.Flags().StringP("fields", "f", "1", `comma-separated key fields, column name or index. e.g. -f 1-3 or -f id,id2 or -F -f "group*"`)
-	splitXlsxCmd.Flags().BoolP("fuzzy-fields", "F", false, `use fuzzy fields, e.g., -F -f "*name" or -F -f "id123*"`)
-	splitXlsxCmd.Flags().BoolP("ignore-case", "i", false, `ignore case (cell value)`)
-	splitXlsxCmd.Flags().StringP("sheet-name", "n", "", "sheet to retrieve")
+	splitXlsxCmd.Flags().StringP("fields", "f", "1", `grouping columns by name or index (e.g., 1-3 or id,group)`)
+	splitXlsxCmd.Flags().BoolP("fuzzy-fields", "F", false, `match column names using * (e.g., -F -f "group*")`)
+	splitXlsxCmd.Flags().BoolP("ignore-case", "i", false, "ignore case when grouping")
+	splitXlsxCmd.Flags().Bool("raw", false, "group by stored cell values, including date and time serials")
+	splitXlsxCmd.Flags().StringP("sheet-name", "n", "", "source sheet name")
 	splitXlsxCmd.Flags().BoolP("list-sheets", "a", false, "list all sheets")
-	splitXlsxCmd.Flags().IntP("sheet-index", "N", 1, "Nth sheet to retrieve")
+	splitXlsxCmd.Flags().IntP("sheet-index", "N", 1, "source sheet position (1-based)")
 }

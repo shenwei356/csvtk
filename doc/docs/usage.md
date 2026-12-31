@@ -286,7 +286,7 @@ Format Conversion:
   csv2xlsx        convert CSV/TSV files to an XLSX file
   pretty          convert CSV to a readable aligned table
   space2tab       convert space-delimited format to TSV
-  splitxlsx       split an XLSX sheet into multiple sheets according to column values
+  splitxlsx       split an XLSX sheet by selected columns
   tab2csv         convert tabular format to CSV
   xlsx2csv        convert XLSX to CSV format
 
@@ -4375,6 +4375,8 @@ $ csvtk round -h
 round floats to n decimal places
 
 Scientific notation is preserved; -n rounds the mantissa.
+Decimal ties round to the nearest even digit (0.125 becomes 0.12,
+and 0.135 becomes 0.14 with -n 2).
 
 Usage:
   csvtk round [flags]
@@ -4571,6 +4573,8 @@ Numeric fields accept decimals, scientific notation, thousands separators
 (1,000), Go digit separators (1_11), binary (0b101), octal (0o17), hex (0xFF)
 and hex floats (0x1p4). Prefixes are case-insensitive. 010 means ten.
 Ascending numeric order: -Inf, finite numbers, +Inf, then NaN and other text.
+Numeric keys use 64-bit floating-point precision. Distinct large integers
+may compare equal.
 
 Usage:
   csvtk sort [flags]
@@ -5063,29 +5067,28 @@ Usage
 ```text
 $ csvtk splitxlsx -h
 
-split an XLSX sheet into multiple sheets according to column values
+split an XLSX sheet by selected columns
 
-Strength: Sheet properties are preserved.
-Limitation: Complex sheet structures are not fully supported, such as
-  1. merged cells
-  2. more than one header row
+Rows are grouped by their displayed values. For example, 1.11 and 1.12
+go into the same sheet if Excel displays both as 1.1. Use --raw to group
+them separately by their stored values. Missing cells count as empty
+values. Duplicate sheet names get numeric suffixes.
 
-Groups that would have the same sheet name receive distinct numeric suffixes.
-Missing cells in selected columns are treated as empty values.
-Flag -U/--delete-header suppresses headers in generated sheets; the source sheet is preserved.
+The source sheet is kept and its formatting is copied. Use -U to omit headers
+from generated sheets. Merged cells and multi-row headers have limited support.
 
 Usage:
   csvtk splitxlsx [flags]
 
 Flags:
-  -f, --fields string       comma-separated key fields, column name or index. e.g. -f 1-3 or -f id,id2
-                            or -F -f "group*" (default "1")
-  -F, --fuzzy-fields        use fuzzy fields, e.g., -F -f "*name" or -F -f "id123*"
+  -f, --fields string       grouping columns by name or index (e.g., 1-3 or id,group) (default "1")
+  -F, --fuzzy-fields        match column names using * (e.g., -F -f "group*")
   -h, --help                help for splitxlsx
-  -i, --ignore-case         ignore case (cell value)
+  -i, --ignore-case         ignore case when grouping
   -a, --list-sheets         list all sheets
-  -N, --sheet-index int     Nth sheet to retrieve (default 1)
-  -n, --sheet-name string   sheet to retrieve
+      --raw                 group by stored cell values, including date and time serials
+  -N, --sheet-index int     source sheet position (1-based) (default 1)
+  -n, --sheet-name string   source sheet name
 ```
 
 Examples
@@ -5259,6 +5262,8 @@ Attention:
   5. The same input and --rand-seed give reproducible results for the rand operation.
   6. uniq, unique, and collapse warn once if an input value contains the list
      separator. Use -s to choose a separator absent from the values.
+  7. argmin and argmax return one-based positions among the numeric values
+     in each group and column. With -i, skipped values do not count.
 
 Available operations:
 

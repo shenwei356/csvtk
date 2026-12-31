@@ -22,9 +22,8 @@ package cmd
 
 import (
 	"fmt"
-	"math/big"
 	"runtime"
-	"strconv"
+	"strings"
 
 	"github.com/shenwei356/xopen"
 	"github.com/spf13/cobra"
@@ -39,6 +38,8 @@ var roundCmd = &cobra.Command{
 	Long: `round floats to n decimal places
 
 Scientific notation is preserved; -n rounds the mantissa.
+Decimal ties round to the nearest even digit (0.125 becomes 0.12,
+and 0.135 becomes 0.14 with -n 2).
 
 `,
 	Run: func(cmd *cobra.Command, args []string) {
@@ -50,7 +51,11 @@ Scientific notation is preserved; -n rounds the mantissa.
 		runtime.GOMAXPROCS(config.NumCPUs)
 
 		decimalWidth := getFlagNonNegativeInt(cmd, "decimal-width")
-		decimalFormat := fmt.Sprintf("%%.%df", decimalWidth)
+		// Keep the precision limit of the previous fmt-based path.
+		const maxDecimalWidth = 1_000_000
+		if decimalWidth > maxDecimalWidth {
+			checkError(fmt.Errorf("--decimal-width must be at most %d", maxDecimalWidth))
+		}
 
 		allFields := getFlagBool(cmd, "all-fields")
 
@@ -103,9 +108,6 @@ Scientific notation is preserved; -n rounds the mantissa.
 				FuzzyFields: fuzzyFields,
 			})
 
-			var found []string
-			var fvalue float64
-
 			checkFirstLine := true
 			for record := range csvReader.Ch {
 				if record.Err != nil {
@@ -125,18 +127,8 @@ Scientific notation is preserved; -n rounds the mantissa.
 				}
 
 				for _, f := range record.Fields {
-					found = reDigitalsCapt.FindStringSubmatch(record.All[f-1])
-					if found != nil {
-						// Round the mantissa without changing the exponent's spelling.
-						if len(found[1]) > 15 { // a float64 only holds 15 digits for sure
-							if r, ok := new(big.Rat).SetString(found[1]); ok {
-								record.All[f-1] = r.FloatString(decimalWidth) + found[2]
-								continue
-							}
-						}
-						fvalue, err = strconv.ParseFloat(found[1], 64)
-						checkError(err)
-						record.All[f-1] = fmt.Sprintf(decimalFormat, fvalue) + found[2]
+					if found := reDigitalsCapt.FindStringSubmatch(record.All[f-1]); found != nil {
+						record.All[f-1] = roundDecimal(found[1], found[2], decimalWidth)
 					}
 				}
 				checkError(writer.Write(record.All))
@@ -145,6 +137,54 @@ Scientific notation is preserved; -n rounds the mantissa.
 			readerReport(&config, csvReader, file)
 		}
 	},
+}
+
+// roundDecimal rounds a validated mantissa directly so its spelling cannot
+// change the rounding decision. The reserved leading zero absorbs a carry.
+func roundDecimal(mantissa, exponent string, width int) string {
+	negative := mantissa[0] == '-'
+	whole, fraction, _ := strings.Cut(strings.TrimLeft(mantissa, "+-"), ".")
+	whole = strings.TrimLeft(whole, "0")
+	if whole == "" {
+		whole = "0"
+	}
+
+	buf := make([]byte, 0, 3+len(whole)+width+len(exponent))
+	buf = append(buf, '0')
+	buf = append(buf, whole...)
+	if width > 0 {
+		buf = append(buf, '.')
+		buf = append(buf, fraction[:min(width, len(fraction))]...)
+		for i := len(fraction); i < width; i++ {
+			buf = append(buf, '0')
+		}
+	}
+	if len(fraction) > width {
+		last := len(buf) - 1
+		next := fraction[width]
+		if next > '5' || (next == '5' && (buf[last]%2 != 0 || strings.Trim(fraction[width+1:], "0") != "")) {
+			for i := last; i >= 0; i-- {
+				if buf[i] == '.' {
+					continue
+				}
+				if buf[i] != '9' {
+					buf[i]++
+					break
+				}
+				buf[i] = '0'
+			}
+		}
+	}
+	if buf[0] == '0' {
+		if negative {
+			buf[0] = '-'
+		} else {
+			buf = buf[1:]
+		}
+	} else if negative {
+		buf = append([]byte{'-'}, buf...)
+	}
+	return string(append(buf, exponent...))
 }
 
 func init() {

@@ -80,27 +80,6 @@ Examples:
 		allowMissingColumn := getFlagBool(cmd, "allow-missing-col")
 		blankMissingColumn := getFlagBool(cmd, "blank-missing-col")
 
-		outfh, err := xopen.Wopen(config.OutFile)
-		checkError(err)
-		defer closeOutput(outfh)
-
-		outOpt := config.csvOutputOptions()
-
-		writer := newCSVOutputWriter(outfh, outOpt)
-		if config.OutTabs || config.Tabs {
-			if config.OutDelimiter == ',' { // default value, no other value given
-				writer.Comma = '\t'
-			} else {
-				writer.Comma = config.OutDelimiter
-			}
-		} else {
-			writer.Comma = config.OutDelimiter
-		}
-		defer func() {
-			writer.Flush()
-			checkError(writer.Error())
-		}()
-
 		file := files[0]
 		csvReader, err := newCSVReaderByConfig(config, file)
 
@@ -110,8 +89,9 @@ Examples:
 					log.Warningf("csvtk cut: skipping empty input file: %s", file)
 				}
 
-				writer.Flush()
-				checkError(writer.Error())
+				outfh, err := xopen.Wopen(config.OutFile)
+				checkError(err)
+				closeOutput(outfh)
 				readerReport(&config, csvReader, file)
 				return
 			}
@@ -128,8 +108,23 @@ Examples:
 			ShowRowNumber:      config.ShowRowNumber,
 		})
 
+		// The first record resolves column selectors against the input schema.
+		record, ok := <-csvReader.Ch
+		checkError(record.Err)
+
+		outfh, err := xopen.Wopen(config.OutFile)
+		checkError(err)
+		defer closeOutput(outfh)
+
+		writer := newCSVOutputWriter(outfh, config.csvOutputOptions())
+		writer.Comma = config.csvOutputDelimiter()
+		defer func() {
+			writer.Flush()
+			checkError(writer.Error())
+		}()
+
 		handleHeaderRow := !config.NoHeaderRow
-		for record := range csvReader.Ch {
+		for ; ok; record, ok = <-csvReader.Ch {
 			if record.Err != nil {
 				checkError(record.Err)
 			}

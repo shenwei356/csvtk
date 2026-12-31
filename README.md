@@ -113,7 +113,7 @@ It can save you the time spent writing Python/R scripts.
 - [`filter2`](https://bioinf.shenwei.me/csvtk/usage/#filter2): filters rows by awk-like arithmetic/string expressions
 - [`join`](https://bioinf.shenwei.me/csvtk/usage/#join): join files by selected fields (inner, left and outer join)
 - [`split`](https://bioinf.shenwei.me/csvtk/usage/#split): splits CSV/TSV by column values, rows per chunk, or number of chunks
-- [`splitxlsx`](https://bioinf.shenwei.me/csvtk/usage/#splitxlsx): splits an XLSX sheet into multiple sheets according to column values
+- [`splitxlsx`](https://bioinf.shenwei.me/csvtk/usage/#splitxlsx): splits an XLSX sheet by selected columns
 - [`comb`](https://bioinf.shenwei.me/csvtk/usage/#comb): compute combinations of items in each row
 
 **Edit**

@@ -13,6 +13,68 @@ import (
 	"github.com/xuri/excelize/v2"
 )
 
+func TestSplitXLSXRawGrouping(t *testing.T) {
+	dir := t.TempDir()
+	input := filepath.Join(dir, "input.xlsx")
+	book := excelize.NewFile()
+	defer book.Close()
+	for cell, value := range map[string]float64{"A1": 7, "A2": 1.11, "A3": 1.12} {
+		if err := book.SetCellValue("Sheet1", cell, value); err != nil {
+			t.Fatal(err)
+		}
+	}
+	headerFormat, dataFormat := `"group "0`, "0.0"
+	headerStyle, err := book.NewStyle(&excelize.Style{CustomNumFmt: &headerFormat})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dataStyle, err := book.NewStyle(&excelize.Style{CustomNumFmt: &dataFormat})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := book.SetCellStyle("Sheet1", "A1", "A1", headerStyle); err != nil {
+		t.Fatal(err)
+	}
+	if err := book.SetCellStyle("Sheet1", "A2", "A3", dataStyle); err != nil {
+		t.Fatal(err)
+	}
+	if err := book.SaveAs(input); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name   string
+		flags  []string
+		sheets []string
+		values [][][]string
+	}{
+		{"displayed", nil, []string{"Sheet1", "1.1"}, [][][]string{{{"7"}, {"1.11"}, {"1.12"}}}},
+		{"raw", []string{"--raw"}, []string{"Sheet1", "1.11", "1.12"}, [][][]string{{{"7"}, {"1.11"}}, {{"7"}, {"1.12"}}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			output := filepath.Join(dir, tc.name+".xlsx")
+			args := []string{"splitxlsx", "-f", "group 7", "-o", output, input}
+			runAccuracyCLI(t, append(args, tc.flags...)...)
+			result, err := excelize.OpenFile(output)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer result.Close()
+			if got := result.GetSheetList(); !reflect.DeepEqual(got, tc.sheets) {
+				t.Fatalf("sheets: got %q, want %q", got, tc.sheets)
+			}
+			for i, sheet := range tc.sheets[1:] {
+				got, err := result.GetRows(sheet, excelize.Options{RawCellValue: true})
+				if err != nil || !reflect.DeepEqual(got, tc.values[i]) {
+					t.Fatalf("sheet %q: got %q, want %q: %v", sheet, got, tc.values[i], err)
+				}
+				if display, err := result.GetCellValue(sheet, "A2"); err != nil || display != "1.1" {
+					t.Fatalf("sheet %q lost the number format: %q, %v", sheet, display, err)
+				}
+			}
+		})
+	}
+}
+
 // TestSplitXLSXDefaultOutputAlias keeps the source workbook intact when the default output is a hard link.
 func TestSplitXLSXDefaultOutputAlias(t *testing.T) {
 	dir := t.TempDir()

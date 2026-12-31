@@ -88,9 +88,6 @@ on the [release](https://github.com/shenwei356/csvtk/releases) page.
     - `csvtk pretty`:
         - fix named alignment with row numbers and reject out-of-range alignment fields.
         - validate alignment range bounds before expanding them.
-    - `csvtk freq`:
-        - preserve the first spelling of each key with `-i/--ignore-case`. Contributed by @baimocn. [#400](https://github.com/shenwei356/csvtk/pull/400)
-        - reduce memory use and processing time when counting many distinct keys. [#400](https://github.com/shenwei356/csvtk/pull/400)
     - `csvtk replace`:
         - fix group ranges and fuzzy selectors modifying unintended columns.
     - `csvtk replace/fold/spread`:
@@ -131,7 +128,7 @@ on the [release](https://github.com/shenwei356/csvtk/releases) page.
         - preserve non-numeric and non-finite records with `--pass`.
     - `csvtk xlsx2csv`:
         - honor `-o/--out-file` when listing sheets.
-        
+
 ### Links
 
 OS     |Arch  |File                                                                                                                           |Download Count
@@ -142,10 +139,10 @@ macOS  |64-bit|[csvtk_darwin_amd64.tar.gz](https://github.com/shenwei356/csvtk/r
 macOS  |arm64 |[csvtk_darwin_arm64.tar.gz](https://github.com/shenwei356/csvtk/releases/download/v0.39.0/csvtk_darwin_arm64.tar.gz)           |[![Github Releases (by Asset)](https://img.shields.io/github/downloads/shenwei356/csvtk/latest/csvtk_darwin_arm64.tar.gz.svg?maxAge=3600)](https://github.com/shenwei356/csvtk/releases/download/v0.39.0/csvtk_darwin_arm64.tar.gz)
 Windows|64-bit|[csvtk_windows_amd64.exe.tar.gz](https://github.com/shenwei356/csvtk/releases/download/v0.39.0/csvtk_windows_amd64.exe.tar.gz) |[![Github Releases (by Asset)](https://img.shields.io/github/downloads/shenwei356/csvtk/latest/csvtk_windows_amd64.exe.tar.gz.svg?maxAge=3600)](https://github.com/shenwei356/csvtk/releases/download/v0.39.0/csvtk_windows_amd64.exe.tar.gz)
 Windows|arm64 |[csvtk_windows_arm64.exe.tar.gz](https://github.com/shenwei356/csvtk/releases/download/v0.39.0/csvtk_windows_arm64.exe.tar.gz) |[![Github Releases (by Asset)](https://img.shields.io/github/downloads/shenwei356/csvtk/latest/csvtk_windows_arm64.exe.tar.gz.svg?maxAge=3600)](https://github.com/shenwei356/csvtk/releases/download/v0.39.0/csvtk_windows_arm64.exe.tar.gz)
-FreeBSD|64-bit|[csvtk_freebsd_amd64.exe.tar.gz](https://github.com/shenwei356/csvtk/releases/download/v0.39.0/csvtk_freebsd_amd64.exe.tar.gz) |[![Github Releases (by Asset)](https://img.shields.io/github/downloads/shenwei356/csvtk/latest/csvtk_freebsd_amd64.exe.tar.gz.svg?maxAge=3600)](https://github.com/shenwei356/csvtk/releases/download/v0.39.0/csvtk_freebsd_amd64.exe.tar.gz)
-FreeBSD|arm64 |[csvtk_freebsd_arm64.exe.tar.gz](https://github.com/shenwei356/csvtk/releases/download/v0.39.0/csvtk_freebsd_arm64.exe.tar.gz) |[![Github Releases (by Asset)](https://img.shields.io/github/downloads/shenwei356/csvtk/latest/csvtk_freebsd_arm64.exe.tar.gz.svg?maxAge=3600)](https://github.com/shenwei356/csvtk/releases/download/v0.39.0/csvtk_freebsd_arm64.exe.tar.gz)
-OpenBSD|64-bit|[csvtk_openbsd_amd64.exe.tar.gz](https://github.com/shenwei356/csvtk/releases/download/v0.39.0/csvtk_openbsd_amd64.exe.tar.gz) |[![Github Releases (by Asset)](https://img.shields.io/github/downloads/shenwei356/csvtk/latest/csvtk_openbsd_amd64.exe.tar.gz.svg?maxAge=3600)](https://github.com/shenwei356/csvtk/releases/download/v0.39.0/csvtk_openbsd_amd64.exe.tar.gz)
-OpenBSD|arm64 |[csvtk_openbsd_arm64.exe.tar.gz](https://github.com/shenwei356/csvtk/releases/download/v0.39.0/csvtk_openbsd_arm64.exe.tar.gz) |[![Github Releases (by Asset)](https://img.shields.io/github/downloads/shenwei356/csvtk/latest/csvtk_openbsd_arm64.exe.tar.gz.svg?maxAge=3600)](https://github.com/shenwei356/csvtk/releases/download/v0.39.0/csvtk_openbsd_arm64.exe.tar.gz)
+FreeBSD|64-bit|[csvtk_freebsd_amd64.tar.gz](https://github.com/shenwei356/csvtk/releases/download/v0.39.0/csvtk_freebsd_amd64.tar.gz) |[![Github Releases (by Asset)](https://img.shields.io/github/downloads/shenwei356/csvtk/latest/csvtk_freebsd_amd64.tar.gz.svg?maxAge=3600)](https://github.com/shenwei356/csvtk/releases/download/v0.39.0/csvtk_freebsd_amd64.tar.gz)
+FreeBSD|arm64 |[csvtk_freebsd_arm64.tar.gz](https://github.com/shenwei356/csvtk/releases/download/v0.39.0/csvtk_freebsd_arm64.tar.gz) |[![Github Releases (by Asset)](https://img.shields.io/github/downloads/shenwei356/csvtk/latest/csvtk_freebsd_arm64.tar.gz.svg?maxAge=3600)](https://github.com/shenwei356/csvtk/releases/download/v0.39.0/csvtk_freebsd_arm64.tar.gz)
+OpenBSD|64-bit|[csvtk_openbsd_amd64.tar.gz](https://github.com/shenwei356/csvtk/releases/download/v0.39.0/csvtk_openbsd_amd64.tar.gz) |[![Github Releases (by Asset)](https://img.shields.io/github/downloads/shenwei356/csvtk/latest/csvtk_openbsd_amd64.tar.gz.svg?maxAge=3600)](https://github.com/shenwei356/csvtk/releases/download/v0.39.0/csvtk_openbsd_amd64.tar.gz)
+OpenBSD|arm64 |[csvtk_openbsd_arm64.tar.gz](https://github.com/shenwei356/csvtk/releases/download/v0.39.0/csvtk_openbsd_arm64.tar.gz) |[![Github Releases (by Asset)](https://img.shields.io/github/downloads/shenwei356/csvtk/latest/csvtk_openbsd_arm64.tar.gz.svg?maxAge=3600)](https://github.com/shenwei356/csvtk/releases/download/v0.39.0/csvtk_openbsd_arm64.tar.gz)
 
 **Notes**
 

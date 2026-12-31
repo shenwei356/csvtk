@@ -67,6 +67,8 @@ Combinations:
 
 ` + numericFieldHelp + `
 Ascending numeric order: -Inf, finite numbers, +Inf, then NaN and other text.
+Numeric keys use 64-bit floating-point precision. Distinct large integers
+may compare equal.
 
 `,
 	Run: func(cmd *cobra.Command, args []string) {

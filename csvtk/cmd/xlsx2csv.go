@@ -22,6 +22,7 @@ package cmd
 
 import (
 	"fmt"
+	"os"
 	"runtime"
 	"strconv"
 	"strings"
@@ -62,18 +63,26 @@ cell, trailing empty rows and columns are preserved. Use -E to skip empty rows.
 		sheetName := getFlagString(cmd, "sheet-name")
 		sheetIndex := getFlagPositiveInt(cmd, "sheet-index")
 		raw := getFlagBool(cmd, "raw")
+		if !listSheets && !isValidCSVDelimiter(config.csvOutputDelimiter()) {
+			checkError(fmt.Errorf("csv: invalid field or comment delimiter"))
+		}
 
-		outfh, err := xopen.Wopen(config.OutFile)
+		inputInfo, err := os.Stat(files[0])
 		checkError(err)
-		defer closeOutput(outfh)
-
 		xlsx, err := excelize.OpenFile(files[0])
+		if err != nil && xlsx != nil {
+			xlsx.Close()
+		}
 		checkError(err)
 
 		// Sheet IDs in the workbook do not follow the order once sheets are deleted or moved.
 		sheets := xlsx.GetSheetList()
 
 		if listSheets {
+			checkError(xlsx.Close())
+			outfh, err := xopen.Wopen(config.OutFile)
+			checkError(err)
+			defer closeOutput(outfh)
 			if len(sheets) > 0 {
 				_, err = fmt.Fprintln(outfh, "index\tsheet")
 				checkError(err)
@@ -84,12 +93,12 @@ cell, trailing empty rows and columns are preserved. Use -E to skip empty rows.
 					config.flushOutput(outfh)
 				}
 			}
-			checkError(xlsx.Close())
 			return
 		}
 
 		if sheetName == "" {
 			if sheetIndex > len(sheets) {
+				xlsx.Close()
 				checkError(fmt.Errorf(`%s sheet does not exist in file: %s`, nth(sheetIndex), files[0]))
 			}
 			sheetName = sheets[sheetIndex-1]
@@ -101,32 +110,28 @@ cell, trailing empty rows and columns are preserved. Use -E to skip empty rows.
 				}
 			}
 			if !existed {
+				xlsx.Close()
 				checkError(fmt.Errorf(`Sheet '%s' does not exist in file: %s`, sheetName, files[0]))
 			}
 		}
 
-		outOpt := config.csvOutputOptions()
-
-		writer := newCSVOutputWriter(outfh, outOpt)
-		if config.OutTabs || config.Tabs {
-			if config.OutDelimiter == ',' {
-				writer.Comma = '\t'
-			} else {
-				writer.Comma = config.OutDelimiter
-			}
-		} else {
-			writer.Comma = config.OutDelimiter
+		rows, nColsMax, err := readSheetRows(xlsx, sheetName)
+		if err == nil && !raw {
+			err = formatXLSXDates(xlsx, sheetName, inputInfo, rows)
 		}
+		closeErr := xlsx.Close()
+		checkError(err)
+		checkError(closeErr)
+
+		outfh, err := xopen.Wopen(config.OutFile)
+		checkError(err)
+		defer closeOutput(outfh)
+		writer := newCSVOutputWriter(outfh, config.csvOutputOptions())
+		writer.Comma = config.csvOutputDelimiter()
 		defer func() {
 			writer.Flush()
 			checkError(writer.Error())
 		}()
-
-		rows, nColsMax, err := readSheetRows(xlsx, sheetName)
-		checkError(err)
-		if !raw {
-			checkError(formatXLSXDates(xlsx, sheetName, rows))
-		}
 
 		emptyRow := make([]string, nColsMax)
 
@@ -161,8 +166,6 @@ cell, trailing empty rows and columns are preserved. Use -E to skip empty rows.
 
 			checkError(writer.Write(row))
 		}
-		checkError(xlsx.Close())
-
 		if config.IgnoreEmptyRow {
 			if config.Verbose {
 				log.Warningf("file '%s': %d empty rows ignored", files[0], numEmptyRows)
@@ -173,7 +176,7 @@ cell, trailing empty rows and columns are preserved. Use -E to skip empty rows.
 
 // formatXLSXDates applies the number format only to numeric date and time cells.
 // Ordinary numbers keep their stored precision, regardless of display rounding.
-func formatXLSXDates(book *excelize.File, sheet string, rows [][]string) error {
+func formatXLSXDates(book *excelize.File, sheet string, inputInfo os.FileInfo, rows [][]string) error {
 	// Inspect workbook styles first so ordinary spreadsheets can keep using
 	// the row reader without loading the worksheet for cell-by-cell access.
 	if book.Styles == nil || book.Styles.CellXfs == nil {
@@ -193,7 +196,39 @@ func formatXLSXDates(book *excelize.File, sheet string, rows [][]string) error {
 		return nil
 	}
 
-	var renderer *xlsxDateSectionRenderer
+	cells, ok := scanXLSXDateCells(book, sheet, inputInfo, dateStyles)
+	if ok {
+		if len(cells) == 0 {
+			return nil
+		}
+		renderer, err := newXLSXDateRenderer(book)
+		if err != nil {
+			return err
+		}
+		defer renderer.book.Close()
+		for _, cell := range cells {
+			if cell.row >= len(rows) || cell.col >= len(rows[cell.row]) {
+				continue
+			}
+			value := rows[cell.row][cell.col]
+			number, err := strconv.ParseFloat(value, 64)
+			if err != nil {
+				continue
+			}
+			format := dateStyles[cell.style].numberFormat(number)
+			if format == (xlsxNumberFormat{}) {
+				continue
+			}
+			rows[cell.row][cell.col], err = renderer.render(format, value)
+			if err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+
+	// Let Excelize resolve cell locations and inherited styles for complex sheets.
+	var renderer *xlsxDateRenderer
 	for rowIndex, row := range rows {
 		for colIndex, value := range row {
 			number, err := strconv.ParseFloat(value, 64)
@@ -231,17 +266,13 @@ func formatXLSXDates(book *excelize.File, sheet string, rows [][]string) error {
 				row[colIndex], err = book.GetCellValue(sheet, cell)
 			} else {
 				if renderer == nil {
-					props, err := book.GetWorkbookProps()
+					renderer, err = newXLSXDateRenderer(book)
 					if err != nil {
 						return err
 					}
-					renderer = &xlsxDateSectionRenderer{book: excelize.NewFile(), styles: make(map[string]int)}
 					defer renderer.book.Close()
-					if err := renderer.book.SetWorkbookProps(&excelize.WorkbookPropsOptions{Date1904: props.Date1904}); err != nil {
-						return err
-					}
 				}
-				row[colIndex], err = renderer.render(dateSection, value)
+				row[colIndex], err = renderer.render(xlsxNumberFormat{code: dateSection}, value)
 			}
 			if err != nil {
 				return err
@@ -256,6 +287,19 @@ func formatXLSXDates(book *excelize.File, sheet string, rows [][]string) error {
 type xlsxDateFormat struct {
 	sections    []xlsxFormatSection
 	conditional bool
+	full        xlsxNumberFormat // A built-in or single-section date format.
+}
+
+type xlsxNumberFormat struct {
+	builtIn int
+	code    string
+}
+
+func (format xlsxDateFormat) numberFormat(number float64) xlsxNumberFormat {
+	if len(format.sections) == 0 {
+		return format.full
+	}
+	return xlsxNumberFormat{code: format.sectionFor(number)}
 }
 
 // xlsxFormatSection stores a date format code and its optional comparison.
@@ -272,6 +316,7 @@ func parseXLSXDateFormat(style *excelize.Style) (format xlsxDateFormat, hasDate 
 		switch id := style.NumFmt; {
 		case id >= 14 && id <= 22, id >= 27 && id <= 36, id >= 45 && id <= 47,
 			id >= 50 && id <= 58, id >= 71 && id <= 81:
+			format.full.builtIn = id
 			return format, true
 		}
 		return format, false
@@ -307,6 +352,7 @@ func parseXLSXDateFormat(style *excelize.Style) (format xlsxDateFormat, hasDate 
 		format.sections = append(format.sections, section)
 	}
 	if len(format.sections) == 1 && !format.conditional {
+		format.full.code = *style.CustomNumFmt
 		format.sections = nil
 	}
 	return format, hasDate
@@ -380,24 +426,41 @@ func (section xlsxFormatSection) matches(number float64) bool {
 	return false
 }
 
-// xlsxDateSectionRenderer lets Excelize render a selected section on its own.
+// xlsxDateRenderer lets Excelize render a selected number format on its own.
 // The original workbook is left untouched and styles are reused across cells.
-type xlsxDateSectionRenderer struct {
+type xlsxDateRenderer struct {
 	book   *excelize.File
-	styles map[string]int
+	styles map[xlsxNumberFormat]int
+}
+
+func newXLSXDateRenderer(source *excelize.File) (*xlsxDateRenderer, error) {
+	props, err := source.GetWorkbookProps()
+	if err != nil {
+		return nil, err
+	}
+	book := excelize.NewFile()
+	if err := book.SetWorkbookProps(&excelize.WorkbookPropsOptions{Date1904: props.Date1904}); err != nil {
+		book.Close()
+		return nil, err
+	}
+	return &xlsxDateRenderer{book: book, styles: make(map[xlsxNumberFormat]int)}, nil
 }
 
 // render formats the original serial in the reusable cell.
-func (renderer *xlsxDateSectionRenderer) render(code, value string) (string, error) {
+func (renderer *xlsxDateRenderer) render(format xlsxNumberFormat, value string) (string, error) {
 	const sheet, cell = "Sheet1", "A1"
-	style, ok := renderer.styles[code]
+	style, ok := renderer.styles[format]
 	if !ok {
+		spec := excelize.Style{NumFmt: format.builtIn}
+		if format.code != "" {
+			spec.CustomNumFmt = &format.code
+		}
 		var err error
-		style, err = renderer.book.NewStyle(&excelize.Style{CustomNumFmt: &code})
+		style, err = renderer.book.NewStyle(&spec)
 		if err != nil {
 			return "", err
 		}
-		renderer.styles[code] = style
+		renderer.styles[format] = style
 	}
 	if err := renderer.book.SetCellDefault(sheet, cell, value); err != nil {
 		return "", err

@@ -14,12 +14,37 @@ import (
 	"github.com/xuri/excelize/v2"
 )
 
+func TestXLSX2CSVValidatesBeforeOpeningOutput(t *testing.T) {
+	input := filepath.Join(t.TempDir(), "input.xlsx")
+	book := excelize.NewFile()
+	defer book.Close()
+	if err := book.SaveAs(input); err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct {
+		flag, value, err string
+	}{
+		{"-i", "99", "99th sheet does not exist"},
+		{"-n", "missing", "does not exist"},
+	} {
+		output := writeAccuracyInput(t, "output.csv", "previous output\n")
+		assertInputError(t, test.err, "xlsx2csv", input, test.flag, test.value, "-o", output)
+		got, err := os.ReadFile(output)
+		if err != nil || string(got) != "previous output\n" {
+			t.Fatalf("xlsx2csv %s changed the existing output to %q: %v", test.flag, got, err)
+		}
+	}
+}
+
 // TestXLSX2CSVDateAndNumberFormats checks that date styles are applied without rounding numbers.
 func TestXLSX2CSVDateAndNumberFormats(t *testing.T) {
 	input := filepath.Join(t.TempDir(), "formats.xlsx")
 	book := excelize.NewFile()
 	defer book.Close()
-	const sheet = "Sheet1"
+	const sheet = "Date data"
+	if _, err := book.NewSheet(sheet); err != nil {
+		t.Fatal(err)
+	}
 	customDate := "yyyy-mm-dd hh:mm:ss"
 	numericLabel := `0.00" months"`
 	for _, cell := range []struct {
@@ -49,14 +74,41 @@ func TestXLSX2CSVDateAndNumberFormats(t *testing.T) {
 	if err := book.SaveAs(input); err != nil {
 		t.Fatal(err)
 	}
-	out, _ := runAccuracyCLI(t, "xlsx2csv", input)
+	out, _ := runAccuracyCLI(t, "xlsx2csv", "-n", sheet, input)
 	const want = "2021-08-25 12:00:00,12:00:00,0.000000000000000000000000000123456789,0.125,1.23456,0044433\n,,,,,\n2021-08-26 12:00:00,,,,,\n"
 	if out != want {
 		t.Fatalf("got %q, want %q", out, want)
 	}
 	const wantRaw = "44433.5,0.5,0.000000000000000000000000000123456789,0.125,1.23456,0044433\n,,,,,\n44434.5,,,,,\n"
-	if out, _ := runAccuracyCLI(t, "xlsx2csv", "--raw", input); out != wantRaw {
+	if out, _ := runAccuracyCLI(t, "xlsx2csv", "-n", sheet, "--raw", input); out != wantRaw {
 		t.Fatalf("raw output: got %q, want %q", out, wantRaw)
+	}
+}
+
+func TestXLSX2CSVOverriddenBuiltInDateFormat(t *testing.T) {
+	input := filepath.Join(t.TempDir(), "overridden.xlsx")
+	book := excelize.NewFile()
+	defer book.Close()
+	code := "yyyy/mm/dd"
+	if _, err := book.NewStyle(&excelize.Style{CustomNumFmt: &code}); err != nil {
+		t.Fatal(err)
+	}
+	style, err := book.NewStyle(&excelize.Style{NumFmt: 14})
+	if err != nil {
+		t.Fatal(err)
+	}
+	book.Styles.NumFmts.NumFmt[0].NumFmtID = 14
+	if err := book.SetCellValue("Sheet1", "A1", 45293); err != nil {
+		t.Fatal(err)
+	}
+	if err := book.SetCellStyle("Sheet1", "A1", "A1", style); err != nil {
+		t.Fatal(err)
+	}
+	if err := book.SaveAs(input); err != nil {
+		t.Fatal(err)
+	}
+	if out, _ := runAccuracyCLI(t, "xlsx2csv", input); out != "2024/01/02\n" {
+		t.Fatalf("got %q, want the workbook's date format", out)
 	}
 }
 
