@@ -64,6 +64,7 @@ Combinations:
   - Exclusions are combined, e.g., -k -1,-2 sorts by columns 3 onward.
     Use the same type for all exclusions, e.g., -k -1:n,-2:n.
     Custom levels require a single selector when excluding columns.
+  - Rows with equal keys keep their input order, also with "r".
 
 ` + numericFieldHelp + `
 Ascending numeric order: -Inf, finite numbers, +Inf, then NaN and other text.
@@ -265,7 +266,7 @@ may compare equal.
 		}
 
 		list := stringutil.NewMultiKeySorter(data, types)
-		sorts.Quicksort(list)
+		sorts.Quicksort(stableSorter{list})
 
 		if len(headerRow) > 0 && !config.NoOutHeader {
 			checkError(writer.Write(headerRow))
@@ -275,6 +276,21 @@ may compare equal.
 		}
 
 	},
+}
+
+// stableSorter keeps rows with equal keys in input order, which sorts.Quicksort
+// does not do itself. sort.Stable would, but it uses only one CPU.
+type stableSorter struct {
+	*stringutil.MultiKeySorter
+}
+
+func (s stableSorter) Less(i, j int) bool {
+	order := s.Order()
+	if order[i] < order[j] {
+		// The earlier row goes first unless the later one is smaller.
+		return !s.MultiKeySorter.Less(j, i)
+	}
+	return s.MultiKeySorter.Less(i, j)
 }
 
 type sortType struct {
