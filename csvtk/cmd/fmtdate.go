@@ -88,8 +88,10 @@ Placeholders:
 		outfmt := getFlagString(cmd, "format")
 		keepUnparsed := getFlagBool(cmd, "keep-unparsed")
 
+		var loc *time.Location
 		if timezone != "" {
-			loc, err := time.LoadLocation(timezone)
+			var err error
+			loc, err = time.LoadLocation(timezone)
 			if err != nil {
 				checkError(fmt.Errorf("setting time zone: %s", err))
 			}
@@ -168,6 +170,12 @@ Placeholders:
 							record.All[f-1] = ""
 						}
 					} else {
+						if loc != nil {
+							// Timestamps carrying their own offset are
+							// converted into the requested time zone;
+							// naive ones were already parsed in it.
+							t = t.In(loc)
+						}
 						record.All[f-1] = fmtdate.Format(outfmt, t)
 					}
 				}
