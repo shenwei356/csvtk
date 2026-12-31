@@ -6,6 +6,256 @@ on the [release](https://github.com/shenwei356/csvtk/releases) page.
 
 ## Current Version
 
+- [csvtk v0.40.0](https://github.com/shenwei356/csvtk/releases/tag/v0.40.0)
+[![Github Releases (by Release)](https://img.shields.io/github/downloads/shenwei356/csvtk/v0.40.0/total.svg)](https://github.com/shenwei356/csvtk/releases/tag/v0.40.0)
+    - `csvtk`:
+        - **add `-Y/--keep-blank-lines`** to read blank lines as empty records after detecting a single input column. [#238](https://github.com/shenwei356/csvtk/issues/238)
+        - **write empty single-column CSV/TSV records as `""`** so readers keep them. Contributed by @rawsun007. [#238](https://github.com/shenwei356/csvtk/issues/238), [#386](https://github.com/shenwei356/csvtk/pull/386)
+        - **only `*` is a wildcard with `-F/--fuzzy-fields`**. It also matches line breaks. Replace patterns like `-f "sample[12]"` with `-f sample1,sample2`. Contributed by @baimocn. [#395](https://github.com/shenwei356/csvtk/pull/395)
+        - accept single Unicode characters for delimiters (`-d`, `-D`) and comment markers (`-C`). Contributed by @monlex13. [#396](https://github.com/shenwei356/csvtk/pull/396)
+        - reject invalid delimiters and comment markers, including malformed UTF-8, before opening output files.
+        - quote records starting with the comment marker so csvtk reads them back as data.
+        - give `-T/--out-tabs` precedence over `-D/--out-delimiter`.
+        - warn consistently when column names override `-H/--no-header-row`.
+        - preserve existing output files when column selection fails before the first record is written.
+        - reject directory inputs before opening output files.
+        - report out-of-range starts in open column ranges and selections that match no columns.
+    - `csvtk cat`:
+        - keep existing output intact when stdin requires a missing `-s/--total`.
+    - `csvtk split`:
+        - protect regular files redirected to stdin from deletion by `--force`.
+        - preserve existing results with `--force` when grouping columns are invalid or match no columns.
+    - `csvtk pretty`:
+        - **preserve line breaks in headers and cells**. Use `--flatten` to replace them with spaces.
+        - apply column width limits to headers and accept Unicode wrap delimiters (`-x`).
+    - `csvtk cut`:
+        - fix crashes and incorrect headers with `-b` when a missing column follows a duplicate name.
+        - honor `-U` when column names override `-H`.
+    - `csvtk concat`:
+        - fix missing values with `-i` when duplicate column names differ in case across files.
+    - `csvtk join`:
+        - reject nonempty tables with no matching key columns instead of silently skipping them.
+        - disambiguate columns that share a key column name when using `-P` with `-p` or `-s`.
+        - append new outer-join keys in order of first appearance and preserve their spelling with `-i`. Contributed by @Claniel. [#379](https://github.com/shenwei356/csvtk/pull/379)
+        - generate column names such as `c2` for headerless files joined to a table with headers using `-H`.
+        - keep column names from later tables with `-p` or `-s` when the first table has no header, including columns from header-only tables.
+    - `csvtk inter`:
+        - **return matches in the order they first appear in the first file** and use less memory for large inputs. Contributed by @baimocn. [#388](https://github.com/shenwei356/csvtk/pull/388)
+    - `csvtk fold/freq`:
+        - **keep groups in order of first appearance by default**. Contributed by @dchaudhari7177. [#391](https://github.com/shenwei356/csvtk/pull/391)
+    - `csvtk freq`:
+        - keep the first spelling of each key with `-i`. Contributed by @baimocn. [#400](https://github.com/shenwei356/csvtk/pull/400)
+        - count distinct keys faster and with less memory.
+    - `csvtk sort`:
+        - preserve input order for ties, including in reverse sorts. Contributed by @buihdk. [#402](https://github.com/shenwei356/csvtk/pull/402)
+        - support colons in `-L/--levels` paths, including Windows drive letters. Contributed by @wangsingjiesoul. [#387](https://github.com/shenwei356/csvtk/pull/387)
+        - combine exclusions by name or index and sort by the remaining columns in input order. Multiple exclusions require one sort type and cannot use custom levels.
+        - distinguish large integers that round to the same finite floating-point value during numeric sorting.
+        - order ascending numeric keys as `-Inf`, finite numbers, `+Inf`, then NaN and other text.
+    - `csvtk grep`:
+        - match overlapping regexes in `-p` order, then `-P` file order, for reproducible `--delete-matched` results.
+        - remove the unused `--verbose` flag.
+    - `csvtk replace/rename2`:
+        - use the last matching entry when `-i` merges keys differing only in case.
+    - `csvtk replace`:
+        - honor `--incr-num` and detect overflow for `{nr}` and `{NR}`. Contributed by @GGGODLIN. [#392](https://github.com/shenwei356/csvtk/pull/392)
+        - report overflow for `{gnr}`, `{enr}` and `{rnr}`.
+    - `csvtk rename2`:
+        - report column number overflow for `{nr}`.
+    - `csvtk comb`:
+        - **restore combinations of all sizes with `-n 0`**. Versions since v0.28.0 returned only the full set. Contributed by @ardazeybek-dev. [#383](https://github.com/shenwei356/csvtk/pull/383)
+        - report overflow when counting fixed-size combinations instead of returning incomplete results.
+    - `csvtk fix-quotes/space2tab`:
+        - grow line buffers on demand and exclude line endings from the `-b/--buffer-size` limit. Contributed by @moorereason. [#373](https://github.com/shenwei356/csvtk/pull/373)
+        - recognize multibyte comment markers and reject invalid ones. [#396](https://github.com/shenwei356/csvtk/pull/396)
+    - `csvtk fix-quotes`:
+        - reject invalid delimiters and preserve multibyte delimiters and field counts when repairing quotes. [#396](https://github.com/shenwei356/csvtk/pull/396)
+    - `csvtk corr/filter/filter2/long2matrix/matrix2long/mutate2/mutate3/plot/sort/summary/watch`:
+        - accept digit separators (`1_11`), binary, octal and hex integers with case-insensitive prefixes, and hex floats (`0x1p4`). Thousands separators require groups of three digits.
+    - `csvtk filter/filter2/mutate2/mutate3/summary`:
+        - **restore support for thousands separators** in numbers such as `-1,234.5`. Contributed by @Jetttyy777. [#378](https://github.com/shenwei356/csvtk/pull/378)
+    - `csvtk filter2/mutate2/mutate3`:
+        - keep numbers such as `1,000` as text with `-s/--numeric-as-string`. [#378](https://github.com/shenwei356/csvtk/pull/378)
+    - `csvtk filter2/mutate2`:
+        - **keep arithmetic and comparisons numeric alongside `len()` and `ulen()`**. Measure original text, including dates, and handle spaces and negative operands without reparsing the expression for each row. Contributed by @JRusak. [#389](https://github.com/shenwei356/csvtk/pull/389)
+    - `csvtk filter2`:
+        - **count Unicode characters instead of bytes with `len()`**. Contributed by @youdie006. [#377](https://github.com/shenwei356/csvtk/pull/377)
+    - `csvtk mutate/mutate2/mutate3`:
+        - require `-n/--name` when column names override `-H` and the output includes a header.
+    - `csvtk mutate2`:
+        - preserve existing output files when the required expression is missing.
+    - `csvtk mutate2/mutate3`:
+        - write an empty cell instead of `%!s(<nil>)` when an expression returns no value. Contributed by @Jetttyy777. [#380](https://github.com/shenwei356/csvtk/pull/380)
+        - allow `--after` and `--before` to reference columns unused by the expression. For duplicate names, `--after` uses the last match and `--before` the first. Contributed by @Jetttyy777. [#385](https://github.com/shenwei356/csvtk/pull/385)
+    - `csvtk mutate3`:
+        - evaluate rows with recurring column types faster and with fewer allocations. Contributed by @moorereason. [#376](https://github.com/shenwei356/csvtk/pull/376)
+        - speed up expressions without column references and ignore out-of-range input numbers for these expressions. Contributed by @moorereason. [#393](https://github.com/shenwei356/csvtk/pull/393)
+        - update Expr to v1.18.2. Deep nesting is limited, and large string operations such as `repeat()`, `+` and `join()` may now report `memory budget exceeded`. Contributed by @moorereason. [#394](https://github.com/shenwei356/csvtk/pull/394)
+    - `csvtk fmtdate/mutate3`:
+        - support named time zones on Windows without a Go installation. Contributed by @youssef061204. [#404](https://github.com/shenwei356/csvtk/pull/404)
+    - `csvtk fmtdate`:
+        - convert timestamps with known offsets to `-z/--time-zone`. Keep local clock times for unknown zone abbreviations. Contributed by @baimocn. [#405](https://github.com/shenwei356/csvtk/pull/405)
+    - `csvtk corr`:
+        - fix incorrect Pearson correlations for very large or small values.
+    - `csvtk summary`:
+        - fix Shannon entropy for unnormalized counts and proportions, including overflowing totals. Contributed by @Claniel. [#381](https://github.com/shenwei356/csvtk/pull/381)
+        - sort `uniq` and `unique` results lexicographically for reproducible output. Contributed by @irvanmhndra. [#390](https://github.com/shenwei356/csvtk/pull/390)
+        - warn once if `uniq`, `unique` or `collapse` values contain the list separator. [#390](https://github.com/shenwei356/csvtk/pull/390)
+        - prevent quantile placement in `-f` from affecting sums, products and other statistics.
+        - avoid intermediate overflow in the mean, variance and standard deviation, and underflow in the standard deviation.
+        - avoid scientific notation for `argmin` and `argmax` positions while honoring `-w`. Contributed by @Th4phat. [#181](https://github.com/shenwei356/csvtk/issues/181), [#399](https://github.com/shenwei356/csvtk/pull/399)
+    - `csvtk round`:
+        - preserve precision for long numbers. Contributed by @ChinmayShringi. [#401](https://github.com/shenwei356/csvtk/pull/401)
+        - round decimal ties to the nearest even digit for all input lengths.
+    - `csvtk long2matrix/matrix2long`:
+        - apply numeric bounds to `-Inf` and `+Inf` even with `--keep-non-numeric`.
+    - `csvtk csv2json`:
+        - reject duplicate output field names and invalid JSON indentation.
+        - keep the first row when replacing invalid UTF-8 makes keys identical.
+    - `csvtk csv2xlsx`:
+        - report the file and cell for text exceeding 32,767 UTF-16 code units instead of truncating it.
+        - preserve literal Excel escape sequences such as `_x0041_`.
+        - preserve control characters such as vertical tabs and NUL instead of replacing them with the Unicode replacement character.
+    - `csvtk xlsx2csv/splitxlsx`:
+        - **number sheets from 1 in workbook order**, defaulting to the first. Numeric selections may change after sheet deletion or reordering. Contributed by @jusbenny0. [#382](https://github.com/shenwei356/csvtk/pull/382)
+        - correct ordinal suffixes in missing-sheet errors.
+    - `csvtk xlsx2csv`:
+        - **restore Excel date and time formatting** with lower memory use. Use `--raw` to export serial numbers.
+        - preserve numeric precision with overridden or mixed date and number formats.
+        - retain trailing empty rows and columns in rectangular sheets written by `csv2xlsx`.
+        - leave existing output files intact when the requested sheet is missing.
+    - `csvtk splitxlsx`:
+        - add `--raw` to group by stored values instead of displayed values.
+        - put explicit trailing empty rows only in the empty-key group.
+    - `csvtk version`:
+        - avoid false update alerts for newer builds and report failed checks or invalid release versions.
+
+### Links
+
+OS     |Arch  |File                                                                                                                           |Download Count
+:------|:-----|:------------------------------------------------------------------------------------------------------------------------------|:-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+Linux  |64-bit|[csvtk_linux_amd64.tar.gz](https://github.com/shenwei356/csvtk/releases/download/v0.40.0/csvtk_linux_amd64.tar.gz)             |[![Github Releases (by Asset)](https://img.shields.io/github/downloads/shenwei356/csvtk/latest/csvtk_linux_amd64.tar.gz.svg?maxAge=3600)](https://github.com/shenwei356/csvtk/releases/download/v0.40.0/csvtk_linux_amd64.tar.gz)
+Linux  |arm64 |[csvtk_linux_arm64.tar.gz](https://github.com/shenwei356/csvtk/releases/download/v0.40.0/csvtk_linux_arm64.tar.gz)             |[![Github Releases (by Asset)](https://img.shields.io/github/downloads/shenwei356/csvtk/latest/csvtk_linux_arm64.tar.gz.svg?maxAge=3600)](https://github.com/shenwei356/csvtk/releases/download/v0.40.0/csvtk_linux_arm64.tar.gz)
+macOS  |64-bit|[csvtk_darwin_amd64.tar.gz](https://github.com/shenwei356/csvtk/releases/download/v0.40.0/csvtk_darwin_amd64.tar.gz)           |[![Github Releases (by Asset)](https://img.shields.io/github/downloads/shenwei356/csvtk/latest/csvtk_darwin_amd64.tar.gz.svg?maxAge=3600)](https://github.com/shenwei356/csvtk/releases/download/v0.40.0/csvtk_darwin_amd64.tar.gz)
+macOS  |arm64 |[csvtk_darwin_arm64.tar.gz](https://github.com/shenwei356/csvtk/releases/download/v0.40.0/csvtk_darwin_arm64.tar.gz)           |[![Github Releases (by Asset)](https://img.shields.io/github/downloads/shenwei356/csvtk/latest/csvtk_darwin_arm64.tar.gz.svg?maxAge=3600)](https://github.com/shenwei356/csvtk/releases/download/v0.40.0/csvtk_darwin_arm64.tar.gz)
+Windows|64-bit|[csvtk_windows_amd64.exe.tar.gz](https://github.com/shenwei356/csvtk/releases/download/v0.40.0/csvtk_windows_amd64.exe.tar.gz) |[![Github Releases (by Asset)](https://img.shields.io/github/downloads/shenwei356/csvtk/latest/csvtk_windows_amd64.exe.tar.gz.svg?maxAge=3600)](https://github.com/shenwei356/csvtk/releases/download/v0.40.0/csvtk_windows_amd64.exe.tar.gz)
+Windows|arm64 |[csvtk_windows_arm64.exe.tar.gz](https://github.com/shenwei356/csvtk/releases/download/v0.40.0/csvtk_windows_arm64.exe.tar.gz) |[![Github Releases (by Asset)](https://img.shields.io/github/downloads/shenwei356/csvtk/latest/csvtk_windows_arm64.exe.tar.gz.svg?maxAge=3600)](https://github.com/shenwei356/csvtk/releases/download/v0.40.0/csvtk_windows_arm64.exe.tar.gz)
+FreeBSD|64-bit|[csvtk_freebsd_amd64.tar.gz](https://github.com/shenwei356/csvtk/releases/download/v0.40.0/csvtk_freebsd_amd64.tar.gz) |[![Github Releases (by Asset)](https://img.shields.io/github/downloads/shenwei356/csvtk/latest/csvtk_freebsd_amd64.tar.gz.svg?maxAge=3600)](https://github.com/shenwei356/csvtk/releases/download/v0.40.0/csvtk_freebsd_amd64.tar.gz)
+FreeBSD|arm64 |[csvtk_freebsd_arm64.tar.gz](https://github.com/shenwei356/csvtk/releases/download/v0.40.0/csvtk_freebsd_arm64.tar.gz) |[![Github Releases (by Asset)](https://img.shields.io/github/downloads/shenwei356/csvtk/latest/csvtk_freebsd_arm64.tar.gz.svg?maxAge=3600)](https://github.com/shenwei356/csvtk/releases/download/v0.40.0/csvtk_freebsd_arm64.tar.gz)
+OpenBSD|64-bit|[csvtk_openbsd_amd64.tar.gz](https://github.com/shenwei356/csvtk/releases/download/v0.40.0/csvtk_openbsd_amd64.tar.gz) |[![Github Releases (by Asset)](https://img.shields.io/github/downloads/shenwei356/csvtk/latest/csvtk_openbsd_amd64.tar.gz.svg?maxAge=3600)](https://github.com/shenwei356/csvtk/releases/download/v0.40.0/csvtk_openbsd_amd64.tar.gz)
+OpenBSD|arm64 |[csvtk_openbsd_arm64.tar.gz](https://github.com/shenwei356/csvtk/releases/download/v0.40.0/csvtk_openbsd_arm64.tar.gz) |[![Github Releases (by Asset)](https://img.shields.io/github/downloads/shenwei356/csvtk/latest/csvtk_openbsd_arm64.tar.gz.svg?maxAge=3600)](https://github.com/shenwei356/csvtk/releases/download/v0.40.0/csvtk_openbsd_arm64.tar.gz)
+
+**Notes**
+
+- run `csvtk version` to check for updates.
+- run `csvtk genautocomplete` to update Bash completion.
+
+
+## Installation
+
+[Download Page](https://github.com/shenwei356/csvtk/releases)
+
+`csvtk` is implemented in the [Go](https://golang.org/) programming language.
+Executable binary files **for most popular operating systems** are freely available
+on the [release](https://github.com/shenwei356/csvtk/releases) page.
+
+#### Method 1: Download binaries (latest stable/dev version)
+
+[Download](https://github.com/shenwei356/csvtk/releases) the compressed
+executable file for your operating system,
+and decompress it with `tar -zxvf *.tar.gz` or another tool.
+Then:
+
+1. **For Linux-like systems**
+    1. If you have root privileges, simply copy it to `/usr/local/bin`:
+
+            sudo cp csvtk /usr/local/bin/
+
+    1. Or copy it to a directory listed in the environment variable `PATH`:
+
+            mkdir -p $HOME/bin/; cp csvtk $HOME/bin/
+
+1. **For Windows**, just copy `csvtk.exe` to `C:\WINDOWS\system32`.
+
+#### Method 2: Install via conda or pixi (latest stable version)  [![Anaconda Cloud](https://anaconda.org/conda-forge/csvtk/badges/version.svg)](https://anaconda.org/conda-forge/csvtk)
+
+    # >= v0.31.0
+    conda install -c conda-forge csvtk
+
+    # <= v0.31.0
+    conda install -c bioconda csvtk
+    
+    
+    # pixi
+    
+    pixi global install csvtk
+
+#### Method 3: Install via Homebrew
+
+    brew install csvtk
+
+#### Method 4: For ArchLinux AUR users (may not be the latest)
+
+    yaourt -S csvtk
+
+#### Method 5: Compiling from source (latest stable/dev version)
+
+    # ------------------- install golang -----------------
+
+    # download Go from https://go.dev/dl
+    wget https://go.dev/dl/go1.27.3.linux-amd64.tar.gz
+    
+    tar -zxf go1.27.3.linux-amd64.tar.gz -C $HOME/
+    
+    # or 
+    #   echo "export PATH=$PATH:$HOME/go/bin" >> ~/.bashrc
+    #   source ~/.bashrc
+    export PATH=$PATH:$HOME/go/bin
+    
+    # ------------------- compile csvtk ------------------
+
+    git clone https://github.com/shenwei356/csvtk
+    cd csvtk/csvtk/
+    
+    # optionally choose a release
+    # git check v0.34.0
+    
+    go build -trimpath -ldflags="-s -w" -tags netgo
+
+    # The executable binary file is located in:
+    #   ./csvtk
+    # You can also move it to anywhere in the $PATH
+    mkdir -p $HOME/bin
+    cp ./csvtk $HOME/bin/
+
+
+## Shell-completion
+
+Bash:
+
+    # generate completion shell
+    csvtk genautocomplete --shell bash
+
+    # configure if never did.
+    # install bash-completion if the "complete" command is not found.
+    echo "for bcfile in ~/.bash_completion.d/* ; do source \$bcfile; done" >> ~/.bash_completion
+    echo "source ~/.bash_completion" >> ~/.bashrc
+
+Zsh:
+
+    # generate completion shell
+    csvtk genautocomplete --shell zsh --file ~/.zfunc/_csvtk
+
+    # configure if never did
+    echo 'fpath=( ~/.zfunc "${fpath[@]}" )' >> ~/.zshrc
+    echo "autoload -U compinit; compinit" >> ~/.zshrc
+
+fish:
+
+    csvtk genautocomplete --shell fish --file ~/.config/fish/completions/csvtk.fish
+
+## Release history
+
 - [csvtk v0.39.0](https://github.com/shenwei356/csvtk/releases/tag/v0.39.0)
 [![Github Releases (by Release)](https://img.shields.io/github/downloads/shenwei356/csvtk/v0.39.0/total.svg)](https://github.com/shenwei356/csvtk/releases/tag/v0.39.0)
     - `csvtk`:
@@ -128,132 +378,6 @@ on the [release](https://github.com/shenwei356/csvtk/releases) page.
         - preserve non-numeric and non-finite records with `--pass`.
     - `csvtk xlsx2csv`:
         - honor `-o/--out-file` when listing sheets.
-
-### Links
-
-OS     |Arch  |File                                                                                                                           |Download Count
-:------|:-----|:------------------------------------------------------------------------------------------------------------------------------|:-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
-Linux  |64-bit|[csvtk_linux_amd64.tar.gz](https://github.com/shenwei356/csvtk/releases/download/v0.39.0/csvtk_linux_amd64.tar.gz)             |[![Github Releases (by Asset)](https://img.shields.io/github/downloads/shenwei356/csvtk/latest/csvtk_linux_amd64.tar.gz.svg?maxAge=3600)](https://github.com/shenwei356/csvtk/releases/download/v0.39.0/csvtk_linux_amd64.tar.gz)
-Linux  |arm64 |[csvtk_linux_arm64.tar.gz](https://github.com/shenwei356/csvtk/releases/download/v0.39.0/csvtk_linux_arm64.tar.gz)             |[![Github Releases (by Asset)](https://img.shields.io/github/downloads/shenwei356/csvtk/latest/csvtk_linux_arm64.tar.gz.svg?maxAge=3600)](https://github.com/shenwei356/csvtk/releases/download/v0.39.0/csvtk_linux_arm64.tar.gz)
-macOS  |64-bit|[csvtk_darwin_amd64.tar.gz](https://github.com/shenwei356/csvtk/releases/download/v0.39.0/csvtk_darwin_amd64.tar.gz)           |[![Github Releases (by Asset)](https://img.shields.io/github/downloads/shenwei356/csvtk/latest/csvtk_darwin_amd64.tar.gz.svg?maxAge=3600)](https://github.com/shenwei356/csvtk/releases/download/v0.39.0/csvtk_darwin_amd64.tar.gz)
-macOS  |arm64 |[csvtk_darwin_arm64.tar.gz](https://github.com/shenwei356/csvtk/releases/download/v0.39.0/csvtk_darwin_arm64.tar.gz)           |[![Github Releases (by Asset)](https://img.shields.io/github/downloads/shenwei356/csvtk/latest/csvtk_darwin_arm64.tar.gz.svg?maxAge=3600)](https://github.com/shenwei356/csvtk/releases/download/v0.39.0/csvtk_darwin_arm64.tar.gz)
-Windows|64-bit|[csvtk_windows_amd64.exe.tar.gz](https://github.com/shenwei356/csvtk/releases/download/v0.39.0/csvtk_windows_amd64.exe.tar.gz) |[![Github Releases (by Asset)](https://img.shields.io/github/downloads/shenwei356/csvtk/latest/csvtk_windows_amd64.exe.tar.gz.svg?maxAge=3600)](https://github.com/shenwei356/csvtk/releases/download/v0.39.0/csvtk_windows_amd64.exe.tar.gz)
-Windows|arm64 |[csvtk_windows_arm64.exe.tar.gz](https://github.com/shenwei356/csvtk/releases/download/v0.39.0/csvtk_windows_arm64.exe.tar.gz) |[![Github Releases (by Asset)](https://img.shields.io/github/downloads/shenwei356/csvtk/latest/csvtk_windows_arm64.exe.tar.gz.svg?maxAge=3600)](https://github.com/shenwei356/csvtk/releases/download/v0.39.0/csvtk_windows_arm64.exe.tar.gz)
-FreeBSD|64-bit|[csvtk_freebsd_amd64.tar.gz](https://github.com/shenwei356/csvtk/releases/download/v0.39.0/csvtk_freebsd_amd64.tar.gz) |[![Github Releases (by Asset)](https://img.shields.io/github/downloads/shenwei356/csvtk/latest/csvtk_freebsd_amd64.tar.gz.svg?maxAge=3600)](https://github.com/shenwei356/csvtk/releases/download/v0.39.0/csvtk_freebsd_amd64.tar.gz)
-FreeBSD|arm64 |[csvtk_freebsd_arm64.tar.gz](https://github.com/shenwei356/csvtk/releases/download/v0.39.0/csvtk_freebsd_arm64.tar.gz) |[![Github Releases (by Asset)](https://img.shields.io/github/downloads/shenwei356/csvtk/latest/csvtk_freebsd_arm64.tar.gz.svg?maxAge=3600)](https://github.com/shenwei356/csvtk/releases/download/v0.39.0/csvtk_freebsd_arm64.tar.gz)
-OpenBSD|64-bit|[csvtk_openbsd_amd64.tar.gz](https://github.com/shenwei356/csvtk/releases/download/v0.39.0/csvtk_openbsd_amd64.tar.gz) |[![Github Releases (by Asset)](https://img.shields.io/github/downloads/shenwei356/csvtk/latest/csvtk_openbsd_amd64.tar.gz.svg?maxAge=3600)](https://github.com/shenwei356/csvtk/releases/download/v0.39.0/csvtk_openbsd_amd64.tar.gz)
-OpenBSD|arm64 |[csvtk_openbsd_arm64.tar.gz](https://github.com/shenwei356/csvtk/releases/download/v0.39.0/csvtk_openbsd_arm64.tar.gz) |[![Github Releases (by Asset)](https://img.shields.io/github/downloads/shenwei356/csvtk/latest/csvtk_openbsd_arm64.tar.gz.svg?maxAge=3600)](https://github.com/shenwei356/csvtk/releases/download/v0.39.0/csvtk_openbsd_arm64.tar.gz)
-
-**Notes**
-
-- run `csvtk version` to check for updates.
-- run `csvtk genautocomplete` to update Bash completion.
-
-
-## Installation
-
-[Download Page](https://github.com/shenwei356/csvtk/releases)
-
-`csvtk` is implemented in the [Go](https://golang.org/) programming language.
-Executable binary files **for most popular operating systems** are freely available
-on the [release](https://github.com/shenwei356/csvtk/releases) page.
-
-#### Method 1: Download binaries (latest stable/dev version)
-
-[Download](https://github.com/shenwei356/csvtk/releases) the compressed
-executable file for your operating system,
-and decompress it with `tar -zxvf *.tar.gz` or another tool.
-Then:
-
-1. **For Linux-like systems**
-    1. If you have root privileges, simply copy it to `/usr/local/bin`:
-
-            sudo cp csvtk /usr/local/bin/
-
-    1. Or copy it to a directory listed in the environment variable `PATH`:
-
-            mkdir -p $HOME/bin/; cp csvtk $HOME/bin/
-
-1. **For Windows**, just copy `csvtk.exe` to `C:\WINDOWS\system32`.
-
-#### Method 2: Install via conda or pixi (latest stable version)  [![Anaconda Cloud](https://anaconda.org/conda-forge/csvtk/badges/version.svg)](https://anaconda.org/conda-forge/csvtk)
-
-    # >= v0.31.0
-    conda install -c conda-forge csvtk
-
-    # <= v0.31.0
-    conda install -c bioconda csvtk
-    
-    
-    # pixi
-    
-    pixi global install csvtk
-
-#### Method 3: Install via Homebrew
-
-    brew install csvtk
-
-#### Method 4: For ArchLinux AUR users (may not be the latest)
-
-    yaourt -S csvtk
-
-#### Method 5: Compiling from source (latest stable/dev version)
-
-    # ------------------- install golang -----------------
-
-    # download Go from https://go.dev/dl
-    wget https://go.dev/dl/go1.27.3.linux-amd64.tar.gz
-    
-    tar -zxf go1.27.3.linux-amd64.tar.gz -C $HOME/
-    
-    # or 
-    #   echo "export PATH=$PATH:$HOME/go/bin" >> ~/.bashrc
-    #   source ~/.bashrc
-    export PATH=$PATH:$HOME/go/bin
-    
-    # ------------------- compile csvtk ------------------
-
-    git clone https://github.com/shenwei356/csvtk
-    cd csvtk/csvtk/
-    
-    # optionally choose a release
-    # git check v0.34.0
-    
-    go build -trimpath -ldflags="-s -w" -tags netgo
-
-    # The executable binary file is located in:
-    #   ./csvtk
-    # You can also move it to anywhere in the $PATH
-    mkdir -p $HOME/bin
-    cp ./csvtk $HOME/bin/
-
-
-## Shell-completion
-
-Bash:
-
-    # generate completion shell
-    csvtk genautocomplete --shell bash
-
-    # configure if never did.
-    # install bash-completion if the "complete" command is not found.
-    echo "for bcfile in ~/.bash_completion.d/* ; do source \$bcfile; done" >> ~/.bash_completion
-    echo "source ~/.bash_completion" >> ~/.bashrc
-
-Zsh:
-
-    # generate completion shell
-    csvtk genautocomplete --shell zsh --file ~/.zfunc/_csvtk
-
-    # configure if never did
-    echo 'fpath=( ~/.zfunc "${fpath[@]}" )' >> ~/.zshrc
-    echo "autoload -U compinit; compinit" >> ~/.zshrc
-
-fish:
-
-    csvtk genautocomplete --shell fish --file ~/.config/fish/completions/csvtk.fish
-
-## Release history
 
 - [csvtk v0.38.0](https://github.com/shenwei356/csvtk/releases/tag/v0.38.0)
 [![Github Releases (by Release)](https://img.shields.io/github/downloads/shenwei356/csvtk/v0.38.0/total.svg)](https://github.com/shenwei356/csvtk/releases/tag/v0.38.0)

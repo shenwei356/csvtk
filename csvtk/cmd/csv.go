@@ -228,7 +228,6 @@ func (csvReader *CSVReader) Read(opt ReadOption) {
 		var ignoreFields []bool   // only used for allowMissingColumn
 		checkFields := true
 		var items []string
-		var noRecord bool
 		var i, f int
 		var col string
 		var ok bool
@@ -430,64 +429,10 @@ func (csvReader *CSVReader) Read(opt ReadOption) {
 							}
 						}
 					}
-				} else {
-					if len(x2ends) > 0 { // user use 1-.
-						fields1 := make([]int, 0, len(record))
-
-						for i, f := range fields {
-							if v, ok := x2ends[i]; ok && v == f {
-								if negativeFields {
-									for i = -f; i <= len(record); i++ {
-										fields1 = append(fields1, i*-1)
-									}
-								} else {
-									for i = f; i <= len(record); i++ {
-										fields1 = append(fields1, i)
-									}
-								}
-							} else {
-								fields1 = append(fields1, f)
-							}
-						}
-						fields = fields1
-					}
-
-					if ignoreFields == nil {
-						ignoreFields = make([]bool, len(fields))
-					}
-					for i, f = range fields {
-						if f > len(record) {
-							if !allowMissingColumn {
-								checkError(fmt.Errorf(`field (%d) out of range (%d) in file: %s`, f, len(record), csvReader.file))
-							} else {
-								ignoreFields[i] = true
-							}
-						}
-					}
-
-					if negativeFields {
-						for _, f = range fields { // update fieldsMap
-							fieldsMap[f*-1] = struct{}{}
-						}
-
-						fields2 := make([]int, 0, len(fields))
-						var ok bool
-						for i = range record {
-							if _, ok = fieldsMap[i+1]; !ok {
-								fields2 = append(fields2, i+1)
-							}
-						}
-						fields = fields2
-					}
+					// Named selectors already resolve to physical columns.
+					checkFields = false
 				}
 
-				checkError(validateSelectedFieldCount(len(fields), opt.ExactFields))
-				if len(fields) == 0 {
-					noRecord = true
-					break
-				}
-
-				checkFields = false
 				parseHeaderRow = false
 			} else {
 				row++
@@ -498,15 +443,17 @@ func (csvReader *CSVReader) Read(opt ReadOption) {
 					fields1 := make([]int, 0, len(record))
 
 					for i, f := range fields {
-						if v, ok := x2ends[i]; ok && v == f {
+						if _, ok := x2ends[i]; ok {
+							start, sign := f, 1
 							if negativeFields {
-								for i = -f; i <= len(record); i++ {
-									fields1 = append(fields1, i*-1)
-								}
-							} else {
-								for i = f; i <= len(record); i++ {
-									fields1 = append(fields1, i)
-								}
+								start, sign = -f, -1
+							}
+							// An out-of-bounds start would otherwise disappear during expansion.
+							if !negativeFields && start > len(record) && !allowMissingColumn {
+								checkError(fmt.Errorf("field (%d) out of range (%d) in file: %s", f, len(record), csvReader.file))
+							}
+							for j := start; j <= len(record); j++ {
+								fields1 = append(fields1, sign*j)
 							}
 						} else {
 							fields1 = append(fields1, f)
@@ -545,16 +492,18 @@ func (csvReader *CSVReader) Read(opt ReadOption) {
 					ignoreFields = make([]bool, len(fields))
 				}
 
-				checkError(validateSelectedFieldCount(len(fields), opt.ExactFields))
-				if len(fields) == 0 {
-					noRecord = true
-					break
-				}
-
 				checkFields = false
 			}
 
 			if numRecords == 0 {
+				checkError(validateSelectedFieldCount(len(fields), opt.ExactFields))
+				if len(fields) == 0 {
+					if !allowMissingColumn {
+						checkError(fmt.Errorf("no columns selected in file: %s", csvReader.file))
+					}
+					break
+				}
+
 				singleColumn = len(record) == 1
 			}
 			items = make([]string, 0, len(fields))
@@ -614,10 +563,6 @@ func (csvReader *CSVReader) Read(opt ReadOption) {
 				}
 
 				continue
-			}
-
-			if noRecord {
-				break
 			}
 
 			for _, f = range fields {

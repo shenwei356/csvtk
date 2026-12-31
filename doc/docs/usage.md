@@ -51,6 +51,7 @@
 10. Fewer than half of the subcommands support >1 file.
     With `-X`, listed files are appended to explicitly supplied inputs, including `-`.
 11. Output paths must differ from input files, including symbolic and hard links.
+    Directories are rejected as inputs, including paths supplied through `-X`.
 12. Read and decompression errors in key-value, pattern, and custom sort-level files
     cause a nonzero exit status; partial contents are not used.
 13. With `-E/--ignore-empty-row` or `-I/--ignore-illegal-row`, `--quiet` also avoids
@@ -68,10 +69,16 @@ treating unreadable inputs as empty files.
 to buffered output to reduce temporary string allocations during formatting.
 
 
+For a table with two columns, selecting `-f 3-` fails because the range starts
+past the last column. Excluding `-f -3-` keeps both columns. With `cut`, use
+`-m` to allow missing columns or `-b` to fill missing named columns with blanks.
+
 ### Numeric input
 
 Numeric sorting, statistics, filters, expression fields, matrix value filters,
 plots and `watch` use floating-point values with 64-bit precision.
+When large integers round to the same finite value, `sort -k 1:n` compares
+them exactly before considering subsequent keys.
 For example, `1_6`, `0b1_0000`, `0O20`, `0x10` and `0X1P4` all equal 16.
 An explicit prefix selects the base. Leading zeros alone are decimal.
 Prefixed integers support a sign and a magnitude up to 2⁶⁴ − 1.
@@ -2794,7 +2801,8 @@ join files by selected fields (inner, left and outer join).
 
 Attention:
 
-  1. Multiple keys are supported. Each key column must be selected only once.
+  1. Select at least one key column in each nonempty input. Each key column
+     may be selected only once.
   2. The default operation is an inner join. Use --left-join for a left join
      and --outer-join for an outer join.
   3. An input containing only a header contributes its columns and zero data rows.
@@ -4601,8 +4609,8 @@ Numeric fields accept decimals, scientific notation, thousands separators
 (1,000), Go digit separators (1_11), binary (0b101), octal (0o17), hex (0xFF)
 and hex floats (0x1p4). Prefixes are case-insensitive. 010 means ten.
 Ascending numeric order: -Inf, finite numbers, +Inf, then NaN and other text.
-Numeric keys use 64-bit floating-point precision. Distinct large integers
-may compare equal.
+Numeric keys use 64-bit floating-point precision. Large integers that round
+to the same finite value are compared exactly before trying the next key.
 
 Usage:
   csvtk sort [flags]
@@ -4925,6 +4933,7 @@ Notes:
      are checked. With --force, regular files redirected to stdin are checked too.
      Without -o, split files are written to the current directory.
   7. Generated output files must not overwrite an input file or the input file list.
+  8. If no grouping columns match, split fails before clearing the output directory.
 
 Usage:
   csvtk split [flags]

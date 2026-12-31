@@ -58,6 +58,7 @@ Notes:
      are checked. With --force, regular files redirected to stdin are checked too.
      Without -o, split files are written to the current directory.
   7. Generated output files must not overwrite an input file or the input file list.
+  8. If no grouping columns match, split fails before clearing the output directory.
 
 `,
 	Run: func(cmd *cobra.Command, args []string) {

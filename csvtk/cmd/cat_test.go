@@ -71,3 +71,11 @@ func TestCatLinesMultipleFiles(t *testing.T) {
 		t.Fatalf("concatenated bytes changed: %q", got)
 	}
 }
+
+func TestCatMissingTotalPreservesOutput(t *testing.T) {
+	out := writeAccuracyInput(t, "out", "old")
+	assertInputError(t, "--total", "cat", "-o", out, writeAccuracyInput(t, "in", "data"), "-")
+	if b, err := os.ReadFile(out); err != nil || string(b) != "old" {
+		t.Fatalf("%q, %v", b, err)
+	}
+}

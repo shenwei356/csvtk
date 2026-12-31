@@ -269,3 +269,30 @@ func TestJoinHeaderlessLeftEmptyRight(t *testing.T) {
 		}
 	}
 }
+
+func TestJoinRequiresKeysOnNonemptyInputs(t *testing.T) {
+	left := writeAccuracyInput(t, "left.csv", "id,x\n1,a\n")
+	right := writeAccuracyInput(t, "right.csv", "other,y\n2,b\n")
+	for _, flags := range [][]string{nil, {"-L"}, {"-O"}} {
+		args := append([]string{"join", "-F", "-f", "id*"}, flags...)
+		assertInputError(t, "no columns selected", append(args, left, right)...)
+		assertInputError(t, "no columns selected", append(args, right, left)...)
+	}
+}
+
+func TestJoinOnlyDuplicatesIncludesKey(t *testing.T) {
+	left := writeAccuracyInput(t, "left.csv", "key,b\n1,z\n")
+	right := writeAccuracyInput(t, "right.csv", "id,key\n1,x\n")
+	for _, tc := range []struct {
+		flags []string
+		want  string
+	}{
+		{[]string{"-p"}, "right.csv-key"},
+		{[]string{"-s", "A,B"}, "key-B"},
+	} {
+		args := append([]string{"join", "-P", left, right}, tc.flags...)
+		if got, _ := runAccuracyCLI(t, args...); got != "key,b,"+tc.want+"\n1,z,x\n" {
+			t.Fatalf("%v: %q", args, got)
+		}
+	}
+}

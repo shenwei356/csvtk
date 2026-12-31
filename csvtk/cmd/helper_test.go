@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"os"
 	"strings"
 	"testing"
 )
@@ -65,6 +66,18 @@ func TestNth(t *testing.T) {
 	} {
 		if got := nth(i); got != want {
 			t.Errorf("nth(%d) = %q, want %q", i, got, want)
+		}
+	}
+}
+
+func TestDirectoryInputPreservesOutput(t *testing.T) {
+	dir := t.TempDir()
+	list := writeAccuracyInput(t, "list", dir+"\n")
+	for _, args := range [][]string{{dir}, {"-X", list}} {
+		out := writeAccuracyInput(t, "out.csv", "old")
+		assertInputError(t, "is a directory", append([]string{"head", "-o", out}, args...)...)
+		if b, err := os.ReadFile(out); err != nil || string(b) != "old" {
+			t.Fatalf("%v: %q, %v", args, b, err)
 		}
 	}
 }

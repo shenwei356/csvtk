@@ -16,6 +16,8 @@ func TestCutValidatesBeforeOpeningOutput(t *testing.T) {
 		{[]string{"-f", "1", "-C", ","}, "invalid field or comment delimiter"},
 		{[]string{"-f", "1", "-D", `"`}, "invalid field or comment delimiter"},
 		{[]string{"-f", "9"}, "out of range"},
+		{[]string{"-f", "2,3-"}, "out of range"},
+		{[]string{"-H", "-f", "3-"}, "out of range"},
 	} {
 		output := writeAccuracyInput(t, "output.csv", "previous output\n")
 		args := append([]string{"cut", input, "-o", output}, test.flags...)

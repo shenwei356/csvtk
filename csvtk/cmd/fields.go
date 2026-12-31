@@ -49,14 +49,14 @@ func (s fieldSelection) resolve(header []string, fuzzy bool) []int {
 			if s.exclude {
 				field = -field
 			}
+			if !s.exclude && field > len(header) {
+				checkError(fmt.Errorf("field (%d) out of range (%d)", field, len(header)))
+			}
 			if _, open := s.openRanges[i]; open {
 				for j := field; j <= len(header); j++ {
 					fields = append(fields, j)
 				}
 			} else {
-				if !s.exclude && field > len(header) {
-					checkError(fmt.Errorf("field (%d) out of range (%d)", field, len(header)))
-				}
 				fields = append(fields, field)
 			}
 		}

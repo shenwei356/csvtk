@@ -131,6 +131,18 @@ func encodeFilenameFields(fields []string, ignoreCase bool) string {
 	return name
 }
 
+// Check every input before any command can truncate its destination.
+func checkInputFile(file string) error {
+	info, err := os.Stat(file)
+	if err != nil {
+		return err
+	}
+	if info.IsDir() {
+		return fmt.Errorf("input is a directory: %s", file)
+	}
+	return nil
+}
+
 func getFileList(args []string, checkFile bool) []string {
 	files := make([]string, 0, 1000)
 	if len(args) == 0 {
@@ -143,9 +155,7 @@ func getFileList(args []string, checkFile bool) []string {
 			if !checkFile {
 				continue
 			}
-			if _, err := os.Stat(file); os.IsNotExist(err) {
-				checkError(err)
-			}
+			checkError(checkInputFile(file))
 		}
 		files = args
 	}
@@ -173,7 +183,7 @@ func getFileListFromFile(file string, checkFile bool) ([]string, error) {
 			continue
 		}
 		if checkFile && !isStdin(_file) {
-			if _, err = os.Stat(_file); os.IsNotExist(err) {
+			if err = checkInputFile(_file); err != nil {
 				return lists, fmt.Errorf("check file '%s': %s", _file, err)
 			}
 		}

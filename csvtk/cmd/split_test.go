@@ -614,6 +614,9 @@ func TestSplitForcePreservesInputsAndInvalidSelection(t *testing.T) {
 	}
 	old := writeAccuracyInput(t, "old.csv", "previous")
 	assertInputError(t, "missing", "split", "--force", "-o", filepath.Dir(old), "-f", "missing", input)
+	for _, fields := range []string{"missing*", "-1,-2", "-id,-x"} {
+		assertInputError(t, "no columns selected", "split", "--force", "-o", filepath.Dir(old), "-F", "-f", fields, input)
+	}
 	for _, path := range []string{input, old} {
 		if _, err := os.Stat(path); err != nil {
 			t.Fatal(err)

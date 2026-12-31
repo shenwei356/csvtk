@@ -9,11 +9,14 @@
         - quote records starting with the comment marker so csvtk reads them back as data.
         - give `-T/--out-tabs` precedence over `-D/--out-delimiter`.
         - warn consistently when column names override `-H/--no-header-row`.
-    - `csvtk comma/corr/csv2json/filter/filter2/fmtdate/fold/freq/gather/grep/inter/join/long2matrix/mutate/mutate2/mutate3/rename/rename2/replace/round/sep/sort/spread/summary/unfold/uniq/watch`:
         - preserve existing output files when column selection fails before the first record is written.
+        - reject directory inputs before opening output files.
+        - report out-of-range starts in open column ranges and selections that match no columns.
+    - `csvtk cat`:
+        - keep existing output intact when stdin requires a missing `-s/--total`.
     - `csvtk split`:
         - protect regular files redirected to stdin from deletion by `--force`.
-        - validate grouping columns before clearing an existing output directory.
+        - preserve existing results with `--force` when grouping columns are invalid or match no columns.
     - `csvtk pretty`:
         - **preserve line breaks in headers and cells**. Use `--flatten` to replace them with spaces.
         - apply column width limits to headers and accept Unicode wrap delimiters (`-x`).
@@ -23,6 +26,8 @@
     - `csvtk concat`:
         - fix missing values with `-i` when duplicate column names differ in case across files.
     - `csvtk join`:
+        - reject nonempty tables with no matching key columns instead of silently skipping them.
+        - disambiguate columns that share a key column name when using `-P` with `-p` or `-s`.
         - append new outer-join keys in order of first appearance and preserve their spelling with `-i`. Contributed by @Claniel. [#379](https://github.com/shenwei356/csvtk/pull/379)
         - generate column names such as `c2` for headerless files joined to a table with headers using `-H`.
         - keep column names from later tables with `-p` or `-s` when the first table has no header, including columns from header-only tables.
@@ -37,6 +42,7 @@
         - preserve input order for ties, including in reverse sorts. Contributed by @buihdk. [#402](https://github.com/shenwei356/csvtk/pull/402)
         - support colons in `-L/--levels` paths, including Windows drive letters. Contributed by @wangsingjiesoul. [#387](https://github.com/shenwei356/csvtk/pull/387)
         - combine exclusions by name or index and sort by the remaining columns in input order. Multiple exclusions require one sort type and cannot use custom levels.
+        - distinguish large integers that round to the same finite floating-point value during numeric sorting.
         - order ascending numeric keys as `-Inf`, finite numbers, `+Inf`, then NaN and other text.
     - `csvtk grep`:
         - match overlapping regexes in `-p` order, then `-P` file order, for reproducible `--delete-matched` results.

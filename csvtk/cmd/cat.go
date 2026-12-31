@@ -25,8 +25,7 @@ import (
 	"fmt"
 	"io"
 	"os"
-
-	//"runtime"
+	"slices"
 
 	"github.com/cheggaaa/pb/v3"
 	"github.com/spf13/cobra"
@@ -59,6 +58,10 @@ With -p -1, progress is printed only after each file has been read.`,
 			checkError(fmt.Errorf("flag -s (--total) is required when counting lines"))
 		}
 
+		if flagTotal < 0 && slices.Contains(files, "-") {
+			checkError(fmt.Errorf("flag -s (--total) is required when reading bytes from stdin"))
+		}
+
 		of := os.Stdout
 		if outFile != "-" {
 			var err error
@@ -85,9 +88,6 @@ With -p -1, progress is printed only after each file has been read.`,
 			// Derive the byte total separately for every file; never reuse the first size.
 			total := int64(flagTotal)
 			if !flagLines && total < 0 {
-				if file == "-" {
-					checkError(fmt.Errorf("flag -s (--total) is required when reading bytes from stdin"))
-				}
 				inputStat, err := fh.Stat()
 				checkError(err)
 				total = inputStat.Size()

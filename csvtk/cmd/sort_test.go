@@ -94,6 +94,7 @@ func TestSortCombinedExclusions(t *testing.T) {
 		t.Errorf("numeric: %q", out)
 	}
 	assertInputError(t, "same sort type", "sort", "-k", "-1:n,-2:r", input)
+	assertInputError(t, "out of range", "sort", "-k", "1,4-", input)
 	assertInputError(t, "no columns selected", "sort", "-k", "-1-", input)
 }
 
@@ -146,6 +147,22 @@ func TestSortKeepsOrderOfEqualKeys(t *testing.T) {
 		out, _ = runAccuracyCLI(t, "sort", "-k", key+"r", "-L", "text:"+levels, input)
 		if out != header+b.String()+a.String() {
 			t.Errorf("key %sr: rows with equal keys are not in input order:\n%s", key, out)
+		}
+	}
+}
+
+func TestSortLargeNumericKeys(t *testing.T) {
+	input := writeAccuracyInput(t, "large.csv", "n,id\n9007199254740993,a\n0x20000000000000,c\n9007199254740992,b\n-9007199254740992,d\n-9007199254740993,e\n")
+	for _, tc := range []struct{ order, want string }{
+		{"n", "edbca"}, {"nr", "abcde"},
+	} {
+		out, _ := runAccuracyCLI(t, "sort", "-k", "n:"+tc.order, "-k", "id", input)
+		var ids string
+		for _, row := range parseAccuracyCSV(t, out)[1:] {
+			ids += row[1]
+		}
+		if ids != tc.want {
+			t.Fatalf("%s: %s", tc.order, out)
 		}
 	}
 }

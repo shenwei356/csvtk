@@ -40,7 +40,8 @@ var joinCmd = &cobra.Command{
 
 Attention:
 
-  1. Multiple keys are supported. Each key column must be selected only once.
+  1. Select at least one key column in each nonempty input. Each key column
+     may be selected only once.
   2. The default operation is an inner join. Use --left-join for a left join
      and --outer-join for an outer join.
   3. An input containing only a header contributes its columns and zero data rows.
@@ -215,6 +216,16 @@ Attention:
 			}
 			if firstFile {
 				HeaderRow, Data, Fields = headerRow, data, fields
+				// Key names stay unmodified, even when a non-key column precedes them.
+				if onlyDuplicates && (filenameAsPrefix || addSuffix) {
+					for i, col := range fields {
+						if len(headerRow) == 0 {
+							mColnames[fmt.Sprintf("key%d", i+1)] = struct{}{}
+						} else {
+							mColnames[headerRow[col-1]] = struct{}{}
+						}
+					}
+				}
 				if filenameAsPrefix {
 					fieldsMap1 := make(map[int]interface{}, len(fields))
 					for _, f = range fields {

@@ -21,8 +21,12 @@
 package cmd
 
 import (
+	"cmp"
 	"fmt"
+	"math"
+	"math/big"
 	"runtime"
+	"strconv"
 	"strings"
 
 	"github.com/pkg/errors"
@@ -70,8 +74,8 @@ even when sorting in reverse.
 
 ` + numericFieldHelp + `
 Ascending numeric order: -Inf, finite numbers, +Inf, then NaN and other text.
-Numeric keys use 64-bit floating-point precision. Distinct large integers
-may compare equal.
+Numeric keys use 64-bit floating-point precision. Large integers that round
+to the same finite value are compared exactly before trying the next key.
 
 `,
 	Run: func(cmd *cobra.Command, args []string) {
@@ -249,7 +253,7 @@ may compare equal.
 			}
 		}
 
-		list := stringutil.NewMultiKeySorter(data, types)
+		list := newSortStage(data, types)
 		sorts.Quicksort(stableSorter{list})
 
 		if len(headerRow) > 0 && !config.NoOutHeader {
@@ -262,19 +266,116 @@ may compare equal.
 	},
 }
 
+// Each stage ends at a key where float64 rounding could hide an integer
+// difference. Ordinary tables retain a single cached multi-key sorter.
+type sortStage struct {
+	*stringutil.MultiKeySorter
+	rows [][]string
+	key  stringutil.SortType
+	next *sortStage
+}
+
+func newSortStage(rows [][]string, keys []stringutil.SortType) *sortStage {
+	stage := &sortStage{}
+	for k, key := range keys {
+		if !key.Number || key.Length || key.Natural {
+			continue
+		}
+		for _, row := range rows {
+			s := row[key.Index]
+			// Even the shortest integer at 2^53 needs 16 characters.
+			if len(s) < 16 {
+				continue
+			}
+			if n, err := parseNumber(s); err == nil && math.Abs(n) >= 1<<53 {
+				stage.rows, stage.key = rows, key
+				if k+1 < len(keys) {
+					stage.next = newSortStage(rows, keys[k+1:])
+				}
+				keys = keys[:k+1]
+				break
+			}
+		}
+		if stage.rows != nil {
+			break
+		}
+	}
+	stage.MultiKeySorter = stringutil.NewMultiKeySorter(rows, keys)
+	return stage
+}
+
+// Keep each stage's permutation aligned with the first.
+func (s *sortStage) Swap(i, j int) {
+	for ; s != nil; s = s.next {
+		s.MultiKeySorter.Swap(i, j)
+	}
+}
+
+func (s *sortStage) Less(i, j int) bool {
+	for ; s != nil; s = s.next {
+		if s.MultiKeySorter.Less(i, j) {
+			return true
+		}
+		if s.rows == nil || s.MultiKeySorter.Less(j, i) {
+			return false
+		}
+		a, b := s.Order()[i], s.Order()[j]
+		x, y := s.rows[a][s.key.Index], s.rows[b][s.key.Index]
+		if x == y {
+			continue
+		}
+		// Only refine finite numeric ties, never the shared text/NaN bucket.
+		if n, err := parseNumber(x); err == nil && math.Abs(n) >= 1<<53 {
+			if cmp := compareLargeNumbers(x, y); cmp != 0 {
+				return (cmp < 0) != s.key.Reverse
+			}
+		}
+	}
+	return false
+}
+
+// Most collisions are adjacent integer IDs. Compare their magnitudes
+// without allocating, including unsigned IDs beyond the signed range.
+func compareLargeNumbers(x, y string) int {
+	a, errA := strconv.ParseUint(strings.TrimLeft(x, "+-"), 10, 64)
+	b, errB := strconv.ParseUint(strings.TrimLeft(y, "+-"), 10, 64)
+	if errA == nil && errB == nil {
+		if x[0] == '-' {
+			return cmp.Compare(b, a)
+		}
+		return cmp.Compare(a, b)
+	}
+
+	// Rat treats leading zeros as octal on integers. Mark unprefixed
+	// decimal integers explicitly, including those with separators.
+	exact := func(s string) *big.Rat {
+		s = strings.ReplaceAll(s, ",", "")
+		if !strings.ContainsAny(s, ".eExXbBoO") {
+			s += ".0"
+		}
+		n, _ := new(big.Rat).SetString(s)
+		return n
+	}
+	left, right := exact(x), exact(y)
+	if left == nil || right == nil {
+		checkError(fmt.Errorf("cannot compare numeric sort keys %q and %q exactly", x, y))
+	}
+	return left.Cmp(right)
+}
+
 // stableSorter keeps rows with equal keys in input order, which sorts.Quicksort
 // does not do itself. sort.Stable would, but it uses only one CPU.
 type stableSorter struct {
-	*stringutil.MultiKeySorter
+	*sortStage
 }
 
 func (s stableSorter) Less(i, j int) bool {
 	order := s.Order()
 	if order[i] < order[j] {
 		// The earlier row goes first unless the later one is smaller.
-		return !s.MultiKeySorter.Less(j, i)
+		return !s.sortStage.Less(j, i)
 	}
-	return s.MultiKeySorter.Less(i, j)
+	return s.sortStage.Less(i, j)
 }
 
 type sortType struct {
