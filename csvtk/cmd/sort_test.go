@@ -1,7 +1,9 @@
 package cmd
 
 import (
+	"fmt"
 	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -116,6 +118,34 @@ func TestSortNumericLiterals(t *testing.T) {
 		}
 		if got != tc.want {
 			t.Errorf("%s: %s", tc.key, out)
+		}
+	}
+}
+
+// TestSortKeepsOrderOfEqualKeys needs more than a few rows, as small inputs go
+// through an insertion sort.
+func TestSortKeepsOrderOfEqualKeys(t *testing.T) {
+	levels := writeAccuracyInput(t, "levels.txt", "a\nb\n")
+	header := "id,text,number,date,length\n"
+	var rows, a, b strings.Builder
+	for i := range 100 {
+		row, group := fmt.Sprintf("%d,a,1,2024-01-01,x\n", i), &a
+		if i%2 == 1 {
+			row, group = fmt.Sprintf("%d,b,2,2024-01-02,xx\n", i), &b
+		}
+		rows.WriteString(row)
+		group.WriteString(row)
+	}
+	input := writeAccuracyInput(t, "input.csv", header+rows.String())
+
+	for _, key := range []string{"text:", "text:N", "text:u", "number:n", "date:d", "length:l"} {
+		out, _ := runAccuracyCLI(t, "sort", "-k", strings.TrimSuffix(key, ":"), "-L", "text:"+levels, input)
+		if out != header+a.String()+b.String() {
+			t.Errorf("key %s: rows with equal keys are not in input order:\n%s", key, out)
+		}
+		out, _ = runAccuracyCLI(t, "sort", "-k", key+"r", "-L", "text:"+levels, input)
+		if out != header+b.String()+a.String() {
+			t.Errorf("key %sr: rows with equal keys are not in input order:\n%s", key, out)
 		}
 	}
 }
