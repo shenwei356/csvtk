@@ -2163,6 +2163,10 @@ Time zones:
     format: Asia/Shanghai
     whole list: https://en.wikipedia.org/wiki/List_of_tz_database_time_zones
 
+    --time-zone interprets dates without a zone in the specified zone and converts
+    timestamps with a known offset to that zone. Unresolved zone abbreviations
+    keep their original clock time.
+
 Output format is in MS Excel (TM) syntax.
 Placeholders:
 

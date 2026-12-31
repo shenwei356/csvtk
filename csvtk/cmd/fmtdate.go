@@ -23,6 +23,7 @@ package cmd
 import (
 	"fmt"
 	"runtime"
+	"strings"
 	"time"
 
 	"github.com/araddon/dateparse"
@@ -45,6 +46,10 @@ Date formatting is supported by: https://github.com/metakeule/fmtdate
 Time zones: 
     format: Asia/Shanghai
     whole list: https://en.wikipedia.org/wiki/List_of_tz_database_time_zones
+
+    --time-zone interprets dates without a zone in the specified zone and converts
+    timestamps with a known offset to that zone. Unresolved zone abbreviations
+    keep their original clock time.
 
 Output format is in MS Excel (TM) syntax.
 Placeholders:
@@ -88,14 +93,13 @@ Placeholders:
 		outfmt := getFlagString(cmd, "format")
 		keepUnparsed := getFlagBool(cmd, "keep-unparsed")
 
-		var loc *time.Location
+		loc := time.Local
 		if timezone != "" {
 			var err error
 			loc, err = time.LoadLocation(timezone)
 			if err != nil {
 				checkError(fmt.Errorf("setting time zone: %s", err))
 			}
-			time.Local = loc
 		}
 
 		fieldStr := getFlagString(cmd, "fields")
@@ -164,16 +168,14 @@ Placeholders:
 				}
 
 				for _, f = range record.Fields {
-					t, err := dateparse.ParseLocal(record.All[f-1])
+					value := record.All[f-1]
+					t, err := dateparse.ParseIn(value, loc)
 					if err != nil {
 						if !keepUnparsed {
 							record.All[f-1] = ""
 						}
 					} else {
-						if loc != nil {
-							// Timestamps carrying their own offset are
-							// converted into the requested time zone;
-							// naive ones were already parsed in it.
+						if timezone != "" && t.Location() != loc && fmtdateHasKnownOffset(t, value) {
 							t = t.In(loc)
 						}
 						record.All[f-1] = fmtdate.Format(outfmt, t)
@@ -185,6 +187,20 @@ Placeholders:
 			readerReport(&config, csvReader, file)
 		}
 	},
+}
+
+// fmtdateHasKnownOffset distinguishes unresolved abbreviations from explicit
+// zero offsets when the parsed time is outside the requested location.
+func fmtdateHasKnownOffset(t time.Time, value string) bool {
+	name, offset := t.Zone()
+	if offset != 0 || name == "" || name == "UTC" || name == "GMT" {
+		return true
+	}
+
+	// Go uses a fixed zero offset for an unknown abbreviation. Check the
+	// layout because a numeric zero offset can also accompany an abbreviation.
+	layout, err := dateparse.ParseFormat(value)
+	return err == nil && (strings.Contains(layout, "-07") || strings.Contains(layout, "Z07"))
 }
 
 func init() {
