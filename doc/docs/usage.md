@@ -1319,7 +1319,8 @@ Attention:
   6. Text longer than 32,767 UTF-16 code units per cell causes an error.
      Characters outside the Basic Multilingual Plane count as two units.
   7. With -f, only plain decimal and scientific notation are converted.
-     Values such as 1_11, 0b101, 0o17, 0xFF, 0x1p4 and Inf stay text.
+     Values such as 1_11, 0b101, 0o17, 0xFF, 0x1p4 and Inf stay text, as do
+     integers with more than 15 significant digits, which Excel cannot hold.
 
 Usage:
   csvtk csv2xlsx [flags]

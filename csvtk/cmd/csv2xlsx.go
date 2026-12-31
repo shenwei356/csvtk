@@ -25,6 +25,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strconv"
+	"strings"
 
 	"github.com/shenwei356/xopen"
 	"github.com/spf13/cobra"
@@ -50,7 +51,8 @@ Attention:
   6. Text longer than 32,767 UTF-16 code units per cell causes an error.
      Characters outside the Basic Multilingual Plane count as two units.
   7. With -f, only plain decimal and scientific notation are converted.
-     Values such as 1_11, 0b101, 0o17, 0xFF, 0x1p4 and Inf stay text.
+     Values such as 1_11, 0b101, 0o17, 0xFF, 0x1p4 and Inf stay text, as do
+     integers with more than 15 significant digits, which Excel cannot hold.
   
 `,
 	Run: func(cmd *cobra.Command, args []string) {
@@ -150,7 +152,7 @@ Attention:
 					cell, err = excelize.CoordinatesToCellName(col+1, line)
 					checkError(err)
 					// ParseFloat also accepts text such as 1_11, inf and 0x1p4.
-					numeric := formatNumbers && reDigitals.MatchString(val)
+					numeric := formatNumbers && reDigitals.MatchString(val) && !isLongInteger(val)
 					if numeric {
 						valFloat, err = strconv.ParseFloat(val, 64)
 						numeric = err == nil
@@ -187,6 +189,12 @@ func init() {
 
 	csv2xlsxCmd.Flags().BoolP("format-numbers", "f", false, `save numbers in numeric format, instead of text`)
 
+}
+
+// Excel keeps 15 significant digits, so a longer integer, such as an ID, would
+// lose its last digits as a number.
+func isLongInteger(value string) bool {
+	return !strings.ContainsAny(value, ".eE") && len(strings.Trim(value, "+-0")) > 15
 }
 
 // Supplementary characters occupy a surrogate pair in an XLSX string.

@@ -153,6 +153,29 @@ func TestCSV2XLSXFormatNumbersKeepsText(t *testing.T) {
 	}
 }
 
+// TestCSV2XLSXFormatNumbersKeepsLongIntegers checks that --format-numbers keeps
+// every digit of integers longer than Excel can store as a number.
+func TestCSV2XLSXFormatNumbersKeepsLongIntegers(t *testing.T) {
+	input := writeAccuracyInput(t, "ids.csv", "id\n123456789012345678\n-9007199254740993\n+1234567890123456\n123456789012345\n0000000000000000007\n10000000000000000\n")
+	output := filepath.Join(t.TempDir(), "ids.xlsx")
+	runAccuracyCLI(t, "csv2xlsx", "--format-numbers", input, "-o", output)
+	xlsx, err := excelize.OpenFile(output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer xlsx.Close()
+	rows, err := xlsx.GetRows("Sheet1", excelize.Options{RawCellValue: true})
+	want := [][]string{{"id"}, {"123456789012345678"}, {"-9007199254740993"}, {"+1234567890123456"}, {"123456789012345"}, {"7"}, {"10000000000000000"}}
+	if err != nil || !reflect.DeepEqual(rows, want) {
+		t.Fatalf("got %q, want %q; error: %v", rows, want, err)
+	}
+	for _, cell := range []string{"A6", "A7"} {
+		if kind, err := xlsx.GetCellType("Sheet1", cell); err != nil || kind == excelize.CellTypeSharedString {
+			t.Fatalf("%s is not saved as a number: %v, %v", cell, kind, err)
+		}
+	}
+}
+
 // TestCSV2XLSXRejectsTooManyColumns checks that an oversized output fails
 // explicitly, including when the extra column comes from row numbering.
 func TestCSV2XLSXRejectsTooManyColumns(t *testing.T) {
