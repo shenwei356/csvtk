@@ -105,3 +105,14 @@ func TestMutateExpressionPositionDuplicateAnchor(t *testing.T) {
 		}
 	}
 }
+
+func TestMutateNamedFieldRequiresName(t *testing.T) {
+	input := writeAccuracyInput(t, "in.csv", "id,x\na,3\n")
+	for _, args := range [][]string{{"mutate", "-f", "x"}, {"mutate2", "-e", "$x+1"}, {"mutate3", "-e", "$x+1"}} {
+		assertInputError(t, "--name", append(args, "-H", input)...)
+		out, _ := runAccuracyCLI(t, append(args, "-H", "-U", input)...)
+		if len(out) == 0 || out[0] != 'a' {
+			t.Errorf("%v: %q", args, out)
+		}
+	}
+}

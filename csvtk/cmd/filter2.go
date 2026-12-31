@@ -159,28 +159,9 @@ References elsewhere still use numeric conversion unless -s is set.
 		hasNullCoalescence := reNullCoalescence.MatchString(filterStr)
 
 		var expression *govaluate.EvaluableExpression
-		var err error
 
-		outfh, err := xopen.Wopen(config.OutFile)
-		checkError(err)
-		defer closeOutput(outfh)
-
-		outOpt := config.csvOutputOptions()
-
-		writer := newCSVOutputWriter(outfh, outOpt)
-		if config.OutTabs || config.Tabs {
-			if config.OutDelimiter == ',' {
-				writer.Comma = '\t'
-			} else {
-				writer.Comma = config.OutDelimiter
-			}
-		} else {
-			writer.Comma = config.OutDelimiter
-		}
-		defer func() {
-			writer.Flush()
-			checkError(writer.Error())
-		}()
+		writer := commandCSVWriter{config: config}
+		defer writer.close()
 
 		showRowNumber := printLineNumber || config.ShowRowNumber
 

@@ -73,8 +73,8 @@ columns. If the anchor column is removed, the new column takes its place.
 		pattern := getFlagString(cmd, "pattern")
 
 		name := getFlagString(cmd, "name")
-		if !config.NoHeaderRow && name == "" && !config.NoOutHeader {
-			checkError(fmt.Errorf("flag -n (--name) needed"))
+		if !config.NoHeaderRow {
+			checkMutateName(config, name)
 		}
 
 		p := pattern
@@ -94,26 +94,8 @@ columns. If the anchor column is removed, the new column takes its place.
 			checkError(fmt.Errorf("flag -f (--fields) needed"))
 		}
 
-		outfh, err := xopen.Wopen(config.OutFile)
-		checkError(err)
-		defer closeOutput(outfh)
-
-		outOpt := config.csvOutputOptions()
-
-		writer := newCSVOutputWriter(outfh, outOpt)
-		if config.OutTabs || config.Tabs {
-			if config.OutDelimiter == ',' {
-				writer.Comma = '\t'
-			} else {
-				writer.Comma = config.OutDelimiter
-			}
-		} else {
-			writer.Comma = config.OutDelimiter
-		}
-		defer func() {
-			writer.Flush()
-			checkError(writer.Error())
-		}()
+		writer := commandCSVWriter{config: config}
+		defer writer.close()
 
 		for _, file := range files {
 			csvReader, err := newCSVReaderByConfig(config, file)
@@ -158,6 +140,8 @@ columns. If the anchor column is removed, the new column takes its place.
 					}
 
 					if !config.NoHeaderRow || record.IsHeaderRow {
+						checkMutateName(config, name)
+
 						handleHeaderRow = true
 
 						colnames2fileds = make(map[string][]int, len(record.All))
@@ -259,11 +243,18 @@ columns. If the anchor column is removed, the new column takes its place.
 	},
 }
 
+// Named selectors can restore a header after the initial -H flag check.
+func checkMutateName(config Config, name string) {
+	if name == "" && !config.NoOutHeader {
+		checkError(fmt.Errorf("flag -n (--name) needed"))
+	}
+}
+
 func init() {
 	RootCmd.AddCommand(mutateCmd)
 	mutateCmd.Flags().StringP("fields", "f", "1", `select only these fields. e.g., -f 1,2 or -f columnA,columnB`)
 	mutateCmd.Flags().StringP("pattern", "p", "^(.+)$", `search regular expression with capture groups`)
-	mutateCmd.Flags().StringP("name", "n", "", `new column name`)
+	mutateCmd.Flags().StringP("name", "n", "", `new column name (required when writing a header, including named selections with -H)`)
 	mutateCmd.Flags().BoolP("ignore-case", "i", false, "ignore case")
 	mutateCmd.Flags().BoolP("na", "", false, "for unmatched data, use a blank instead of the original data")
 	mutateCmd.Flags().BoolP("remove", "R", false, `remove input column`)

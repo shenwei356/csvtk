@@ -95,26 +95,8 @@ Flag -i/--ignore-case applies to both literal and regular-expression separators.
 			checkError(fmt.Errorf("flag -f (--fields) needed"))
 		}
 
-		outfh, err := xopen.Wopen(config.OutFile)
-		checkError(err)
-		defer closeOutput(outfh)
-
-		outOpt := config.csvOutputOptions()
-
-		writer := newCSVOutputWriter(outfh, outOpt)
-		if config.OutTabs || config.Tabs {
-			if config.OutDelimiter == ',' {
-				writer.Comma = '\t'
-			} else {
-				writer.Comma = config.OutDelimiter
-			}
-		} else {
-			writer.Comma = config.OutDelimiter
-		}
-		defer func() {
-			writer.Flush()
-			checkError(writer.Error())
-		}()
+		writer := commandCSVWriter{config: config}
+		defer writer.close()
 
 		for _, file := range files {
 			csvReader, err := newCSVReaderByConfig(config, file)

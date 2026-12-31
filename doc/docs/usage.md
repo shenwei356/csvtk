@@ -1325,6 +1325,7 @@ Attention:
   5. Sheet names are derived from input filenames and made valid and unique.
   6. Text longer than 32,767 UTF-16 code units per cell causes an error.
      Characters outside the Basic Multilingual Plane count as two units.
+     XML control characters such as vertical tabs are stored as Excel escapes.
   7. With -f, only plain decimal and scientific notation are converted.
      Values such as 1_11, 0b101, 0o17, 0xFF, 0x1p4 and Inf stay text, as do
      integers with more than 15 significant digits, which Excel cannot hold.
@@ -2800,7 +2801,9 @@ Attention:
      Inputs without CSV records are skipped.
   4. With -H, a named key implies a header only for that input. If the first
      table has a header, later headerless tables contribute names such as c2
-     and c3 based on their original column positions.
+     and c3 based on their original column positions. With -p or -s, later
+     tables with headers contribute their column names even if the first table
+     has no header.
 
 Usage:
   csvtk join [flags]
@@ -3032,7 +3035,7 @@ Flags:
   -h, --help             help for mutate
   -i, --ignore-case      ignore case
       --na               for unmatched data, use a blank instead of the original data
-  -n, --name string      new column name
+  -n, --name string      new column name (required when writing a header, including named selections with -H)
   -p, --pattern string   search regular expression with capture groups (default "^(.+)$")
   -R, --remove           remove input column
 ```
@@ -3157,7 +3160,8 @@ Flags:
   -e, --expression string   arithmetic/string expressions. e.g. "'string'", '"abc"', ' $a + "-" + $b ',
                             '$1 + $2', '$a / $b', ' $1 > 100 ? "big" : "small" '
   -h, --help                help for mutate2
-  -n, --name string         new column name
+  -n, --name string         new column name (required when writing a header, including named selections
+                            with -H)
   -s, --numeric-as-string   treat even numeric fields as strings to avoid converting big numbers into
                             scientific notation
 ```
@@ -3352,7 +3356,8 @@ Flags:
   -e, --expression string   arithmetic/string expressions. e.g. "'string'", '"abc"', ' $a + "-" + $b ',
                             '$1 + $2', '$a / $b', ' $1 > 100 ? "big" : "small" '
   -h, --help                help for mutate3
-  -n, --name string         new column name
+  -n, --name string         new column name (required when writing a header, including named selections
+                            with -H)
   -s, --numeric-as-string   treat even numeric fields as strings to avoid converting big numbers into
                             scientific notation
 ```
@@ -4917,7 +4922,8 @@ Notes:
   5. flag -c/--nchunks splits the input into N chunks in a round-robin manner.
   6. An explicit output directory must not be the current directory, its ancestor,
      or a directory containing an input file, even with --force. Symlink aliases
-     are checked. Without -o, split files are written to the current directory.
+     are checked. With --force, regular files redirected to stdin are checked too.
+     Without -o, split files are written to the current directory.
   7. Generated output files must not overwrite an input file or the input file list.
 
 Usage:

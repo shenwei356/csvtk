@@ -597,3 +597,26 @@ func TestSplitDeleteHeader(t *testing.T) {
 		}
 	}
 }
+
+func TestSplitForcePreservesInputsAndInvalidSelection(t *testing.T) {
+	input := writeAccuracyInput(t, "data.csv", "id,x\na,3\n")
+	dir := filepath.Dir(input)
+	f, err := os.Open(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	cmd := exec.Command(os.Args[0], "-test.run=^TestCLIAccuracyHelper$", "--", "split", "--force", "-o", dir)
+	cmd.Stdin = f
+	cmd.Env = append(os.Environ(), "CSVTK_ACCURACY_HELPER=1")
+	if out, err := cmd.CombinedOutput(); err == nil || !strings.Contains(string(out), "contains input") {
+		t.Fatalf("redirected input: %v: %s", err, out)
+	}
+	old := writeAccuracyInput(t, "old.csv", "previous")
+	assertInputError(t, "missing", "split", "--force", "-o", filepath.Dir(old), "-f", "missing", input)
+	for _, path := range []string{input, old} {
+		if _, err := os.Stat(path); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

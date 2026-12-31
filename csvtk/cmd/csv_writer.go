@@ -7,7 +7,43 @@ import (
 	"io"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/shenwei356/xopen"
 )
+
+// commandCSVWriter delays truncation until selectors have been validated.
+// Closing also creates the output for a successful command with no records.
+type commandCSVWriter struct {
+	config Config
+	out    *xopen.Writer
+	csv    *csvOutputWriter
+}
+
+func (w *commandCSVWriter) open() {
+	out, err := xopen.Wopen(w.config.OutFile)
+	checkError(err)
+	w.out = out
+	w.csv = newCSVOutputWriter(out, w.config.csvOutputOptions())
+	w.csv.Comma = w.config.csvOutputDelimiter()
+}
+
+func (w *commandCSVWriter) Write(record []string) error {
+	if w.csv == nil {
+		w.open()
+	}
+	return w.csv.Write(record)
+}
+
+func (w *commandCSVWriter) close() {
+	if w.csv == nil {
+		w.open()
+	}
+	w.csv.Flush()
+	checkError(w.csv.Error())
+	if w.out != nil {
+		closeOutput(w.out)
+	}
+}
 
 // csvOutputOption contains options for CSV output writer.
 type csvOutputOption struct {

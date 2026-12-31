@@ -86,26 +86,8 @@ Notes:
 			config.OutDelimiter = rune('\t')
 		}
 
-		outfh, err := xopen.Wopen(config.OutFile)
-		checkError(err)
-		defer closeOutput(outfh)
-
-		outOpt := config.csvOutputOptions()
-
-		writer := newCSVOutputWriter(outfh, outOpt)
-		if config.OutTabs || config.Tabs {
-			if config.OutDelimiter == ',' {
-				writer.Comma = '\t'
-			} else {
-				writer.Comma = config.OutDelimiter
-			}
-		} else {
-			writer.Comma = config.OutDelimiter
-		}
-		defer func() {
-			writer.Flush()
-			checkError(writer.Error())
-		}()
+		writer := commandCSVWriter{config: config}
+		defer writer.close()
 
 		binMode := "termfit"
 		if printBins > 0 {
@@ -189,7 +171,9 @@ Notes:
 							h.SaveImage(printPdf)
 						}
 					}
-					outfh.Flush()
+					if writer.out != nil {
+						checkError(writer.out.Flush())
+					}
 					if printReset {
 						h = thist.NewHist([]float64{}, printField, binMode, printBins, true)
 					}
@@ -208,7 +192,9 @@ Notes:
 					os.Stderr.Write([]byte(h.Draw()))
 				}
 			}
-			outfh.Flush()
+			if writer.out != nil {
+				checkError(writer.out.Flush())
+			}
 			if printPdf != "" {
 				h.SaveImage(printPdf)
 			}

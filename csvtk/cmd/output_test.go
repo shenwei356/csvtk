@@ -157,3 +157,29 @@ func TestOutputCompressionRoundTrip(t *testing.T) {
 		})
 	}
 }
+
+// A rejected selector must not truncate a previous result.
+func TestOutputBeforeValidation(t *testing.T) {
+	input := writeAccuracyInput(t, "in.csv", "id,x\na,3\n")
+	for _, args := range [][]string{
+		{"csv2json", "-k", "missing"}, {"long2matrix", "-f", "id,x,missing"},
+		{"filter", "-f", "missing>0"}, {"filter2", "-f", "$missing>0"},
+		{"grep", "-f", "missing", "-p", "a"}, {"freq", "-f", "missing"},
+		{"sort", "-k", "missing"}, {"uniq", "-f", "missing"},
+		{"summary", "-f", "missing:sum"}, {"round", "-f", "missing"},
+		{"replace", "-f", "missing", "-p", "a", "-r", "b"},
+		{"mutate2", "-n", "new", "-e", "$missing+1"}, {"mutate2", "-n", "new"},
+	} {
+		t.Run(args[0], func(t *testing.T) {
+			out := writeAccuracyInput(t, "out.csv", "previous")
+			want := "missing"
+			if len(args) == 3 && args[0] == "mutate2" {
+				want = "--expression"
+			}
+			assertInputError(t, want, append(args, "-o", out, input)...)
+			if got, err := os.ReadFile(out); err != nil || string(got) != "previous" {
+				t.Fatalf("previous output changed: %q, %v", got, err)
+			}
+		})
+	}
+}

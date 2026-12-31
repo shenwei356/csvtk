@@ -27,6 +27,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/shenwei356/xopen"
 	"github.com/spf13/cobra"
@@ -51,6 +52,7 @@ Attention:
   5. Sheet names are derived from input filenames and made valid and unique.
   6. Text longer than 32,767 UTF-16 code units per cell causes an error.
      Characters outside the Basic Multilingual Plane count as two units.
+     XML control characters such as vertical tabs are stored as Excel escapes.
   7. With -f, only plain decimal and scientific notation are converted.
      Values such as 1_11, 0b101, 0o17, 0xFF, 0x1p4 and Inf stay text, as do
      integers with more than 15 significant digits, which Excel cannot hold.
@@ -198,12 +200,15 @@ func init() {
 
 }
 
-var xlsxEscape = regexp.MustCompile(`_x[0-9a-fA-F]{4}_`)
+const xmlForbidden = `[\x00-\x08\x0B\x0C\x0E-\x1F\x{FFFE}\x{FFFF}]`
+
+// An encoded control also supplies a trailing underscore for a literal _xHHHH.
+var xlsxEscape = regexp.MustCompile(`_x[0-9a-fA-F]{4}(_|` + xmlForbidden + `)|` + xmlForbidden)
 
 // Escape each leading underscore, including the one shared by two
 // overlapping sequences such as _x005F_x0041_.
 func escapeXLSXText(s string) string {
-	if !strings.Contains(s, "_x") {
+	if !strings.Contains(s, "_x") && strings.IndexFunc(s, func(r rune) bool { return r < 32 || r == 0xfffe || r == 0xffff }) < 0 {
 		return s
 	}
 	var b strings.Builder
@@ -213,8 +218,15 @@ func escapeXLSXText(s string) string {
 			break
 		}
 		b.WriteString(s[:match[0]])
-		b.WriteString("_x005F_")
-		s = s[match[0]+1:]
+		if s[match[0]] == '_' {
+			b.WriteString("_x005F_")
+			s = s[match[0]+1:]
+		} else {
+			// XML 1.0 cannot represent these characters directly.
+			r, _ := utf8.DecodeRuneInString(s[match[0]:])
+			fmt.Fprintf(&b, "_x%04X_", r)
+			s = s[match[1]:]
+		}
 	}
 	if b.Len() == 0 {
 		return s

@@ -23,6 +23,7 @@ package cmd
 import (
 	"crypto/sha256"
 	"fmt"
+	"iter"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -54,7 +55,8 @@ Notes:
   5. flag -c/--nchunks splits the input into N chunks in a round-robin manner.
   6. An explicit output directory must not be the current directory, its ancestor,
      or a directory containing an input file, even with --force. Symlink aliases
-     are checked. Without -o, split files are written to the current directory.
+     are checked. With --force, regular files redirected to stdin are checked too.
+     Without -o, split files are written to the current directory.
   7. Generated output files must not overwrite an input file or the input file list.
 
 `,
@@ -97,7 +99,7 @@ Notes:
 			if list := getFlagString(cmd, "infile-list"); list != "" {
 				protectedFiles = append(protectedFiles, list)
 			}
-			checkError(checkOutputDirectory(outdir, protectedFiles))
+			checkError(checkOutputDirectory(outdir, protectedFiles, force))
 		}
 
 		// Capture input identities before the reader closes stdin at EOF. Generated
@@ -149,8 +151,23 @@ Notes:
 			outFileSuffix = outFileSuffix + ".gz"
 		}
 
-		if config.OutFile != "-" { // outdir
-			makeOutDir(outdir, force, "-o/--outfile", true)
+		// Resolve selectors and read the first record before removing old results.
+		// All three split modes consume this stream exactly once.
+		records := func(yield func(Record) bool) {
+			record, ok := <-csvReader.Ch
+			checkError(record.Err)
+			if config.OutFile != "-" {
+				makeOutDir(outdir, force, "-o/--outfile", true)
+			}
+			if !ok || !yield(record) {
+				return
+			}
+			for record := range csvReader.Ch {
+				checkError(record.Err)
+				if !yield(record) {
+					return
+				}
+			}
 		}
 
 		if outPrefix != "" || cmd.Flags().Lookup("out-prefix").Changed {
@@ -178,12 +195,12 @@ Notes:
 			return checkOutputPath(filepath.Join(outdir, fmt.Sprintf("%s%d%s", outFilePrefix, chunk, outFileSuffix)))
 		}
 		if nlines > 0 {
-			splitByNLines(config, csvReader, nlines, chunkFile)
+			splitByNLines(config, records, nlines, chunkFile)
 			readerReport(&config, csvReader, file)
 			return
 		}
 		if nchunks > 0 {
-			splitByNChunks(config, csvReader, nchunks, chunkFile)
+			splitByNChunks(config, records, nchunks, chunkFile)
 			readerReport(&config, csvReader, file)
 			return
 		}
@@ -210,11 +227,7 @@ Notes:
 		rowsBuf := make(map[string][][]string, bufGroupsSize)
 
 		checkFirstLine := true
-		for record := range csvReader.Ch {
-			if record.Err != nil {
-				checkError(record.Err)
-			}
-
+		for record := range records {
 			if checkFirstLine {
 				checkFirstLine = false
 
@@ -342,7 +355,7 @@ func init() {
 	}
 }
 
-func splitByNLines(config Config, csvReader *CSVReader, nlines int, outfile func(int) string) {
+func splitByNLines(config Config, records iter.Seq[Record], nlines int, outfile func(int) string) {
 	var headerRow []string
 	chunk := 1
 	rows := 0
@@ -356,11 +369,7 @@ func splitByNLines(config Config, csvReader *CSVReader, nlines int, outfile func
 		rows = 0
 	}
 
-	for record := range csvReader.Ch {
-		if record.Err != nil {
-			checkError(record.Err)
-		}
-
+	for record := range records {
 		if checkFirstLine {
 			checkFirstLine = false
 			if !config.NoHeaderRow || record.IsHeaderRow {
@@ -385,7 +394,7 @@ func splitByNLines(config Config, csvReader *CSVReader, nlines int, outfile func
 
 // splitByNChunks bounds both buffered data and open files while retaining
 // round-robin order. Reopened compressed files contain concatenated streams.
-func splitByNChunks(config Config, csvReader *CSVReader, nchunks int, outfile func(int) string) {
+func splitByNChunks(config Config, records iter.Seq[Record], nchunks int, outfile func(int) string) {
 	const maxBufferedRows = 4096     // Bound slice overhead even for very short rows.
 	const maxBufferedBytes = 4 << 20 // Flush wide records without retaining a full batch.
 	const maxOpenChunks = 8          // Keep small splits streaming without unbounded file handles.
@@ -422,8 +431,7 @@ func splitByNChunks(config Config, csvReader *CSVReader, nchunks int, outfile fu
 	}
 	chunk := 0
 	checkFirstLine := true
-	for record := range csvReader.Ch {
-		checkError(record.Err)
+	for record := range records {
 		if checkFirstLine {
 			checkFirstLine = false
 			if !config.NoHeaderRow || record.IsHeaderRow {

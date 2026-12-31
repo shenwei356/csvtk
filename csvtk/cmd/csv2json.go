@@ -104,10 +104,6 @@ Notes:
 		}
 		skipKey := keyed && getFlagBool(cmd, "skip-key")
 
-		outfh, err := xopen.Wopen(config.OutFile)
-		checkError(err)
-		defer closeOutput(outfh)
-
 		file := files[0]
 		csvReader, err := newCSVReaderByConfig(config, file)
 
@@ -116,6 +112,10 @@ Notes:
 				if config.Verbose {
 					log.Warningf("csvtk csv2json: skipping empty input file: %s", file)
 				}
+				outfh, err := xopen.Wopen(config.OutFile)
+				checkError(err)
+				defer closeOutput(outfh)
+
 				if keyed {
 					outfh.WriteString("{")
 				} else {
@@ -139,6 +139,32 @@ Notes:
 			DoNotAllowDuplicatedColumnName: keyed,
 		})
 
+		// Resolve the key and validate JSON field names before truncating the output.
+		record, more := <-csvReader.Ch
+		checkError(record.Err)
+		var HeaderRow []string // JSON-quoted column names, encoded once per input.
+
+		hasHeaderLine := more && (!config.NoHeaderRow || record.IsHeaderRow)
+		if hasHeaderLine {
+			HeaderRow = make([]string, len(record.All))
+			seen := make(map[string]bool, len(record.All))
+			for i, col := range record.All {
+				if skipKey && i+1 == record.Fields[0] {
+					continue
+				}
+				HeaderRow[i] = quoteJSONString(validJSONText(col))
+				// Compare the emitted keys, including JSON's UTF-8 replacement.
+				if seen[HeaderRow[i]] {
+					checkError(fmt.Errorf("duplicate JSON field %q; rename duplicate columns first", col))
+				}
+				seen[HeaderRow[i]] = true
+			}
+		}
+
+		outfh, err := xopen.Wopen(config.OutFile)
+		checkError(err)
+		defer closeOutput(outfh)
+
 		var key string
 
 		if keyed {
@@ -154,36 +180,10 @@ Notes:
 		var col string
 		first := true
 		var ok bool
-		var HeaderRow []string // JSON-quoted column names, encoded once per input.
-
-		checkFirstLine := true
-		var hasHeaderLine bool
-		for record := range csvReader.Ch {
-			if record.Err != nil {
-				checkError(record.Err)
-			}
-
-			if checkFirstLine {
-				checkFirstLine = false
-
-				if !config.NoHeaderRow || record.IsHeaderRow {
-					HeaderRow = make([]string, len(record.All))
-					seen := make(map[string]bool, len(record.All))
-					for i, col = range record.All {
-						if skipKey && i+1 == record.Fields[0] {
-							continue
-						}
-						HeaderRow[i] = quoteJSONString(validJSONText(col))
-						// Compare the emitted keys, including JSON's UTF-8 replacement.
-						if seen[HeaderRow[i]] {
-							checkError(fmt.Errorf("duplicate JSON field %q; rename duplicate columns first", col))
-						}
-						seen[HeaderRow[i]] = true
-					}
-					hasHeaderLine = true
-
-					continue
-				}
+		for ; more; record, more = <-csvReader.Ch {
+			checkError(record.Err)
+			if record.IsHeaderRow {
+				continue
 			}
 
 			if keyed {

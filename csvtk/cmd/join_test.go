@@ -251,3 +251,21 @@ func TestJoinMixedHeaders(t *testing.T) {
 		}
 	}
 }
+
+func TestJoinHeaderlessLeftEmptyRight(t *testing.T) {
+	left := writeAccuracyInput(t, "a.csv", "a,1\n")
+	right := writeAccuracyInput(t, "b.csv", "id,v\n")
+	for _, tc := range []struct {
+		flags  []string
+		header string
+	}{
+		{[]string{"-p"}, "key1,a.csv-c2,b.csv-v"},
+		{[]string{"-s", "A,B"}, "key1,c2-A,v-B"},
+	} {
+		args := append([]string{"join", "-H", "-L", "-f", "1;id"}, tc.flags...)
+		out, _ := runAccuracyCLI(t, append(args, left, right)...)
+		if out != tc.header+"\na,1,\n" {
+			t.Errorf("%v: %q", tc.flags, out)
+		}
+	}
+}

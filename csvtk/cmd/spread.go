@@ -66,26 +66,8 @@ Key and value selectors are resolved independently; each must select one column.
 		keySelection := newFieldSelection(fieldKey)
 		valueSelection := newFieldSelection(fieldValue)
 
-		outfh, err := xopen.Wopen(config.OutFile)
-		checkError(err)
-		defer closeOutput(outfh)
-
-		outOpt := config.csvOutputOptions()
-
-		writer := newCSVOutputWriter(outfh, outOpt)
-		if config.OutTabs || config.Tabs {
-			if config.OutDelimiter == ',' {
-				writer.Comma = '\t'
-			} else {
-				writer.Comma = config.OutDelimiter
-			}
-		} else {
-			writer.Comma = config.OutDelimiter
-		}
-		defer func() {
-			writer.Flush()
-			checkError(writer.Error())
-		}()
+		writer := commandCSVWriter{config: config}
+		defer writer.close()
 
 		file := files[0]
 		csvReader, err := newCSVReaderByConfig(config, file)
@@ -96,8 +78,6 @@ Key and value selectors are resolved independently; each must select one column.
 					log.Warningf("csvtk gather: skipping empty input file: %s", file)
 				}
 
-				writer.Flush()
-				checkError(writer.Error())
 				readerReport(&config, csvReader, file)
 				return
 			}

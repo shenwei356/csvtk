@@ -127,8 +127,8 @@ Custom functions:
 		runtime.GOMAXPROCS(config.NumCPUs)
 
 		opts.Name = getFlagString(cmd, "name")
-		if !config.NoHeaderRow && opts.Name == "" && !config.NoOutHeader {
-			checkError(fmt.Errorf("flag -n (--name) needed"))
+		if !config.NoHeaderRow {
+			checkMutateName(config, opts.Name)
 		}
 
 		opts.ExprStr = getFlagString(cmd, "expression")
@@ -155,26 +155,8 @@ type mutate3Opts struct {
 }
 
 func doMutate3(config Config, opts mutate3Opts) {
-	outfh, err := xopen.Wopen(config.OutFile)
-	checkError(err)
-	defer closeOutput(outfh)
-
-	outOpt := config.csvOutputOptions()
-
-	writer := newCSVOutputWriter(outfh, outOpt)
-	if config.OutTabs || config.Tabs {
-		if config.OutDelimiter == ',' {
-			writer.Comma = '\t'
-		} else {
-			writer.Comma = config.OutDelimiter
-		}
-	} else {
-		writer.Comma = config.OutDelimiter
-	}
-	defer func() {
-		writer.Flush()
-		checkError(writer.Error())
-	}()
+	writer := commandCSVWriter{config: config}
+	defer writer.close()
 
 	normalized, fs := normalizeExpressionReferences(opts.ExprStr)
 	opts.ExprStr = normalized
@@ -267,7 +249,8 @@ func doMutate3(config Config, opts mutate3Opts) {
 					parameters = make(map[string]interface{}, len(record.All))
 				}
 
-				if !config.NoHeaderRow || record.IsHeaderRow { // do not replace head line
+				if !config.NoHeaderRow || record.IsHeaderRow {
+					checkMutateName(config, opts.Name)
 					if selectWithColnames {
 						namedFields = make(map[string]int, len(record.Selected))
 						for i, name := range record.Selected {
@@ -471,7 +454,7 @@ func (c *mutate3ProgramCache) getOrCompile(kinds map[string]byte, literalRow boo
 func init() {
 	RootCmd.AddCommand(mutate3Cmd)
 	mutate3Cmd.Flags().StringP("expression", "e", "", `arithmetic/string expressions. e.g. "'string'", '"abc"', ' $a + "-" + $b ', '$1 + $2', '$a / $b', ' $1 > 100 ? "big" : "small" '`)
-	mutate3Cmd.Flags().StringP("name", "n", "", `new column name`)
+	mutate3Cmd.Flags().StringP("name", "n", "", `new column name (required when writing a header, including named selections with -H)`)
 	mutate3Cmd.Flags().BoolP("numeric-as-string", "s", false, `treat even numeric fields as strings to avoid converting big numbers into scientific notation`)
 	mutate3Cmd.Flags().IntP("decimal-width", "w", 2, "limit floats to N decimal places")
 	mutate3Cmd.Flags().IntP("at", "", 0, "where the new column should appear, 1 for the 1st column, 0 for the last column")

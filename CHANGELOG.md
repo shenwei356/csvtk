@@ -9,6 +9,11 @@
         - quote records starting with the comment marker so csvtk reads them back as data.
         - give `-T/--out-tabs` precedence over `-D/--out-delimiter`.
         - warn consistently when column names override `-H/--no-header-row`.
+    - `csvtk comma/corr/csv2json/filter/filter2/fmtdate/fold/freq/gather/grep/inter/join/long2matrix/mutate/mutate2/mutate3/rename/rename2/replace/round/sep/sort/spread/summary/unfold/uniq/watch`:
+        - preserve existing output files when column selection fails before the first record is written.
+    - `csvtk split`:
+        - protect regular files redirected to stdin from deletion by `--force`.
+        - validate grouping columns before clearing an existing output directory.
     - `csvtk pretty`:
         - **preserve line breaks in headers and cells**. Use `--flatten` to replace them with spaces.
         - apply column width limits to headers and accept Unicode wrap delimiters (`-x`).
@@ -20,6 +25,7 @@
     - `csvtk join`:
         - append new outer-join keys in order of first appearance and preserve their spelling with `-i`. Contributed by @Claniel. [#379](https://github.com/shenwei356/csvtk/pull/379)
         - generate column names such as `c2` for headerless files joined to a table with headers using `-H`.
+        - keep column names from later tables with `-p` or `-s` when the first table has no header, including columns from header-only tables.
     - `csvtk inter`:
         - **return matches in the order they first appear in the first file** and use less memory for large inputs. Contributed by @baimocn. [#388](https://github.com/shenwei356/csvtk/pull/388)
     - `csvtk fold/freq`:
@@ -60,6 +66,10 @@
         - **keep arithmetic and comparisons numeric alongside `len()` and `ulen()`**. Measure original text, including dates, and handle spaces and negative operands without reparsing the expression for each row. Contributed by @JRusak. [#389](https://github.com/shenwei356/csvtk/pull/389)
     - `csvtk filter2`:
         - **count Unicode characters instead of bytes with `len()`**. Contributed by @youdie006. [#377](https://github.com/shenwei356/csvtk/pull/377)
+    - `csvtk mutate/mutate2/mutate3`:
+        - require `-n/--name` when column names override `-H` and the output includes a header.
+    - `csvtk mutate2`:
+        - preserve existing output files when the required expression is missing.
     - `csvtk mutate2/mutate3`:
         - write an empty cell instead of `%!s(<nil>)` when an expression returns no value. Contributed by @Jetttyy777. [#380](https://github.com/shenwei356/csvtk/pull/380)
         - allow `--after` and `--before` to reference columns unused by the expression. For duplicate names, `--after` uses the last match and `--before` the first. Contributed by @Jetttyy777. [#385](https://github.com/shenwei356/csvtk/pull/385)
@@ -79,7 +89,7 @@
         - warn once if `uniq`, `unique` or `collapse` values contain the list separator. [#390](https://github.com/shenwei356/csvtk/pull/390)
         - prevent quantile placement in `-f` from affecting sums, products and other statistics.
         - avoid intermediate overflow in the mean, variance and standard deviation, and underflow in the standard deviation.
-        - print `argmin` and `argmax` positions as integers even for scientific notation input. Contributed by @Th4phat. [#181](https://github.com/shenwei356/csvtk/issues/181), [#399](https://github.com/shenwei356/csvtk/pull/399)
+        - avoid scientific notation for `argmin` and `argmax` positions while honoring `-w`. Contributed by @Th4phat. [#181](https://github.com/shenwei356/csvtk/issues/181), [#399](https://github.com/shenwei356/csvtk/pull/399)
     - `csvtk round`:
         - preserve precision for long numbers. Contributed by @ChinmayShringi. [#401](https://github.com/shenwei356/csvtk/pull/401)
         - round decimal ties to the nearest even digit for all input lengths.
@@ -91,6 +101,7 @@
     - `csvtk csv2xlsx`:
         - report the file and cell for text exceeding 32,767 UTF-16 code units instead of truncating it.
         - preserve literal Excel escape sequences such as `_x0041_`.
+        - preserve control characters such as vertical tabs and NUL instead of replacing them with the Unicode replacement character.
     - `csvtk xlsx2csv/splitxlsx`:
         - **number sheets from 1 in workbook order**, defaulting to the first. Numeric selections may change after sheet deletion or reordering. Contributed by @jusbenny0. [#382](https://github.com/shenwei356/csvtk/pull/382)
         - correct ordinal suffixes in missing-sheet errors.

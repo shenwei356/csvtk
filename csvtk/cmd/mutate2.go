@@ -116,30 +116,12 @@ References elsewhere still use numeric conversion unless -s is set.
 		runtime.GOMAXPROCS(config.NumCPUs)
 
 		name := getFlagString(cmd, "name")
-		if !config.NoHeaderRow && name == "" && !config.NoOutHeader {
-			checkError(fmt.Errorf("falg -n (--name) needed"))
+		if !config.NoHeaderRow {
+			checkMutateName(config, name)
 		}
 
-		outfh, err := xopen.Wopen(config.OutFile)
-		checkError(err)
-		defer closeOutput(outfh)
-
-		outOpt := config.csvOutputOptions()
-
-		writer := newCSVOutputWriter(outfh, outOpt)
-		if config.OutTabs || config.Tabs {
-			if config.OutDelimiter == ',' {
-				writer.Comma = '\t'
-			} else {
-				writer.Comma = config.OutDelimiter
-			}
-		} else {
-			writer.Comma = config.OutDelimiter
-		}
-		defer func() {
-			writer.Flush()
-			checkError(writer.Error())
-		}()
+		writer := commandCSVWriter{config: config}
+		defer writer.close()
 
 		exprStr := getFlagString(cmd, "expression")
 		if exprStr == "" {
@@ -238,7 +220,8 @@ References elsewhere still use numeric conversion unless -s is set.
 					fields = resolveExpressionFields(record, references, false)
 					parameters = make(map[string]interface{}, len(fields))
 
-					if !config.NoHeaderRow || record.IsHeaderRow { // do not replace head line
+					if !config.NoHeaderRow || record.IsHeaderRow {
+						checkMutateName(config, name)
 						at, err = mutateColumnPosition(record.All, at, after, before, file)
 						checkError(err)
 
@@ -335,7 +318,7 @@ func mutateColumnPosition(header []string, at int, after, before, file string) (
 func init() {
 	RootCmd.AddCommand(mutate2Cmd)
 	mutate2Cmd.Flags().StringP("expression", "e", "", `arithmetic/string expressions. e.g. "'string'", '"abc"', ' $a + "-" + $b ', '$1 + $2', '$a / $b', ' $1 > 100 ? "big" : "small" '`)
-	mutate2Cmd.Flags().StringP("name", "n", "", `new column name`)
+	mutate2Cmd.Flags().StringP("name", "n", "", `new column name (required when writing a header, including named selections with -H)`)
 	mutate2Cmd.Flags().BoolP("numeric-as-string", "s", false, `treat even numeric fields as strings to avoid converting big numbers into scientific notation`)
 	mutate2Cmd.Flags().IntP("decimal-width", "w", 2, "limit floats to N decimal places")
 	mutate2Cmd.Flags().IntP("at", "", 0, "where the new column should appear, 1 for the 1st column, 0 for the last column")

@@ -47,7 +47,9 @@ Attention:
      Inputs without CSV records are skipped.
   4. With -H, a named key implies a header only for that input. If the first
      table has a header, later headerless tables contribute names such as c2
-     and c3 based on their original column positions.
+     and c3 based on their original column positions. With -p or -s, later
+     tables with headers contribute their column names even if the first table
+     has no header.
 
 `,
 	Run: func(cmd *cobra.Command, args []string) {
@@ -107,26 +109,8 @@ Attention:
 			keepUnmatched = true
 		}
 
-		outfh, err := xopen.Wopen(config.OutFile)
-		checkError(err)
-		defer closeOutput(outfh)
-
-		outOpt := config.csvOutputOptions()
-
-		writer := newCSVOutputWriter(outfh, outOpt)
-		if config.OutTabs || config.Tabs {
-			if config.OutDelimiter == ',' {
-				writer.Comma = '\t'
-			} else {
-				writer.Comma = config.OutDelimiter
-			}
-		} else {
-			writer.Comma = config.OutDelimiter
-		}
-		defer func() {
-			writer.Flush()
-			checkError(writer.Error())
-		}()
+		writer := commandCSVWriter{config: config}
+		defer writer.close()
 
 		var HeaderRow []string
 		var newColname string
@@ -421,7 +405,7 @@ Attention:
 			}
 			Data2 := [][]string{}
 			var colname string
-			if withHeaderRow {
+			if withHeaderRow || filenameAsPrefix || addSuffix {
 				// Preserve the first data row of headerless inputs selected by index.
 				if len(headerRow) == 0 {
 					headerRow = make([]string, nCols)
@@ -470,53 +454,6 @@ Attention:
 					}
 				}
 				HeaderRow = newHeaderRow
-			} else if filenameAsPrefix {
-				if len(data) > 0 {
-					var Colname string
-					for f, colname = range data[0] {
-						if _, ok = fieldsMap[f+1]; !ok {
-							fbase := filepath.Base(file)
-							if trimeExtention {
-								fbase, _, _ = filepathTrimExtension2(fbase, nil)
-							}
-
-							Colname = fmt.Sprintf("c%d", f+1)
-							if onlyDuplicates {
-								if _, ok = mColnames[Colname]; ok {
-									newColname = fmt.Sprintf("%s-%s", fbase, Colname)
-								} else {
-									newColname = Colname
-									mColnames[Colname] = struct{}{}
-								}
-							} else {
-								newColname = fmt.Sprintf("%s-%s", fbase, Colname)
-							}
-
-							prefixedHeaderRow = append(prefixedHeaderRow, newColname)
-						}
-					}
-				}
-			} else if addSuffix {
-				if len(data) > 0 {
-					var Colname string
-					for f, colname = range data[0] {
-						if _, ok = fieldsMap[f+1]; !ok {
-							Colname = fmt.Sprintf("c%d", f+1)
-							if onlyDuplicates {
-								if _, ok = mColnames[Colname]; ok {
-									newColname = fmt.Sprintf("%s-%s", Colname, suffixes[i])
-								} else {
-									newColname = Colname
-									mColnames[Colname] = struct{}{}
-								}
-							} else {
-								newColname = fmt.Sprintf("%s-%s", Colname, suffixes[i])
-							}
-
-							suffixedHeaderRow = append(suffixedHeaderRow, newColname)
-						}
-					}
-				}
 			}
 
 			items = make([]string, len(Fields))

@@ -66,26 +66,8 @@ With -i/--ignore-case, keys keep the spelling of their first occurrence.
 		fuzzyFields := getFlagBool(cmd, "fuzzy-fields")
 		ignoreCase := getFlagBool(cmd, "ignore-case")
 
-		outfh, err := xopen.Wopen(config.OutFile)
-		checkError(err)
-		defer closeOutput(outfh)
-
-		outOpt := config.csvOutputOptions()
-
-		writer := newCSVOutputWriter(outfh, outOpt)
-		if config.OutTabs || config.Tabs {
-			if config.OutDelimiter == ',' {
-				writer.Comma = '\t'
-			} else {
-				writer.Comma = config.OutDelimiter
-			}
-		} else {
-			writer.Comma = config.OutDelimiter
-		}
-		defer func() {
-			writer.Flush()
-			checkError(writer.Error())
-		}()
+		writer := commandCSVWriter{config: config}
+		defer writer.close()
 
 		counter := make(map[string]int, 4096)
 		var orderedKeys []string
@@ -103,8 +85,6 @@ With -i/--ignore-case, keys keep the spelling of their first occurrence.
 					log.Warningf("csvtk freq: skipping empty input file: %s", file)
 				}
 
-				writer.Flush()
-				checkError(writer.Error())
 				readerReport(&config, csvReader, file)
 				return
 			}

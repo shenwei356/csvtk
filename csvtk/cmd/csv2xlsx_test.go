@@ -239,3 +239,14 @@ func TestCSV2XLSXLiteralEscapes(t *testing.T) {
 		t.Fatalf("got %q, want %q", out, data)
 	}
 }
+
+func TestCSV2XLSXControlText(t *testing.T) {
+	const contents = "k\na\vb\na\x00b\n_x000B_\v_x0000_\n_x0041\v\n"
+	input := writeAccuracyInput(t, "text.csv", contents)
+	book := input + ".xlsx"
+	runAccuracyCLI(t, "csv2xlsx", "-o", book, input)
+	out, _ := runAccuracyCLI(t, "xlsx2csv", book)
+	if out != contents {
+		t.Fatalf("round trip: %q", out)
+	}
+}

@@ -68,26 +68,8 @@ For this command, -d means --repeated; use --delimiter to set the input delimite
 		repeated := getFlagBool(cmd, "repeated")
 		unique := getFlagBool(cmd, "unique")
 
-		outfh, err := xopen.Wopen(config.OutFile)
-		checkError(err)
-		defer closeOutput(outfh)
-
-		outOpt := config.csvOutputOptions()
-
-		writer := newCSVOutputWriter(outfh, outOpt)
-		if config.OutTabs || config.Tabs {
-			if config.OutDelimiter == ',' {
-				writer.Comma = '\t'
-			} else {
-				writer.Comma = config.OutDelimiter
-			}
-		} else {
-			writer.Comma = config.OutDelimiter
-		}
-		defer func() {
-			writer.Flush()
-			checkError(writer.Error())
-		}()
+		writer := commandCSVWriter{config: config}
+		defer writer.close()
 
 		keysMaps := make(map[string]int, 10000)
 		type group struct {
@@ -106,8 +88,6 @@ For this command, -d means --repeated; use --delimiter to set the input delimite
 					log.Warningf("csvtk uniq: skipping empty input file: %s", file)
 				}
 
-				writer.Flush()
-				checkError(writer.Error())
 				readerReport(&config, csvReader, file)
 				return
 			}

@@ -1131,7 +1131,7 @@ func UniqInts(list []int) []int {
 
 // checkOutputDirectory rejects directories whose removal could destroy the
 // working directory or a named input, including symbolic-link aliases.
-func checkOutputDirectory(outDir string, files []string) error {
+func checkOutputDirectory(outDir string, files []string, force bool) error {
 	outInfo, err := os.Stat(outDir)
 	if os.IsNotExist(err) {
 		// A not-yet-created component followed by ".." can still name an
@@ -1162,6 +1162,11 @@ func checkOutputDirectory(outDir string, files []string) error {
 	}
 	for _, file := range files {
 		if isStdin(file) {
+			if force {
+				if err := checkRedirectedInput(outDir); err != nil {
+					return err
+				}
+			}
 			continue
 		}
 		if contains, err := directoryContainsPath(outInfo, file); err != nil {
@@ -1171,6 +1176,28 @@ func checkOutputDirectory(outDir string, files []string) error {
 		}
 	}
 	return nil
+}
+
+// Redirected stdin has no portable pathname. Compare file identities before
+// forced removal, without traversing symlinks or scanning for pipes.
+func checkRedirectedInput(outDir string) error {
+	stdin, err := os.Stdin.Stat()
+	if err != nil || !stdin.Mode().IsRegular() {
+		return err
+	}
+	return filepath.WalkDir(outDir, func(path string, entry os.DirEntry, err error) error {
+		if err != nil || !entry.Type().IsRegular() {
+			return err
+		}
+		info, err := entry.Info()
+		if err != nil {
+			return err
+		}
+		if os.SameFile(stdin, info) {
+			return fmt.Errorf("output directory %q contains input redirected from %q", outDir, path)
+		}
+		return nil
+	})
 }
 
 // directoryContainsPath checks both lexical and resolved ancestors, protecting

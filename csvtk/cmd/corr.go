@@ -59,30 +59,8 @@ forwarded to stdout and correlations are written to stderr.`,
 		printPass := getFlagBool(cmd, "pass")
 		printLog := getFlagBool(cmd, "log")
 
-		outfh, err := xopen.Wopen(config.OutFile)
-		checkError(err)
-		defer closeOutput(outfh)
-		var reportOut io.Writer = outfh
-		if printPass {
-			reportOut = os.Stderr
-		}
-
-		outOpt := config.csvOutputOptions()
-
-		writer := newCSVOutputWriter(outfh, outOpt)
-		if config.OutTabs || config.Tabs {
-			if config.OutDelimiter == ',' {
-				writer.Comma = '\t'
-			} else {
-				writer.Comma = config.OutDelimiter
-			}
-		} else {
-			writer.Comma = config.OutDelimiter
-		}
-		defer func() {
-			writer.Flush()
-			checkError(writer.Error())
-		}()
+		writer := commandCSVWriter{config: config}
+		defer writer.close()
 
 		transform := func(x float64) float64 { return x }
 		if printLog {
@@ -160,7 +138,11 @@ forwarded to stdout and correlations are written to stderr.`,
 		}
 
 		readerReport(&config, csvReader, file)
-
+		var reportOut io.Writer = os.Stderr
+		if !printPass {
+			writer.open()
+			reportOut = writer.out
+		}
 		if !printIgnore {
 			for _, col := range data {
 				scaleCorrelationColumn(col)
@@ -189,7 +171,7 @@ forwarded to stdout and correlations are written to stderr.`,
 				}
 				checkError(err)
 				if !printPass {
-					config.flushOutput(outfh)
+					config.flushOutput(writer.out)
 				}
 			}
 		}

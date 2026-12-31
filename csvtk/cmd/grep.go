@@ -23,7 +23,6 @@ package cmd
 import (
 	"bytes"
 	"fmt"
-	"io"
 	"regexp"
 	"runtime"
 	"slices"
@@ -125,36 +124,14 @@ Attention:
 
 		fuzzyFields := getFlagBool(cmd, "fuzzy-fields")
 
-		var writer *csvOutputWriter
-		var outfhStd io.Writer
-		var outfhFile *xopen.Writer
-		var err error
-		isstdin := isStdin(config.OutFile)
-		outOpt := config.csvOutputOptions()
-		if isstdin {
-			outfhStd = colorable.NewColorableStdout()
-			writer = newCSVOutputWriter(outfhStd, outOpt)
+		writer := commandCSVWriter{config: config}
+		defer writer.close()
+		if isStdin(config.OutFile) {
+			writer.csv = newCSVOutputWriter(colorable.NewColorableStdout(), config.csvOutputOptions())
+			writer.csv.Comma = config.csvOutputDelimiter()
 		} else {
 			noHighlight = true
-			outfhFile, err = xopen.Wopen(config.OutFile)
-			checkError(err)
-			defer closeOutput(outfhFile)
-			writer = newCSVOutputWriter(outfhFile, outOpt)
 		}
-
-		if config.OutTabs || config.Tabs {
-			if config.OutDelimiter == ',' {
-				writer.Comma = '\t'
-			} else {
-				writer.Comma = config.OutDelimiter
-			}
-		} else {
-			writer.Comma = config.OutDelimiter
-		}
-		defer func() {
-			writer.Flush()
-			checkError(writer.Error())
-		}()
 
 		for _, file := range files {
 			csvReader, err := newCSVReaderByConfig(config, file)

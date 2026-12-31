@@ -118,26 +118,8 @@ Example:
 		fuzzyFields := getFlagBool(cmd, "fuzzy-fields")
 		ignoreCase := getFlagBool(cmd, "ignore-case")
 
-		outfh, err := xopen.Wopen(config.OutFile)
-		checkError(err)
-		defer closeOutput(outfh)
-
-		outOpt := config.csvOutputOptions()
-
-		writer := newCSVOutputWriter(outfh, outOpt)
-		if config.OutTabs || config.Tabs {
-			if config.OutDelimiter == ',' {
-				writer.Comma = '\t'
-			} else {
-				writer.Comma = config.OutDelimiter
-			}
-		} else {
-			writer.Comma = config.OutDelimiter
-		}
-		defer func() {
-			writer.Flush()
-			checkError(writer.Error())
-		}()
+		writer := commandCSVWriter{config: config}
+		defer writer.close()
 
 		key2data := make(map[string][][]string, 10000)
 		orders := make(map[string]int, 10000)
@@ -152,8 +134,6 @@ Example:
 					log.Warningf("csvtk fold: skipping empty input file: %s", file)
 				}
 
-				writer.Flush()
-				checkError(writer.Error())
 				readerReport(&config, csvReader, file)
 				return
 			}

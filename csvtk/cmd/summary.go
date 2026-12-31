@@ -173,26 +173,8 @@ Available operations:
 			needsHeader = needsHeader || len(dataSelections[i].names) > 0
 		}
 
-		outfh, err := xopen.Wopen(config.OutFile)
-		checkError(err)
-		defer closeOutput(outfh)
-
-		outOpt := config.csvOutputOptions()
-
-		writer := newCSVOutputWriter(outfh, outOpt)
-		if config.OutTabs || config.Tabs {
-			if config.OutDelimiter == ',' {
-				writer.Comma = '\t'
-			} else {
-				writer.Comma = config.OutDelimiter
-			}
-		} else {
-			writer.Comma = config.OutDelimiter
-		}
-		defer func() {
-			writer.Flush()
-			checkError(writer.Error())
-		}()
+		writer := commandCSVWriter{config: config}
+		defer writer.close()
 
 		file := files[0]
 		csvReader, err := newCSVReaderByConfig(config, file)
@@ -203,8 +185,6 @@ Available operations:
 					log.Warningf("csvtk summary: skipping empty input file: %s", file)
 				}
 
-				writer.Flush()
-				checkError(writer.Error())
 				readerReport(&config, csvReader, file)
 				return
 			}
