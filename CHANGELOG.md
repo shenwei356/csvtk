@@ -44,6 +44,8 @@
     - `csvtk mutate2/mutate3`:
         - fix the `%!s(<nil>)` output when an expression returns no value, for example when both operands of `??` are empty. The result is now an empty cell. Contributed by @Jetttyy777. [#380](https://github.com/shenwei356/csvtk/pull/380)
         - fix `--after` and `--before` incorrectly reporting a missing column when the expression does not reference it. For repeated column names, `--after` uses the last occurrence and `--before` uses the first. Contributed by @Jetttyy777. [#385](https://github.com/shenwei356/csvtk/pull/385)
+    - `csvtk fmtdate/mutate3`:
+        - fix named time zones such as `Asia/Shanghai` on Windows when Go is not installed. Contributed by @youssef061204. [#404](https://github.com/shenwei356/csvtk/pull/404)
     - `csvtk mutate3`:
         - speed up evaluation and reduce allocations when the same combination of input column types recurs across rows. Contributed by @moorereason. [#376](https://github.com/shenwei356/csvtk/pull/376)
         - speed up expressions that reference no columns, including constant expressions. Such expressions also work on rows containing numbers outside the supported numeric range. Contributed by @moorereason. [#393](https://github.com/shenwei356/csvtk/pull/393)

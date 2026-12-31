@@ -24,7 +24,6 @@ import (
 	"fmt"
 	"os"
 	"runtime"
-	_ "time/tzdata" // time zones for systems without a database, such as Windows
 
 	"github.com/spf13/cobra"
 )
