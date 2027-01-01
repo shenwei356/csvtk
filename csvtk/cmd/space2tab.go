@@ -51,13 +51,15 @@ Lines starting with the -C comment character are skipped.
 
 		lineBuf := getLineBuffer(cmd)
 
-		outfh, err := xopen.Wopen(config.OutFile)
-		checkError(err)
+		outfh := &textOutput{path: config.OutFile}
 		defer closeOutput(outfh)
 
 		comment := []byte(string(config.CommentChar))
 		for _, file := range files {
 			fh, err := xopen.Ropen(file)
+			if err == xopen.ErrNoContent {
+				continue
+			}
 			checkError(err)
 
 			scanner := lineBuf.scanner(fh)

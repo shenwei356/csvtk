@@ -26,7 +26,6 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/shenwei356/natsort"
 	"github.com/shenwei356/xopen"
 	"github.com/spf13/cobra"
 )
@@ -39,7 +38,9 @@ var long2matrix = &cobra.Command{
 	Short: "convert the long format to a matrix",
 	Long: `convert the long format to a matrix
 
-The matrix header is always written; -U/--delete-header is ignored.
+The matrix header is always written. The -U/--delete-header flag is ignored.
+Labels are sorted in natural order. Ties use the original spelling, so S01
+comes before S1.
 
 ` + numericFieldHelp + `
 
@@ -159,7 +160,7 @@ Output: a matrix with the same column and row names. E.g.,
 		for k := range mKeys {
 			keys = append(keys, k)
 		}
-		natsort.Sort(keys)
+		sortNaturalStrings(keys)
 
 		// header row
 		row := make([]string, 1, len(keys)+1)

@@ -109,3 +109,11 @@ func TestSpace2TabBufferSize(t *testing.T) {
 		}
 	}
 }
+
+func TestSpace2TabEmptyFile(t *testing.T) {
+	empty := writeAccuracyInput(t, "empty.txt", "")
+	input := writeAccuracyInput(t, "data.txt", "a b\n")
+	if out, _ := runAccuracyCLI(t, "space2tab", empty, input); out != "a\tb\n" {
+		t.Fatal(out)
+	}
+}

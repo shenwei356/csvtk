@@ -47,8 +47,7 @@ Only the first record of each input is inspected.
 
 		printFileName := getFlagBool(cmd, "file-name")
 
-		outfh, err := xopen.Wopen(config.OutFile)
-		checkError(err)
+		outfh := &textOutput{path: config.OutFile}
 		defer closeOutput(outfh)
 
 		for _, file := range files {

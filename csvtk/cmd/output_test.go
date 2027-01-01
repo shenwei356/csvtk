@@ -191,6 +191,11 @@ func TestSchemaErrorsPreserveOutput(t *testing.T) {
 	}{
 		{[]string{"add-header", "-n", "a"}, "1,2\n", "do not match"},
 		{[]string{"concat", "--original-file"}, "original_file,a\nx,1\n", "already has"},
+		{[]string{"pretty", "-r", "3"}, "a,b\n1,2\n", "alignment field"},
+		{[]string{"pretty", "-m", "missing"}, "a,b\n1,2\n", "alignment field"},
+		{[]string{"pretty", "-S", "bad"}, "a,b\n1,2\n", "style"},
+		{[]string{"csv2md", "-a", "l,l,l"}, "a,b\n1,2\n", "alignment"},
+		{[]string{"csv2html", "-W", "1,2,3"}, "a,b\n1,2\n", "widths"},
 		{[]string{"matrix2long"}, ",a,b\na,1,2\nc,3,4\n", "invalid matrix"},
 	} {
 		input := writeAccuracyInput(t, "in.csv", tc.input)

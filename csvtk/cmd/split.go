@@ -27,6 +27,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -60,6 +61,8 @@ Notes:
      Without -o, split files are written to the current directory.
   7. Generated output files must not overwrite an input file or the input file list.
   8. If no grouping columns match, split fails before clearing the output directory.
+     Inputs without CSV records leave existing results untouched.
+  9. The output prefix must be a filename prefix without path separators.
 
 `,
 	Run: func(cmd *cobra.Command, args []string) {
@@ -90,6 +93,9 @@ Notes:
 		bufGroupsSize := getFlagNonNegativeInt(cmd, "buf-groups")
 		gzipped := getFlagBool(cmd, "out-gzip")
 		outPrefix := getFlagString(cmd, "out-prefix")
+		if dir, _ := filepath.Split(outPrefix); dir != "" {
+			checkError(fmt.Errorf("output prefix must not contain a directory: %q", outPrefix))
+		}
 		subdirLen := getFlagNonNegativeInt(cmd, "prefix-as-subdir")
 		force := getFlagBool(cmd, "force")
 
@@ -140,20 +146,6 @@ Notes:
 		}
 
 		file := files[0]
-		csvReader, err := newCSVReaderByConfig(config, file)
-		checkError(err)
-
-		if nlines > 0 || nchunks > 0 {
-			csvReader.Read(ReadOption{FieldStr: "1-"})
-		} else {
-			csvReader.Read(ReadOption{
-				FieldStr:    fieldStr,
-				FuzzyFields: fuzzyFields,
-
-				DoNotAllowDuplicatedColumnName: true,
-			})
-		}
-
 		var outFilePrefix, outFileSuffix string
 		if isStdin(file) {
 			if config.OutTabs || config.Tabs {
@@ -169,15 +161,62 @@ Notes:
 			outFileSuffix = outFileSuffix + ".gz"
 		}
 
-		// Resolve selectors and read the first record before removing old results.
-		// All three split modes consume this stream exactly once.
-		records := func(yield func(Record) bool) {
-			record, ok := <-csvReader.Ch
-			checkError(record.Err)
-			if config.OutFile != "-" {
-				makeOutDir(outdir, force, "-o/--outfile", true)
+		if outPrefix != "" || cmd.Flags().Lookup("out-prefix").Changed {
+			outFilePrefix = outPrefix
+		} else {
+			outFilePrefix += "-"
+		}
+
+		maxKeyLength := 255 - len(outFilePrefix) - len(outFileSuffix)
+		required := 2 // A shortened key needs at least the marker and one hex digit.
+		if nlines > 0 {
+			required = 1
+		} else if nchunks > 0 {
+			required = len(strconv.Itoa(nchunks))
+		}
+		if maxKeyLength < required {
+			checkError(fmt.Errorf("output file prefix is too long"))
+		}
+
+		emptyInput := func() {
+			if config.Verbose {
+				log.Warningf("csvtk split: skipping empty input file: %s", file)
 			}
-			if !ok || !yield(record) {
+			if config.OutFile != "-" {
+				checkError(os.MkdirAll(outdir, 0777))
+			}
+		}
+		csvReader, err := newCSVReaderByConfig(config, file)
+		if err == xopen.ErrNoContent {
+			emptyInput()
+			return
+		}
+		checkError(err)
+
+		if nlines > 0 || nchunks > 0 {
+			csvReader.Read(ReadOption{FieldStr: "1-"})
+		} else {
+			csvReader.Read(ReadOption{
+				FieldStr:    fieldStr,
+				FuzzyFields: fuzzyFields,
+
+				DoNotAllowDuplicatedColumnName: true,
+			})
+		}
+
+		// Validate the schema before clearing old results, even on comment-only inputs.
+		first, ok := <-csvReader.Ch
+		checkError(first.Err)
+		if !ok {
+			readerReport(&config, csvReader, file)
+			emptyInput()
+			return
+		}
+		if config.OutFile != "-" {
+			makeOutDir(outdir, force, "-o/--out-file", true)
+		}
+		records := func(yield func(Record) bool) {
+			if !yield(first) {
 				return
 			}
 			for record := range csvReader.Ch {
@@ -186,12 +225,6 @@ Notes:
 					return
 				}
 			}
-		}
-
-		if outPrefix != "" || cmd.Flags().Lookup("out-prefix").Changed {
-			outFilePrefix = outPrefix
-		} else {
-			outFilePrefix += "-"
 		}
 
 		// Check each final filename too: a prefix or an existing link can alias
@@ -225,7 +258,6 @@ Notes:
 
 		groupFilenames := make(map[string]string)
 		usedFilenames := make(map[string]struct{})
-		maxKeyLength := 255 - len(outFilePrefix) - len(outFileSuffix)
 		outfile := func(key string) string {
 			name := groupFilenames[key]
 			if subdirLen == 0 {
@@ -259,9 +291,6 @@ Notes:
 			if _, exists := groupFilenames[key]; !exists {
 				base := encodeFilenameFields(record.Selected, ignoreCase)
 				if len(base) > maxKeyLength {
-					if maxKeyLength < 2 {
-						checkError(fmt.Errorf("output file prefix is too long for encoded key values"))
-					}
 					base = fmt.Sprintf("~%x", sha256.Sum256([]byte(key)))
 					if len(base) > maxKeyLength {
 						base = base[:maxKeyLength]

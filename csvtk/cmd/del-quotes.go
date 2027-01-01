@@ -51,8 +51,7 @@ Limitation:
 		}
 		runtime.GOMAXPROCS(config.NumCPUs)
 
-		outfh, err := xopen.Wopen(config.OutFile)
-		checkError(err)
+		outfh := &textOutput{path: config.OutFile}
 		defer closeOutput(outfh)
 
 		if config.Tabs {

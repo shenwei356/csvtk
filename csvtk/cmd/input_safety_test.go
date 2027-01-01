@@ -292,3 +292,13 @@ func TestAuxiliaryFiles(t *testing.T) {
 		}
 	}
 }
+
+func TestMissingParentOutputAlias(t *testing.T) {
+	input := writeAccuracyInput(t, "input.csv", "a,b\n1,2\n")
+	// filepath.Join would remove the missing component before the test.
+	output := filepath.Join(filepath.Dir(input), "new") + "/../input.csv"
+	assertInputError(t, "missing directory", "cut", "-f", "1", input, "-o", output)
+	if b, err := os.ReadFile(input); err != nil || string(b) != "a,b\n1,2\n" {
+		t.Fatalf("input changed: %q, %v", b, err)
+	}
+}

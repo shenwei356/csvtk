@@ -22,7 +22,7 @@ package cmd
 
 import (
 	"fmt"
-	"os"
+	"maps"
 	"runtime"
 	"slices"
 	"sort"
@@ -50,6 +50,8 @@ Notes:
   3. If flag -o/--out-file is not set (the default), the image is written to stdout.
      You can display the image by piping it to the "display" command from ImageMagick
      or redirect it to a file.
+  4. At least one point must remain after --skip-na filtering. Skipped rows
+     do not contribute category labels with --data-field-x-nominal.
 
 `,
 	Run: func(cmd *cobra.Command, args []string) {
@@ -110,18 +112,24 @@ Notes:
 			checkError(err)
 		}
 
+		// Filter before collecting categories so skipped rows leave no empty ticks.
+		if skipNA {
+			data = slices.DeleteFunc(data, func(d []string) bool {
+				_, skipX := naMap[strings.ToLower(d[0])]
+				_, skipY := naMap[strings.ToLower(d[1])]
+				return skipX || skipY
+			})
+		}
 		var xNominalValues []string
+		var positions map[string]int
 		if nominal {
-			// Collect unique values
-			xNominalValues = make([]string, 0, len(data)/4) // Assume a quarter of the data is unique
+			positions = make(map[string]int)
 			for _, d := range data {
-				i, found := slices.BinarySearch(xNominalValues, d[0])
-				if !found {
-					// 0 alloc insert slice trick https://go.dev/wiki/SliceTricks#insert
-					xNominalValues = append(xNominalValues, "")
-					copy(xNominalValues[i+1:], xNominalValues[i:])
-					xNominalValues[i] = d[0]
-				}
+				positions[d[0]] = 0
+			}
+			xNominalValues = slices.Sorted(maps.Keys(positions))
+			for i, label := range xNominalValues {
+				positions[label] = i
 			}
 		}
 
@@ -135,12 +143,6 @@ Notes:
 		var groupName string
 
 		for _, d := range data {
-			if skipNA {
-				if _, ok = naMap[strings.ToLower(d[0])]; ok {
-					continue
-				}
-			}
-
 			if !nominal {
 				// X is considered a coordinate
 				x, err = parseNumber(d[0])
@@ -153,23 +155,14 @@ Notes:
 				}
 			} else {
 				// X is considered a nominal value
-				x = float64(slices.Index(xNominalValues, d[0]))
+				x = float64(positions[d[0]])
 			}
-			yIndex := 0
-			if len(d) > 1 {
-				yIndex = 1
-				if skipNA {
-					if _, ok = naMap[strings.ToLower(d[1])]; ok {
-						continue
-					}
-				}
-			}
-			y, err = parseNumber(d[yIndex])
+			y, err = parseNumber(d[1])
 			if err != nil {
 				if len(headerRow) > 0 {
-					checkError(fmt.Errorf("fail to parse Y value: %s at column: %s. please choose the right column by flag --data-field-y", d[yIndex], headerRow[yIndex]))
+					checkError(fmt.Errorf("fail to parse Y value: %s at column: %s. please choose the right column by flag --data-field-y", d[1], headerRow[1]))
 				} else {
-					checkError(fmt.Errorf("fail to parse Y value: %s at column: %d. please choose the right column by flag --data-field-y", d[yIndex], fields[yIndex]))
+					checkError(fmt.Errorf("fail to parse Y value: %s at column: %d. please choose the right column by flag --data-field-y", d[1], fields[1]))
 				}
 			}
 
@@ -186,6 +179,10 @@ Notes:
 				groupOrderMap[groupName] = order
 				order++
 			}
+		}
+
+		if len(groups) == 0 {
+			checkError(fmt.Errorf("no numeric data to plot"))
 		}
 
 		p := plot.New()
@@ -321,19 +318,7 @@ Notes:
 
 		checkError(preparePlotAxes(p))
 
-		// Save image
-		if isStdin(config.OutFile) {
-			fh, err := p.WriterTo(plotConfig.width*vg.Inch,
-				plotConfig.height*vg.Inch,
-				plotConfig.format)
-			checkError(err)
-			_, err = fh.WriteTo(os.Stdout)
-			checkError(err)
-		} else {
-			checkError(p.Save(plotConfig.width*vg.Inch,
-				plotConfig.height*vg.Inch,
-				config.OutFile))
-		}
+		plotConfig.save(p, config.OutFile)
 	},
 }
 

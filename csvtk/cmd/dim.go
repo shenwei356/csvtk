@@ -55,8 +55,7 @@ With --cols, only the first record of each input is inspected.
 		rows := getFlagBool(cmd, "rows")
 		noFiles := getFlagBool(cmd, "no-files")
 
-		outfh, err := xopen.Wopen(config.OutFile)
-		checkError(err)
+		outfh := &textOutput{path: config.OutFile}
 		defer closeOutput(outfh)
 
 		var tbl *stable.Table
@@ -73,7 +72,7 @@ With --cols, only the first record of each input is inspected.
 			config.flushOutput(outfh)
 		} else {
 			tbl = stable.New()
-			tbl.HeaderWithFormat([]stable.Column{
+			_, err := tbl.HeaderWithFormat([]stable.Column{
 				{Header: "file"},
 				{Header: "num_cols", Align: stable.AlignRight, HumanizeNumbers: true},
 				{Header: "num_rows", Align: stable.AlignRight, HumanizeNumbers: true},

@@ -52,8 +52,7 @@ Only the first record of each input is inspected.
 			}
 		}
 
-		outfh, err := xopen.Wopen(config.OutFile)
-		checkError(err)
+		outfh := &textOutput{path: config.OutFile}
 		defer closeOutput(outfh)
 
 		for _, file := range files {

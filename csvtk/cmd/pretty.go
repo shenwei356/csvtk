@@ -55,7 +55,7 @@ How to:
          word is longer than the -W/--max-width, it will be split.
      1b. Text is aligned left (default), center (-m/--align-center)
          or right (-r/--align-right). Users can specify columns with column names,
-         field indexes or ranges.
+         field indexes or ranges. Each selector must match a column.
         Examples:
           -m A,B       # columns A and B
           -m 1,2       # 1st and 2nd columns
@@ -189,28 +189,8 @@ Styles:
 			checkError(fmt.Errorf("the value of flag -x/--wrap-delimiter should be a single Unicode character"))
 		}
 
-		outfh, err := xopen.Wopen(config.OutFile)
-		checkError(err)
+		outfh := &textOutput{path: config.OutFile}
 		defer closeOutput(outfh)
-
-		file := files[0]
-
-		csvReader, err := newCSVReaderByConfig(config, file)
-
-		if err != nil {
-			if err == xopen.ErrNoContent {
-				if config.Verbose {
-					log.Warningf("csvtk pretty: skipping empty input file: %s", file)
-				}
-				return
-			}
-			checkError(err)
-		}
-
-		csvReader.Read(ReadOption{
-			FieldStr:      "1-",
-			ShowRowNumber: config.ShowRowNumber,
-		})
 
 		styles := map[string]*stable.TableStyle{
 			"default": &stable.TableStyle{
@@ -241,7 +221,7 @@ Styles:
 			tbl.Multiline()
 		}
 
-		_, err = tbl.WrapDelimiter(wrapDelimiter)
+		_, err := tbl.WrapDelimiter(wrapDelimiter)
 		checkError(err)
 
 		if _style, ok := styles[strings.ToLower(style)]; ok {
@@ -266,12 +246,31 @@ Styles:
 			_bufRow = math.MaxUint
 		}
 
-		tbl.Writer(outfh, _bufRow)
+		checkError(tbl.Writer(outfh, _bufRow))
+
+		file := files[0]
+
+		csvReader, err := newCSVReaderByConfig(config, file)
+
+		if err != nil {
+			if err == xopen.ErrNoContent {
+				if config.Verbose {
+					log.Warningf("csvtk pretty: skipping empty input file: %s", file)
+				}
+				return
+			}
+			checkError(err)
+		}
+
+		csvReader.Read(ReadOption{
+			FieldStr:      "1-",
+			ShowRowNumber: config.ShowRowNumber,
+		})
 
 		checkFirstLine := true
 		var hasHeaderRow bool
 		var header []stable.Column
-		var negativeField = regexp.MustCompile(`^(-\d+)$`)
+		negativeField := regexp.MustCompile(`^-\d+$`)
 		for record := range csvReader.Ch {
 			if record.Err != nil {
 				checkError(record.Err)
@@ -346,49 +345,34 @@ Styles:
 					}
 				}
 
-				var _range []int
-
-				for _, col = range alignCenters {
-					if negativeField.MatchString(col) { // negatvie field
-						found := negativeField.FindAllStringSubmatch(col, -1)
-						f, _ := strconv.Atoi(found[0][1])
-						_range = []int{len(record.All) + 1 + f}
-					} else if reIntegerRange.MatchString(col) { // field range
-						_range = fieldRange(len(record.All), col)
-					} else { // colname
-						_range = colnames2fileds[col]
-					}
-					for _, i = range _range {
-						if i < 1 || i > len(record.All) {
-							checkError(fmt.Errorf("alignment field %q is out of range for %d columns", col, len(record.All)))
+				align := func(columns []string, alignment stable.Align) {
+					var selected []int
+					for _, col := range columns {
+						if negativeField.MatchString(col) {
+							f, err := strconv.Atoi(col)
+							checkError(err)
+							selected = []int{len(record.All) + 1 + f}
+						} else if reIntegerRange.MatchString(col) { // field range
+							selected = fieldRange(len(record.All), col)
+						} else { // colname
+							selected = colnames2fileds[col]
 						}
-						if config.ShowRowNumber {
-							i++
+						if len(selected) == 0 {
+							checkError(fmt.Errorf("alignment field %q not found", col))
 						}
-						header[i-1].Align = stable.AlignCenter
-					}
-				}
-
-				for _, col = range alignRights {
-					if negativeField.MatchString(col) { // negatvie field
-						found := negativeField.FindAllStringSubmatch(col, -1)
-						f, _ := strconv.Atoi(found[0][1])
-						_range = []int{len(record.All) + 1 + f}
-					} else if reIntegerRange.MatchString(col) { // field range
-						_range = fieldRange(len(record.All), col)
-					} else { // colname
-						_range = colnames2fileds[col]
-					}
-					for _, i = range _range {
-						if i < 1 || i > len(record.All) {
-							checkError(fmt.Errorf("alignment field %q is out of range for %d columns", col, len(record.All)))
+						for _, i := range selected {
+							if i < 1 || i > len(record.All) {
+								checkError(fmt.Errorf("alignment field %q is out of range for %d columns", col, len(record.All)))
+							}
+							if config.ShowRowNumber {
+								i++
+							}
+							header[i-1].Align = alignment
 						}
-						if config.ShowRowNumber {
-							i++
-						}
-						header[i-1].Align = stable.AlignRight
 					}
 				}
+				align(alignCenters, stable.AlignCenter)
+				align(alignRights, stable.AlignRight)
 
 				// Keep column formatting while suppressing header text and its separator.
 				if config.NoOutHeader {
@@ -396,20 +380,21 @@ Styles:
 						header[i].Header = ""
 					}
 				}
-				tbl.HeaderWithFormat(header)
+				_, err = tbl.HeaderWithFormat(header)
+				checkError(err)
 
 				if !hasHeaderRow {
-					tbl.AddRowStringSlice(record.Selected)
+					checkError(tbl.AddRowStringSlice(record.Selected))
 				}
 				config.flushOutput(outfh)
 
 				continue
 			}
 
-			tbl.AddRowStringSlice(record.Selected)
+			checkError(tbl.AddRowStringSlice(record.Selected))
 			config.flushOutput(outfh)
 		}
-		tbl.Flush()
+		checkError(tbl.FlushErr())
 
 		readerReport(&config, csvReader, file)
 	},

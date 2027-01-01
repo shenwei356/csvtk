@@ -1,6 +1,9 @@
 package cmd
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
 // fieldSelection keeps one field argument independent of other selections.
 // In particular, exclusions apply to this selection alone, not to joined flags.
@@ -13,7 +16,7 @@ type fieldSelection struct {
 
 // newFieldSelection parses syntax before any input or output is opened.
 func newFieldSelection(spec string) fieldSelection {
-	numbers, names, exclude, _, rangeEnds := parseFields(spec, ",", true, false)
+	numbers, names, exclude, _, rangeEnds := parseFields(strings.Split(spec, ","), true, false)
 	return fieldSelection{numbers: numbers, names: names, exclude: exclude, rangeEnds: rangeEnds}
 }
 

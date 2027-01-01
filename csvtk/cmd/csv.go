@@ -167,6 +167,7 @@ type ReadOption struct {
 	MaxRecords                     uint64 // Maximum valid records to emit, including header; 0 means unlimited.
 	FieldStr                       string
 	FieldStrSep                    string
+	FieldList                      []string // Already separated selectors, including names containing commas.
 	FuzzyFields                    bool
 	IgnoreFieldCase                bool
 	DoNotAllowDuplicatedColumnName bool
@@ -182,13 +183,16 @@ type ReadOption struct {
 // Callers must consume Ch to completion; use MaxRecords for prefix reads.
 func (csvReader *CSVReader) Read(opt ReadOption) {
 	go func() {
-		fieldStr := opt.FieldStr
-		if fieldStr == "" {
-			fieldStr = "1-"
-		}
-		fieldStrSep := opt.FieldStrSep
-		if fieldStrSep == "" {
-			fieldStrSep = ","
+		selectors := opt.FieldList
+		if len(selectors) == 0 {
+			spec, sep := opt.FieldStr, opt.FieldStrSep
+			if spec == "" {
+				spec = "1-"
+			}
+			if sep == "" {
+				sep = ","
+			}
+			selectors = strings.Split(spec, sep)
 		}
 		fuzzyFields := opt.FuzzyFields
 		ignoreFieldCase := opt.IgnoreFieldCase
@@ -207,7 +211,7 @@ func (csvReader *CSVReader) Read(opt ReadOption) {
 			close(csvReader.Ch)
 		}()
 
-		fields, colnames, negativeFields, needParseHeaderRow, rangeEnds := parseFields(fieldStr, fieldStrSep, csvReader.NoHeaderRow, !csvReader.quiet)
+		fields, colnames, negativeFields, needParseHeaderRow, rangeEnds := parseFields(selectors, csvReader.NoHeaderRow, !csvReader.quiet)
 		var fieldsMap map[int]struct{}
 
 		selectWithColnames := len(fields) == 0
@@ -577,8 +581,7 @@ func (csvReader *CSVReader) Read(opt ReadOption) {
 }
 
 func parseFields(
-	fieldsStr string,
-	fieldsStrSep string,
+	selectors []string,
 	noHeaderRow bool,
 	verbose bool,
 ) (
@@ -593,14 +596,11 @@ func parseFields(
 	var parseHeaderRow bool
 	var negativeFields bool
 	var rangeEnds map[int]int // Range position to inclusive end, or zero for an open range.
-	if strings.Split(fieldsStr, fieldsStrSep)[0] == "" {
-		checkError(fmt.Errorf("the first field should not be empty: %s", fieldsStr))
+	if len(selectors) == 0 || selectors[0] == "" {
+		checkError(fmt.Errorf("the first field should not be empty"))
 	}
-	firstField := reFields.FindAllStringSubmatch(strings.Split(fieldsStr, fieldsStrSep)[0], -1)[0][1]
-	if reIntegers.MatchString(firstField) {
-		fields = []int{}
-		fieldsStrs := strings.Split(fieldsStr, fieldsStrSep)
-		for _, s := range fieldsStrs {
+	if reIntegers.MatchString(selectors[0]) {
+		for _, s := range selectors {
 			found := reIntegerRange.FindAllStringSubmatch(s, -1)
 			if len(found) > 0 { // field range
 				start, err := strconv.Atoi(found[0][1])
@@ -667,10 +667,10 @@ func parseFields(
 			parseHeaderRow = true
 		}
 	} else {
-		colnames = strings.Split(fieldsStr, fieldsStrSep)
+		colnames = selectors
 		for i, f := range colnames {
 			if f == "" {
-				checkError(fmt.Errorf(`%s filed should not be empty: %s`, nth(i+1), fieldsStr))
+				checkError(fmt.Errorf(`%s field should not be empty`, nth(i+1)))
 			} else if f[0] == '-' {
 				negativeFields = true
 			} else {

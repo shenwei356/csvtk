@@ -25,7 +25,6 @@ import (
 	"runtime"
 	"sort"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/expr-lang/expr"
@@ -163,11 +162,6 @@ func doMutate3(config Config, opts mutate3Opts) {
 	opts.ExprStr = normalized
 
 	hasReferences := len(fs) > 0
-	varSep := "__sep__"
-	fieldStr := "1"
-	if hasReferences {
-		fieldStr = strings.Join(fs, varSep)
-	}
 
 	hasNullCoalescence := reNullCoalescence.MatchString(opts.ExprStr)
 
@@ -210,8 +204,8 @@ func doMutate3(config Config, opts mutate3Opts) {
 		}
 
 		csvReader.Read(ReadOption{
-			FieldStr:    fieldStr,
-			FieldStrSep: varSep,
+			FieldStr:    "1",
+			FieldList:   fs,
 			FuzzyFields: fuzzyFields,
 
 			DoNotAllowDuplicatedColumnName: true,

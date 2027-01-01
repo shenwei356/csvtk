@@ -647,3 +647,19 @@ func TestSplitSymlinkParent(t *testing.T) {
 		t.Fatalf("changed unrelated file: %s %v", b, err)
 	}
 }
+
+func TestSplitBeforeRemoval(t *testing.T) {
+	old := writeAccuracyInput(t, "old.csv", "old")
+	dir := filepath.Dir(old)
+	data := writeAccuracyInput(t, "input.csv", "k,v\nx,1\n")
+	for _, prefix := range []string{"../outside/", strings.Repeat("x", 253)} {
+		assertInputError(t, "prefix", "split", "--force", "-o", dir, "-p", prefix, data)
+	}
+	for _, content := range []string{"", "# no rows\n"} {
+		input := writeAccuracyInput(t, "in.csv", content)
+		runAccuracyCLI(t, "split", "--force", "-o", dir, "-f", "missing", input)
+	}
+	if b, err := os.ReadFile(old); err != nil || string(b) != "old" {
+		t.Fatalf("prior results changed: %q, %v", b, err)
+	}
+}

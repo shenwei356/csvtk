@@ -67,3 +67,11 @@ func TestCombCountOverflow(t *testing.T) {
 		t.Fatalf("output changed before first combination: %q, %v", got, err)
 	}
 }
+
+func TestCombEmptyFile(t *testing.T) {
+	empty := writeAccuracyInput(t, "empty.csv", "")
+	input := writeAccuracyInput(t, "input.csv", "a,b\nx,y\n")
+	if out, _ := runAccuracyCLI(t, "comb", "-n", "2", empty, input); out != "x,y\n" {
+		t.Fatal(out)
+	}
+}

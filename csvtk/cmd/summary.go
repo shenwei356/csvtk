@@ -50,10 +50,12 @@ var summaryCmd = &cobra.Command{
 
 Attention:
 
-  1. Group and data selectors are resolved independently. They must not overlap.
+  1. Group and data selectors are resolved independently. Each selector must
+     match at least one column. Group and data columns must not overlap.
   2. Field ranges are supported, e.g., "-f 2-5:sum".
   3. The default operation is count, e.g., "-f 1-2" is equivalent to "-f 1-2:count".
-  4. Counts, extrema, first and last use constant space per group and field.
+  4. Counts, extrema, first, last, sum, mean and prod use constant space per
+     group and field. Sum and mean use compensated floating-point addition.
      Unique operations retain distinct values. Other operations may retain all values.
   5. The same input and --rand-seed give reproducible results for the rand operation.
   6. uniq, unique, and collapse warn once if an input value contains the list
@@ -205,6 +207,9 @@ Available operations:
 
 				if groupsStr != "" {
 					fieldsG = groupSelection.resolve(record.All, false)
+					if len(fieldsG) == 0 {
+						checkError(fmt.Errorf("no group fields matched: %s", groupsStr))
+					}
 				}
 				groupValues = make([]string, len(fieldsG))
 				groupFields := make(map[int]struct{}, len(fieldsG))
@@ -213,7 +218,11 @@ Available operations:
 				}
 				var expandedStats [][]string
 				for i, selection := range dataSelections {
-					for _, f := range selection.resolve(record.All, false) {
+					fields := selection.resolve(record.All, false)
+					if len(fields) == 0 {
+						checkError(fmt.Errorf("no data fields matched: %s", fieldsStrsD[i]))
+					}
+					for _, f := range fields {
 						if _, overlap := groupFields[f]; overlap {
 							checkError(fmt.Errorf("duplicated field in group field and data field: %d", f))
 						}
@@ -222,9 +231,6 @@ Available operations:
 					}
 				}
 				statsList = expandedStats
-				if len(fieldsD) == 0 {
-					checkError(fmt.Errorf("no data fields matched"))
-				}
 				checkError(validateSummaryNames(names, len(statsList)))
 
 				for i, f := range fieldsD {
@@ -245,6 +251,10 @@ Available operations:
 							plan.distinct = true
 						case "countn":
 							plan.numeric = true
+						case "sum", "mean":
+							plan.numeric, plan.sum = true, true
+						case "prod":
+							plan.numeric, plan.product = true, true
 						case "min", "argmin":
 							plan.numeric, plan.minimum = true, true
 						case "max", "argmax":
@@ -353,6 +363,7 @@ type summaryPlan struct {
 	field                                        int
 	first, last, text, distinct                  bool
 	numeric, minimum, maximum, values, keepOrder bool
+	sum, product                                 bool
 }
 
 type summaryExtreme struct {
@@ -370,11 +381,23 @@ type summaryColumn struct {
 	minimum, maximum summaryExtreme
 	values, sorted   []float64
 	scientific       byte
+	total            summaryTotal
+	product          float64
 }
 
 func (c *summaryColumn) add(text string, p summaryPlan, ignore bool) {
 	c.count++
-	if p.first && c.count == 1 {
+	// encoding/csv fields share the entire row. Copy only retained text.
+	keepFirst := p.first && c.count == 1
+	keepDistinct := false
+	if p.distinct {
+		_, exists := c.unique[text]
+		keepDistinct = !exists
+	}
+	if keepFirst || p.last || p.text || keepDistinct {
+		text = strings.Clone(text)
+	}
+	if keepFirst {
 		c.first = text
 	}
 	if p.last {
@@ -383,7 +406,7 @@ func (c *summaryColumn) add(text string, p summaryPlan, ignore bool) {
 	if p.text {
 		c.text = append(c.text, text)
 	}
-	if p.distinct {
+	if keepDistinct {
 		if c.unique == nil {
 			c.unique = make(map[string]struct{})
 		}
@@ -401,11 +424,20 @@ func (c *summaryColumn) add(text string, p summaryPlan, ignore bool) {
 	}
 	checkError(err)
 	c.countn++
+	if p.sum {
+		c.total.add(v)
+	}
+	if p.product {
+		if c.countn == 1 {
+			c.product = 1
+		}
+		c.product *= v
+	}
 	if p.minimum && (c.countn == 1 || compareNumbers(text, c.minimum.text, v, c.minimum.value) < 0) {
-		c.minimum = summaryExtreme{v, text, c.countn}
+		c.minimum = newSummaryExtreme(v, text, c.countn)
 	}
 	if p.maximum && (c.countn == 1 || compareNumbers(text, c.maximum.text, v, c.maximum.value) > 0) {
-		c.maximum = summaryExtreme{v, text, c.countn}
+		c.maximum = newSummaryExtreme(v, text, c.countn)
 	}
 	if p.values {
 		c.values = append(c.values, v)
@@ -426,6 +458,20 @@ func (c *summaryColumn) result(op string, keepOrder bool, format, decimal, sep s
 		return strconv.Itoa(c.count)
 	case "countn":
 		return strconv.Itoa(c.countn)
+	case "sum", "mean":
+		if c.countn == 0 {
+			return "NaN"
+		}
+		total := c.total.sum + c.total.correction
+		if op == "mean" {
+			total /= float64(c.countn)
+		}
+		return fmt.Sprintf(format, math.Ldexp(total, c.total.shift))
+	case "prod":
+		if c.countn == 0 {
+			return fmt.Sprintf(format, 1.0)
+		}
+		return fmt.Sprintf(format, c.product)
 	case "first":
 		return c.first
 	case "last":
@@ -460,7 +506,7 @@ func (c *summaryColumn) result(op string, keepOrder bool, format, decimal, sep s
 	case "q1", "q2", "q3", "median":
 		if c.sorted == nil {
 			c.sorted = c.values
-			// Even sums and products can change after floating-point reordering.
+			// Preserve the input order for statistics that still use the sample.
 			if keepOrder {
 				c.sorted = slices.Clone(c.values)
 			}
@@ -477,14 +523,6 @@ var allStatsList []string
 
 func init() {
 	allStats = make(map[string]func([]float64) float64)
-	allStats["sum"] = func(s []float64) float64 {
-		if len(s) == 0 {
-			return math.NaN()
-		}
-		return floats.Sum(s)
-	}
-	allStats["prod"] = floats.Prod
-	allStats["mean"] = scaledStatistic(stat.Mean, 1, 0)
 	allStats["stdev"] = scaledStatistic(stat.StdDev, 1, 0x1p-511)
 	allStats["entropy"] = entropy
 	allStats["variance"] = scaledStatistic(stat.Variance, 2, 0)
@@ -513,7 +551,7 @@ func init() {
 		return percentileValue(s, 0.75)
 	}
 
-	allStatsList = []string{"count", "countn", "min", "max", "argmin", "argmax", "first", "last", "rand", "unique", "uniq", "countunique", "countuniq", "collapse"}
+	allStatsList = []string{"count", "countn", "sum", "mean", "prod", "min", "max", "argmin", "argmax", "first", "last", "rand", "unique", "uniq", "countunique", "countuniq", "collapse"}
 	for k := range allStats {
 		allStatsList = append(allStatsList, k)
 	}
@@ -641,4 +679,40 @@ func percentileValue(sorted []float64, percentile float64) float64 {
 	}
 	// This form also preserves equal subnormal values without underflow.
 	return left + weight*(right-left)
+}
+
+// Original digits are only needed when an integer tie could be inexact.
+func newSummaryExtreme(value float64, text string, position int) summaryExtreme {
+	e := summaryExtreme{value: value, position: position}
+	if math.Abs(value) >= 1<<53 {
+		e.text = strings.Clone(text)
+	}
+	return e
+}
+
+// summaryTotal keeps the Neumaier correction in the same power-of-two
+// units as the running sum. Restore the scale after division for means.
+type summaryTotal struct {
+	sum, correction float64
+	shift           int
+}
+
+func (t *summaryTotal) add(x float64) {
+	if t.shift != 0 {
+		x = math.Ldexp(x, -t.shift)
+	}
+	sum := t.sum + x
+	if math.IsInf(sum, 0) {
+		t.sum *= 0.5
+		t.correction *= 0.5
+		x *= 0.5
+		t.shift++
+		sum = t.sum + x
+	}
+	if math.Abs(t.sum) >= math.Abs(x) {
+		t.correction += (t.sum - sum) + x
+	} else {
+		t.correction += (x - sum) + t.sum
+	}
+	t.sum = sum
 }

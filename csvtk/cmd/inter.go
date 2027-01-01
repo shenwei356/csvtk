@@ -31,9 +31,9 @@ import (
 
 // interRow holds the first file's selected fields and the current input's match state.
 type interRow struct {
-	key    string
-	fields []string
-	seen   bool
+	key      string
+	original string // Last spelling of a case-insensitive key, encoded without unrelated fields.
+	seen     bool
 }
 
 // interCmd represents the inter command
@@ -116,12 +116,13 @@ Attention:
 				index, exists := rowIndex[key]
 
 				if firstFile {
-					if exists {
-						// Keep the key's position and the last occurrence's fields.
-						rows[index].fields = record.Selected
-					} else {
-						rowIndex[key] = len(rows)
-						rows = append(rows, interRow{key: key, fields: record.Selected})
+					if !exists {
+						index = len(rows)
+						rowIndex[key] = index
+						rows = append(rows, interRow{key: key})
+					}
+					if ignoreCase {
+						rows[index].original = encodeFields(record.Selected, false)
 					}
 					continue
 				}
@@ -175,7 +176,11 @@ Attention:
 			checkError(writer.Write(selectedColnames))
 		}
 		for _, row := range rows {
-			checkError(writer.Write(row.fields))
+			key := row.key
+			if ignoreCase {
+				key = row.original
+			}
+			checkError(writer.Write(decodeFields(key)))
 		}
 
 	},

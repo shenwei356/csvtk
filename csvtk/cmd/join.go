@@ -139,39 +139,37 @@ Attention:
 			keys = make(map[string]bool)
 			expectedKeyFields := 0
 			for i, file := range files {
-				_, fields, _, headerRow, data, err := parseCSVfile(cmd, config,
-					file, allFields[i], fuzzyFields, false, true)
-
-				if err != nil {
-					if err == xopen.ErrNoContent {
-						if config.Verbose {
-							log.Warningf("csvtk join: skipping empty input file: %s", file)
-						}
-						continue
-					}
-					checkError(err)
-				}
-				if len(data) == 0 && len(headerRow) == 0 {
+				// Only retain distinct keys on the discovery pass. The second
+				// pass loads full rows and reports skipped records and warnings.
+				pass := config
+				pass.Verbose = false
+				reader, err := newCSVReaderByConfig(pass, file)
+				if err == xopen.ErrNoContent {
 					continue
 				}
-				checkError(validateJoinKeyFields(fields))
-				if expectedKeyFields == 0 {
-					expectedKeyFields = len(fields)
-				} else if len(fields) != expectedKeyFields {
-					checkError(fmt.Errorf("number of join key fields differs between files: %d and %d", expectedKeyFields, len(fields)))
-				}
-
-				var ok bool
-				for _, record := range data {
-					items = make([]string, len(fields))
-					for i, f := range fields {
-						items[i] = record[f-1]
+				checkError(err)
+				reader.Read(ReadOption{FieldStr: allFields[i], FuzzyFields: fuzzyFields, DoNotAllowDuplicatedColumnName: true})
+				first := true
+				for record := range reader.Ch {
+					checkError(record.Err)
+					if first {
+						first = false
+						checkError(validateJoinKeyFields(record.Fields))
+						if expectedKeyFields == 0 {
+							expectedKeyFields = len(record.Fields)
+						} else if len(record.Fields) != expectedKeyFields {
+							checkError(fmt.Errorf("number of join key fields differs between files: %d and %d", expectedKeyFields, len(record.Fields)))
+						}
+						if record.IsHeaderRow {
+							continue
+						}
 					}
+					items := record.Selected
 					if ignoreNull && hasEmptyField(items) {
 						continue
 					}
 					key = encodeFields(items, ignoreCase)
-					if _, ok = keys[key]; ok {
+					if _, ok := keys[key]; ok {
 						continue
 					}
 					keys[key] = false

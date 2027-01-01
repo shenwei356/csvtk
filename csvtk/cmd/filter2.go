@@ -25,7 +25,6 @@ import (
 	"regexp"
 	"runtime"
 	"strconv"
-	"strings"
 	"unicode/utf8"
 
 	"github.com/casbin/govaluate"
@@ -115,9 +114,6 @@ References elsewhere still use numeric conversion unless -s is set.
 		filterStr, fs := normalizeExpressionReferences(filterStr)
 		filterStr, references, hasLengthCall := markTextReferences(filterStr)
 
-		varSep := "__sep__"
-		fieldStr := strings.Join(fs, varSep)
-
 		// ------------------------------------------------------
 
 		// custom functions
@@ -179,8 +175,7 @@ References elsewhere still use numeric conversion unless -s is set.
 			}
 
 			csvReader.Read(ReadOption{
-				FieldStr:      fieldStr,
-				FieldStrSep:   varSep,
+				FieldList:     fs,
 				FuzzyFields:   fuzzyFields,
 				ShowRowNumber: showRowNumber,
 

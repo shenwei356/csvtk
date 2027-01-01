@@ -23,12 +23,16 @@ package cmd
 import (
 	"fmt"
 	"math"
+	"os"
+	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/spf13/cobra"
 	"gonum.org/v1/plot"
 	"gonum.org/v1/plot/vg"
+	"gonum.org/v1/plot/vg/draw"
 )
 
 // plotCmd represents the seq command
@@ -243,4 +247,36 @@ func preparePlotAxes(p *plot.Plot) error {
 		}
 	}
 	return nil
+}
+
+// Gonum opens the output before checking the extension. Validate it first.
+func validateImagePath(path string) error {
+	format := strings.TrimPrefix(strings.ToLower(filepath.Ext(path)), ".")
+	if !slices.Contains(draw.Formats(), format) {
+		return fmt.Errorf("unsupported format: %q", format)
+	}
+	return nil
+}
+
+func makeImageDir(path string) error {
+	// Preserve symlink traversal when the original path contains "..".
+	dir, _ := filepath.Split(path)
+	if dir == "" {
+		return nil
+	}
+	return os.MkdirAll(dir, 0755)
+}
+
+func (config *plotConfigs) save(p *plot.Plot, path string) {
+	w, h := config.width*vg.Inch, config.height*vg.Inch
+	if isStdin(path) {
+		fh, err := p.WriterTo(w, h, config.format)
+		checkError(err)
+		_, err = fh.WriteTo(os.Stdout)
+		checkError(err)
+		return
+	}
+	checkError(validateImagePath(path))
+	checkError(makeImageDir(path))
+	checkError(p.Save(w, h, path))
 }

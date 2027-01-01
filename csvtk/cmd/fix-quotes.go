@@ -85,11 +85,13 @@ Limitation:
 
 		lineBuf := getLineBuffer(cmd)
 
-		outfh, err := xopen.Wopen(config.OutFile)
-		checkError(err)
+		outfh := &textOutput{path: config.OutFile}
 		defer closeOutput(outfh)
 
 		fh, err := xopen.Ropen(files[0])
+		if err == xopen.ErrNoContent {
+			return
+		}
 		checkError(err)
 		defer func() {
 			checkError(fh.Close())

@@ -21,7 +21,11 @@
 package cmd
 
 import (
+	"bytes"
+	"encoding/xml"
 	"fmt"
+	"io"
+	"os"
 	"runtime"
 	"sort"
 	"strings"
@@ -75,6 +79,8 @@ from generated sheets. Merged cells and multi-row headers have limited support.
 			checkError(fmt.Errorf("flag -f (--fields) needed"))
 		}
 
+		inputInfo, err := os.Stat(files[0])
+		checkError(err)
 		xlsx, err := excelize.OpenFile(files[0])
 		checkError(err)
 		defer func() { checkError(xlsx.Close()) }()
@@ -122,17 +128,13 @@ from generated sheets. Merged cells and multi-row headers have limited support.
 		}
 		hasHeader := !config.NoHeaderRow || len(selection.names) > 0
 
-		var key string
-		var ok bool
-
-		keysMap := make(map[string]struct{}, 10)
+		groupRows := make(map[string][]int)
 		keysList := make([]string, 0, 10)
 		keySheetNames := make(map[string]string, 10)
 		usedSheetNames := make(map[string]struct{}, len(sheets))
 		for _, name := range sheets {
 			usedSheetNames[name] = struct{}{}
 		}
-		Keys2RowIndex := make(map[string]map[int]struct{}, 10)
 		// Include explicit trailing empty records in both grouping and row removal.
 		rows, nFields, err := readSheetRows(xlsx, sheetName, rawValues)
 		checkError(err)
@@ -178,11 +180,13 @@ from generated sheets. Merged cells and multi-row headers have limited support.
 				}
 			}
 
-			key = encodeFields(items, ignoreCase)
+			key := encodeFields(items, ignoreCase)
 
-			if _, ok = keysMap[key]; !ok {
+			if _, ok := groupRows[key]; !ok {
 				keysList = append(keysList, key)
-				keysMap[key] = struct{}{}
+				if hasHeader && !config.NoOutHeader {
+					groupRows[key] = append(groupRows[key], 0)
+				}
 				label := strings.Join(items, "-")
 				if ignoreCase {
 					label = strings.ToLower(label)
@@ -190,29 +194,41 @@ from generated sheets. Merged cells and multi-row headers have limited support.
 				keySheetNames[key] = uniqueSheetName(label, usedSheetNames)
 			}
 
-			if _, ok = Keys2RowIndex[key]; !ok {
-				Keys2RowIndex[key] = make(map[int]struct{}, 10)
-			}
-			Keys2RowIndex[key][rowIndex] = struct{}{}
+			groupRows[key] = append(groupRows[key], rowIndex)
 		}
 
 		from, err := xlsx.GetSheetIndex(sheetName)
 		checkError(err)
-
+		// Avoid copying the full sheet and deleting rows one at a time
+		// when a plain table can be rebuilt directly in source row order.
+		var panes excelize.Panes
+		plain := false
+		if len(keysList) > 1 {
+			hasPane := false
+			if plainSharedStrings(xlsx) {
+				hasPane, plain = scanWorksheetXML(xlsx, sheetName, inputInfo, plainWorksheet)
+			}
+			if plain && hasPane {
+				panes, err = xlsx.GetPanes(sheetName)
+				checkError(err)
+			}
+		}
 		for _, key := range keysList {
 			name := keySheetNames[key]
-			// https://github.com/qax-os/excelize/issues/1617
 			to, err := xlsx.NewSheet(name)
 			checkError(err)
+			indices := groupRows[key]
+			if plain {
+				copyPlainRows(xlsx, sheetName, name, rows, indices, nFields, panes)
+				continue
+			}
 			checkError(xlsx.CopySheet(from, to))
-
 			for i := len(rows) - 1; i >= 0; i-- {
-				if i == 0 && hasHeader && !config.NoOutHeader {
+				if len(indices) > 0 && indices[len(indices)-1] == i {
+					indices = indices[:len(indices)-1]
 					continue
 				}
-				if _, ok = Keys2RowIndex[key][i]; !ok {
-					checkError(xlsx.RemoveRow(name, i+1))
-				}
+				checkError(xlsx.RemoveRow(name, i+1))
 			}
 		}
 		if config.Verbose {
@@ -281,4 +297,100 @@ func init() {
 	splitXlsxCmd.Flags().StringP("sheet-name", "n", "", "source sheet name")
 	splitXlsxCmd.Flags().BoolP("list-sheets", "a", false, "list all sheets")
 	splitXlsxCmd.Flags().IntP("sheet-index", "N", 1, "source sheet position (1-based)")
+}
+
+// Rich text and Excel escapes need the original shared string entries.
+// Fall back as well when the shared string table was spilled to disk.
+func plainSharedStrings(book *excelize.File) bool {
+	part, ok := book.Pkg.Load("xl/sharedStrings.xml")
+	if !ok {
+		return false
+	}
+	data := part.([]byte)
+	return !bytes.Contains(data, []byte("<r")) && !bytes.Contains(data, []byte(":r>")) && !xlsxEscape.Match(data)
+}
+
+// Only rebuild plain worksheets with default geometry and optional frozen
+// panes. Formulas, styles, merges and other metadata require CopySheet.
+func plainWorksheet(r io.Reader) (hasPane, ok bool) {
+	d := xml.NewDecoder(r)
+	seenView := false
+	seenData := false
+	for {
+		token, err := d.Token()
+		if err != nil {
+			return hasPane, err == io.EOF && seenData
+		}
+		start, ok := token.(xml.StartElement)
+		if !ok {
+			continue
+		}
+		switch start.Name.Local {
+		case "worksheet", "dimension", "sheetViews", "v":
+		case "sheetData":
+			seenData = true
+		case "sheetFormatPr":
+			for _, a := range start.Attr {
+				if a.Name.Local != "defaultRowHeight" || a.Value != "15" {
+					return false, false
+				}
+			}
+		case "sheetView":
+			if seenView {
+				return false, false
+			}
+			seenView = true
+			for _, a := range start.Attr {
+				if a.Name.Local != "tabSelected" && a.Name.Local != "workbookViewId" {
+					return false, false
+				}
+			}
+		case "pane":
+			hasPane = true
+		case "row", "c":
+			for _, a := range start.Attr {
+				if a.Name.Local == "r" || (a.Name.Local == "t" && (a.Value == "s" || a.Value == "n")) {
+					continue
+				}
+				return false, false
+			}
+		default:
+			return false, false
+		}
+	}
+}
+
+// Copy explicit empty string cells too, even when Rows.Columns trimmed them.
+func copyPlainRows(book *excelize.File, source, dest string, rows [][]string, indices []int, width int, panes excelize.Panes) {
+	if panes.Freeze || panes.Split {
+		checkError(book.SetPanes(dest, &panes))
+	}
+	for i, index := range indices {
+		for j := range width {
+			from, err := excelize.CoordinatesToCellName(j+1, index+1)
+			checkError(err)
+			kind, err := book.GetCellType(source, from)
+			checkError(err)
+			value := ""
+			if j < len(rows[index]) {
+				value = rows[index][j]
+			}
+			if value == "" && kind != excelize.CellTypeSharedString {
+				continue
+			}
+			to, err := excelize.CoordinatesToCellName(j+1, i+1)
+			checkError(err)
+			if kind == excelize.CellTypeSharedString {
+				checkError(book.SetCellStr(dest, to, value))
+			} else {
+				// Retain numeric precision without a float64 round trip.
+				raw, err := book.GetCellValue(source, from, excelize.Options{RawCellValue: true})
+				checkError(err)
+				checkError(book.SetCellDefault(dest, to, raw))
+			}
+		}
+	}
+	last, err := excelize.CoordinatesToCellName(width, len(indices))
+	checkError(err)
+	checkError(book.SetSheetDimension(dest, "A1:"+last))
 }

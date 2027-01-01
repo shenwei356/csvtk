@@ -72,8 +72,7 @@ Attention:
 			}
 		}
 
-		outfh, err := xopen.Wopen(config.OutFile)
-		checkError(err)
+		outfh := &textOutput{path: config.OutFile}
 		defer closeOutput(outfh)
 
 		file := files[0]
@@ -199,7 +198,8 @@ Attention:
 			}
 			tbl.AddRow(record2...)
 		}
-		outfh.Write(tbl.Bytes())
+		_, err = outfh.Write(tbl.Bytes())
+		checkError(err)
 
 		readerReport(&config, csvReader, file)
 	},

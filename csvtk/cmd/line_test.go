@@ -28,3 +28,11 @@ func TestLineNominalTicks(t *testing.T) {
 		}
 	}
 }
+
+func TestLineNominalSkipNA(t *testing.T) {
+	input := writeAccuracyInput(t, "line.csv", "x,y\nC,1\nB,NA\nA,3\n")
+	out, _ := runAccuracyCLI(t, "plot", "line", "-x", "1", "-y", "2", "--skip-na", "--data-field-x-nominal", "--format", "svg", input)
+	if strings.Contains(out, ">B</text>") || !strings.Contains(out, ">A</text>") || !strings.Contains(out, ">C</text>") {
+		t.Fatal("unexpected category labels")
+	}
+}

@@ -26,6 +26,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"time"
 
 	"github.com/botond-sipos/thist"
@@ -46,6 +47,7 @@ Notes:
   2. No histogram is written when there are no finite numeric values.
   3. The image path must differ from input files, the input file list, and -o.
   4. Non-numeric values are skipped.
+  5. With -O, each report saves an image, including reports printed with -y.
 
 ` + numericFieldHelp + `
 `,
@@ -70,6 +72,7 @@ Notes:
 			if !isStdin(config.OutFile) {
 				checkError(checkWatchOutputPaths(config.OutFile, printPdf))
 			}
+			checkError(validateImagePath(printPdf))
 		}
 		printDump := getFlagBool(cmd, "dump")
 		printLog := getFlagBool(cmd, "log")
@@ -91,11 +94,23 @@ Notes:
 		}
 		h := thist.NewHist([]float64{}, printField, binMode, printBins, true)
 
+		report := func() {
+			if printDump {
+				_, err := os.Stderr.WriteString(h.Dump())
+				checkError(err)
+			} else if !printQuiet {
+				_, err := os.Stderr.WriteString(thist.ClearScreenString() + h.Draw())
+				checkError(err)
+			}
+			writer.flush()
+			if printPdf != "" {
+				checkError(saveWatchImage(h, printPdf))
+			}
+		}
+
 		transform := func(x float64) float64 { return x }
 		if printLog {
-			transform = func(x float64) float64 {
-				return math.Log10(x + 1)
-			}
+			transform = log10p1
 		}
 
 		var count int
@@ -156,18 +171,7 @@ Notes:
 				h.Update(p)
 
 				if printFreq > 0 && count%printFreq == 0 {
-					if printDump {
-						os.Stderr.Write([]byte(h.Dump()))
-					} else {
-						if !printQuiet {
-							os.Stderr.Write([]byte(thist.ClearScreenString()))
-							os.Stderr.Write([]byte(h.Draw()))
-						}
-						if printPdf != "" {
-							h.SaveImage(printPdf)
-						}
-					}
-					writer.flush()
+					report()
 					if printReset {
 						h = thist.NewHist([]float64{}, printField, binMode, printBins, true)
 					}
@@ -178,20 +182,27 @@ Notes:
 
 		// Empty inputs and inputs without usable numbers have no histogram.
 		if h.DataCount > 0 && (printFreq < 0 || count%printFreq != 0) {
-			if printDump {
-				os.Stderr.Write([]byte(h.Dump()))
-			} else {
-				if !printQuiet {
-					os.Stderr.Write([]byte(thist.ClearScreenString()))
-					os.Stderr.Write([]byte(h.Draw()))
-				}
-			}
-			writer.flush()
-			if printPdf != "" {
-				h.SaveImage(printPdf)
-			}
+			report()
 		}
 	},
+}
+
+// thist panics with the error returned by plot.Save.
+func saveWatchImage(h *thist.Hist, path string) (err error) {
+	if err = makeImageDir(path); err != nil {
+		return err
+	}
+	defer func() {
+		if v := recover(); v != nil {
+			e, ok := v.(error)
+			if !ok {
+				panic(v)
+			}
+			err = fmt.Errorf("save histogram %q: %w", path, e)
+		}
+	}()
+	h.SaveImage(path)
+	return nil
 }
 
 // checkWatchOutputPaths rejects aliases between the image and tabular outputs,
@@ -224,30 +235,41 @@ func checkWatchOutputPaths(output, image string) error {
 
 // resolveWatchOutputPath resolves existing links while allowing a new target.
 func resolveWatchOutputPath(path string) (string, error) {
-	path, err := filepath.Abs(path)
-	if err != nil {
+	// Resolve existing links before Abs or Dir can collapse link/..
+	// lexically. Missing parents are allowed for either output.
+	resolved, err := filepath.EvalSymlinks(path)
+	if err == nil {
+		return filepath.Abs(resolved)
+	}
+	if !os.IsNotExist(err) {
 		return "", err
 	}
-	resolved, err := filepath.EvalSymlinks(path)
-	if err == nil || !os.IsNotExist(err) {
-		return resolved, err
-	}
-	// A dangling link may point to another new output path.
+	dir, name := filepath.Split(path)
 	if info, statErr := os.Lstat(path); statErr == nil && info.Mode()&os.ModeSymlink != 0 {
 		target, err := os.Readlink(path)
 		if err != nil {
 			return "", err
 		}
 		if !filepath.IsAbs(target) {
-			target = filepath.Join(filepath.Dir(path), target)
+			target = dir + target
 		}
 		return resolveWatchOutputPath(target)
 	}
-	parent, err := resolveWatchOutputPath(filepath.Dir(path))
+	if dir == "" {
+		return filepath.Abs(path)
+	}
+	parentPath := strings.TrimRight(filepath.ToSlash(dir), "/")
+	if parentPath == "" {
+		parentPath = "/"
+	}
+	if parentPath == path {
+		return "", err
+	}
+	parent, err := resolveWatchOutputPath(parentPath)
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(parent, filepath.Base(path)), nil
+	return filepath.Join(parent, name), nil
 }
 
 func init() {

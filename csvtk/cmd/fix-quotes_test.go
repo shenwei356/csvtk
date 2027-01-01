@@ -196,3 +196,12 @@ func TestFixQuotesBufferSize(t *testing.T) {
 		}
 	}
 }
+
+func TestFixQuotesEmptyFile(t *testing.T) {
+	empty := writeAccuracyInput(t, "empty.csv", "")
+	out := writeAccuracyInput(t, "output.csv", "old")
+	runAccuracyCLI(t, "fix-quotes", empty, "-o", out)
+	if b, err := os.ReadFile(out); err != nil || len(b) > 0 {
+		t.Fatalf("%q, %v", b, err)
+	}
+}

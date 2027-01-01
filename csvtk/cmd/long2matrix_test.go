@@ -48,3 +48,11 @@ func TestLong2MatrixInfinityFiltering(t *testing.T) {
 		}
 	}
 }
+
+func TestLong2MatrixNaturalTies(t *testing.T) {
+	input := writeAccuracyInput(t, "ids.csv", "x,y,v\nS1,S01,1\nS01,S2,2\nS2,S10000000000000000000,3\n")
+	want := ",S01,S1,S2,S10000000000000000000\nS01,,,2,\nS1,1,,,\nS2,,,,3\nS10000000000000000000,,,,\n"
+	if out, _ := runAccuracyCLI(t, "long2matrix", input); out != want {
+		t.Fatal(out)
+	}
+}

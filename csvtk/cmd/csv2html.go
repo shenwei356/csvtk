@@ -65,8 +65,7 @@ values greater than 100% are allowed.
 		minWidths := getFlagStringSliceAsInts(cmd, "min-width")
 		maxWidths := getFlagStringSliceAsInts(cmd, "max-width")
 
-		outfh, err := xopen.Wopen(config.OutFile)
-		checkError(err)
+		outfh := &textOutput{path: config.OutFile}
 		defer closeOutput(outfh)
 
 		file := files[0]

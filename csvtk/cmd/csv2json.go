@@ -45,6 +45,7 @@ Notes:
   1. Column names, keys, and string values are escaped according to JSON syntax.
   2. With -n/--parse-num, numeric text is normalized without rounding:
      00 becomes 0, .5 becomes 0.5, and 1. becomes 1.0.
+     Each numeric column index must be within the input width.
   3. The -k/--key selector must resolve to exactly one column. Only the first
      row for each key is kept after invalid UTF-8 is replaced with U+FFFD.
   4. Output field names must be unique. Rename duplicate columns before conversion.
@@ -61,29 +62,21 @@ Notes:
 
 		blanks := getFlagBool(cmd, "blanks")
 
-		_parseNumCols := getFlagStringSlice(cmd, "parse-num")
-		var parseNumAll, parseNum0, parseNum bool
-		parseNumCols := make(map[int]interface{})
-		var err error
-		var n int
-		for _, c := range _parseNumCols {
-			c = strings.ToLower(c)
-			if c == "a" || c == "all" {
-				parseNum = true
+		parseNumAll := false
+		parseNumCols := make(map[int]bool)
+		maxColumn := 0
+		for _, c := range getFlagStringSlice(cmd, "parse-num") {
+			if strings.EqualFold(c, "a") || strings.EqualFold(c, "all") {
 				parseNumAll = true
-				break
+				continue
 			}
-			if reIntegers.MatchString(c) {
-				n, _ = strconv.Atoi(c)
-				if n < 1 {
-					checkError(fmt.Errorf("positive column index needed: %s", c))
-				}
-				parseNumCols[n] = struct{}{}
-			} else {
-				checkError(fmt.Errorf("positive column index needed: %s", c))
+			n, err := strconv.Atoi(c)
+			if err != nil || n < 1 {
+				checkError(fmt.Errorf("--parse-num requires a positive column index: %s", c))
 			}
+			parseNumCols[n] = true
+			maxColumn = max(maxColumn, n)
 		}
-		parseNum0 = true
 
 		indent := getFlagString(cmd, "indent")
 		if strings.Trim(indent, " \t\r\n") != "" {
@@ -142,6 +135,9 @@ Notes:
 		// Resolve the key and validate JSON field names before truncating the output.
 		record, more := <-csvReader.Ch
 		checkError(record.Err)
+		if more && maxColumn > len(record.All) {
+			checkError(fmt.Errorf("--parse-num column %d out of range (%d)", maxColumn, len(record.All)))
+		}
 		var HeaderRow []string // JSON-quoted column names, encoded once per input.
 
 		hasHeaderLine := more && (!config.NoHeaderRow || record.IsHeaderRow)
@@ -226,27 +222,17 @@ Notes:
 						continue
 					}
 
-					if parseNumAll {
-						parseNum = true
-					} else if parseNum0 {
-						if _, ok = parseNumCols[i+1]; ok {
-							parseNum = true
-						}
-					}
-
 					// Write field fragments directly to the buffer, avoiding a joined copy.
 					outfh.WriteString(indent)
 					outfh.WriteString(indent)
 					outfh.WriteString(col)
 					outfh.WriteByte(':')
 					outfh.WriteString(SEP)
-					outfh.WriteString(processJSONValue(record.All[i], blanks, parseNum))
+					outfh.WriteString(processJSONValue(record.All[i], blanks, parseNumAll || parseNumCols[i+1]))
 					if i < lastField {
 						outfh.WriteByte(',')
 					}
 					outfh.WriteString(LF)
-
-					parseNum = false
 				}
 				outfh.WriteString(indent)
 				outfh.WriteByte('}')
@@ -265,23 +251,13 @@ Notes:
 						continue
 					}
 
-					if parseNumAll {
-						parseNum = true
-					} else if parseNum0 {
-						if _, ok = parseNumCols[i+1]; ok {
-							parseNum = true
-						}
-					}
-
 					outfh.WriteString(indent)
 					outfh.WriteString(indent)
-					outfh.WriteString(processJSONValue(col, blanks, parseNum))
+					outfh.WriteString(processJSONValue(col, blanks, parseNumAll || parseNumCols[i+1]))
 					if i < lastField {
 						outfh.WriteByte(',')
 					}
 					outfh.WriteString(LF)
-
-					parseNum = false
 				}
 				outfh.WriteString(indent)
 				outfh.WriteByte(']')

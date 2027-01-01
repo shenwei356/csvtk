@@ -64,9 +64,7 @@ forwarded to stdout and correlations are written to stderr.`,
 
 		transform := func(x float64) float64 { return x }
 		if printLog {
-			transform = func(x float64) float64 {
-				return math.Log10(x + 1)
-			}
+			transform = log10p1
 		}
 
 		file := files[0]
@@ -214,6 +212,6 @@ func init() {
 
 	corrCmd.Flags().StringP("fields", "f", "", "comma-separated fields")
 	corrCmd.Flags().BoolP("ignore_nan", "i", false, "Ignore non-numeric fields to avoid returning NaN")
-	corrCmd.Flags().BoolP("log", "L", false, "Calculate correlations on Log10 transformed data")
+	corrCmd.Flags().BoolP("log", "L", false, "calculate correlations after a log10(x+1) transform")
 	corrCmd.Flags().BoolP("pass", "x", false, "forward input to output and print correlations to stderr")
 }

@@ -490,6 +490,7 @@ compute combinations of items in each row
 
 Rows may have different numbers of fields. Quoted fields may span multiple lines.
 Empty fields and repeated items within each row are ignored.
+With -S, natural sort ties use the original spelling (S01 before S1).
 
 With -n 0, a row with k distinct non-empty items yields 2^k - 1 output rows.
 For example, 20 distinct non-empty items yield 1,048,575 output rows from one
@@ -842,7 +843,7 @@ Flags:
   -f, --fields string   comma-separated fields
   -h, --help            help for corr
   -i, --ignore_nan      Ignore non-numeric fields to avoid returning NaN
-  -L, --log             Calculate correlations on Log10 transformed data
+  -L, --log             calculate correlations after a log10(x+1) transform
   -x, --pass            forward input to output and print correlations to stderr
 ``` 
 
@@ -911,6 +912,7 @@ Notes:
   1. Column names, keys, and string values are escaped according to JSON syntax.
   2. With -n/--parse-num, numeric text is normalized without rounding:
      00 becomes 0, .5 becomes 0.5, and 1. becomes 1.0.
+     Each numeric column index must be within the input width.
   3. The -k/--key selector must resolve to exactly one column. Only the first
      row for each key is kept after invalid UTF-8 is replaced with U+FFFD.
   4. Output field names must be unique. Rename duplicate columns before conversion.
@@ -3578,6 +3580,7 @@ Notes:
   3. If flag -o/--out-file is not set (the default), the image is written to stdout.
      You can display the image by piping it to the "display" command from ImageMagick
      or redirect it to a file.
+  4. At least one numeric value must remain after --skip-na filtering.
 
 Usage:
   csvtk plot box [flags]
@@ -3686,6 +3689,8 @@ Notes:
   3. If flag -o/--out-file is not set (the default), the image is written to stdout.
      You can display the image by piping it to the "display" command from ImageMagick
      or redirect it to a file.
+  4. At least one point must remain after --skip-na filtering. Skipped rows
+     do not contribute category labels with --data-field-x-nominal.
 
 Usage:
   csvtk plot line [flags]
@@ -3767,9 +3772,10 @@ Notes:
   3. If flag -o/--out-file is not set (the default), the image is written to stdout.
      You can display the image by piping it to the "display" command from ImageMagick
      or redirect it to a file.
-  4. With --group-field, categories are aligned across groups in first-seen
+  4. At least one numeric value must remain after --skip-na filtering.
+  5. With --group-field, categories are aligned across groups in first-seen
      order. Missing categories leave gaps. Each group/category pair must be unique.
-  5. Logarithmic axes are not supported. With --horizontal, use --x-min/--x-max
+  6. Logarithmic axes are not supported. With --horizontal, use --x-min/--x-max
      to set the value-axis limits.
 
 Usage:
@@ -3809,7 +3815,7 @@ How to:
          word is longer than the -W/--max-width, it will be split.
      1b. Text is aligned left (default), center (-m/--align-center)
          or right (-r/--align-right). Users can specify columns with column names,
-         field indexes or ranges.
+         field indexes or ranges. Each selector must match a column.
         Examples:
           -m A,B       # columns A and B
           -m 1,2       # 1st and 2nd columns
@@ -4938,6 +4944,8 @@ Notes:
      Without -o, split files are written to the current directory.
   7. Generated output files must not overwrite an input file or the input file list.
   8. If no grouping columns match, split fails before clearing the output directory.
+     Inputs without CSV records leave existing results untouched.
+  9. The output prefix must be a filename prefix without path separators.
 
 Usage:
   csvtk split [flags]
@@ -5298,10 +5306,12 @@ and hex floats (0x1p4). Prefixes are case-insensitive. 010 means ten.
 
 Attention:
 
-  1. Group and data selectors are resolved independently. They must not overlap.
+  1. Group and data selectors are resolved independently. Each selector must
+     match at least one column. Group and data columns must not overlap.
   2. Field ranges are supported, e.g., "-f 2-5:sum".
   3. The default operation is count, e.g., "-f 1-2" is equivalent to "-f 1-2:count".
-  4. Counts, extrema, first and last use constant space per group and field.
+  4. Counts, extrema, first, last, sum, mean and prod use constant space per
+     group and field. Sum and mean use compensated floating-point addition.
      Unique operations retain distinct values. Other operations may retain all values.
   5. The same input and --rand-seed give reproducible results for the rand operation.
   6. uniq, unique, and collapse warn once if an input value contains the list
@@ -5597,7 +5607,9 @@ $ csvtk long2matrix -h
 
 convert the long format to a matrix
 
-The matrix header is always written; -U/--delete-header is ignored.
+The matrix header is always written. The -U/--delete-header flag is ignored.
+Labels are sorted in natural order. Ties use the original spelling, so S01
+comes before S1.
 
 Numeric fields accept decimals, scientific notation, thousands separators
 (1,000), Go digit separators (1_11), binary (0b101), octal (0o17), hex (0xFF)
@@ -5930,6 +5942,7 @@ Notes:
   2. No histogram is written when there are no finite numeric values.
   3. The image path must differ from input files, the input file list, and -o.
   4. Non-numeric values are skipped.
+  5. With -O, each report saves an image, including reports printed with -y.
 
 Numeric fields accept decimals, scientific notation, thousands separators
 (1,000), Go digit separators (1_11), binary (0b101), octal (0o17), hex (0xFF)

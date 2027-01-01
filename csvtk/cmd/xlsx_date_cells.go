@@ -21,9 +21,18 @@ type xlsxDateCell struct {
 // scanXLSXDateCells reads style IDs in worksheet order without materializing
 // Excelize's random-access worksheet. Complex layouts use the existing reader.
 func scanXLSXDateCells(book *excelize.File, sheet string, inputInfo os.FileInfo, dateStyles map[int]xlsxDateFormat) ([]xlsxDateCell, bool) {
+	return scanWorksheetXML(book, sheet, inputInfo, func(r io.Reader) ([]xlsxDateCell, bool) {
+		return readXLSXDateCellStyles(r, dateStyles)
+	})
+}
+
+// scanWorksheetXML resolves workbook relationships once for either an
+// in-memory worksheet or an XML part spilled to disk by Excelize.
+func scanWorksheetXML[T any](book *excelize.File, sheet string, inputInfo os.FileInfo, scan func(io.Reader) (T, bool)) (T, bool) {
+	var zero T
 	relPart, ok := book.Pkg.Load("xl/_rels/workbook.xml.rels")
 	if !ok || book.WorkBook == nil {
-		return nil, false
+		return zero, false
 	}
 	sheetID := ""
 	for _, item := range book.WorkBook.Sheets.Sheet {
@@ -39,7 +48,7 @@ func scanXLSXDateCells(book *excelize.File, sheet string, inputInfo os.FileInfo,
 		} `xml:"Relationship"`
 	}
 	if sheetID == "" || xml.Unmarshal(relPart.([]byte), &rels) != nil {
-		return nil, false
+		return zero, false
 	}
 	for _, rel := range rels.Items {
 		if rel.ID != sheetID {
@@ -52,32 +61,32 @@ func scanXLSXDateCells(book *excelize.File, sheet string, inputInfo os.FileInfo,
 			target = path.Join("xl", target)
 		}
 		if part, ok := book.Pkg.Load(target); ok {
-			return readXLSXDateCellStyles(bytes.NewReader(part.([]byte)), dateStyles)
+			return scan(bytes.NewReader(part.([]byte)))
 		}
 		// Excelize spills large worksheet parts to private temporary files.
 		// Reopen the original ZIP entry to keep this pass streaming.
 		source, err := os.Open(book.Path)
 		if err != nil {
-			return nil, false
+			return zero, false
 		}
 		defer source.Close()
 		info, err := source.Stat()
 		if err != nil || !os.SameFile(inputInfo, info) ||
 			inputInfo.Size() != info.Size() || !inputInfo.ModTime().Equal(info.ModTime()) {
-			return nil, false
+			return zero, false
 		}
 		archive, err := zip.NewReader(source, info.Size())
 		if err != nil {
-			return nil, false
+			return zero, false
 		}
 		reader, err := archive.Open(target)
 		if err != nil {
-			return nil, false
+			return zero, false
 		}
 		defer reader.Close()
-		return readXLSXDateCellStyles(reader, dateStyles)
+		return scan(reader)
 	}
-	return nil, false
+	return zero, false
 }
 
 func readXLSXDateCellStyles(reader io.Reader, dateStyles map[int]xlsxDateFormat) ([]xlsxDateCell, bool) {

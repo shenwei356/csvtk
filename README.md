@@ -13,22 +13,9 @@
 
 ## Introduction
 
-Like the FASTA/Q formats in bioinformatics,
-CSV/TSV formats are basic and ubiquitous file formats in both bioinformatics and data science.
-
-People usually use spreadsheet software like MS Excel to process tabular data.
-However, this involves clicking and typing, which is **not
-automated and is time-consuming to repeat**, especially when you want to
-apply similar operations to different datasets or for different purposes.
-
-***You can also accomplish some CSV/TSV manipulations using shell commands,
-but more code is needed to handle the header line. Shell commands do not
-support selecting columns by name either.***
-
-`csvtk` is **convenient for rapid data investigation
-and also easy to integrate into analysis pipelines**.
-It can save you the time spent writing Python/R scripts.
-
+`csvtk` is a command-line toolkit for exploring and processing CSV and TSV files.
+Select columns by name or index, filter rows, join tables, and compute grouped
+statistics in shell pipelines.
 
 ## Table of Contents
 
@@ -59,17 +46,11 @@ It can save you the time spent writing Python/R scripts.
 
 ## Features
 
-- **Cross-platform** (Linux/Windows/Mac OS X/OpenBSD/FreeBSD)
-- **Lightweight and ready to use, no dependencies, no compilation, no configuration**
-- **Fast**,  **multiple CPUs supported** (some commands)
-- **Practical functions provided by N subcommands**
-- **Supports STDIN and gzipped input/output files for easy use in pipelines**
-- **Seamless support for xz (.xz), zstd (.zst), Bzip2 (.bz2), LZ4 (.lz4) formats**
-- Most of the subcommands support ***unselecting fields*** and ***fuzzy fields***,
-  e.g. `-f "-id,-name"` for all fields except "id" and "name",
-  `-F -f "a.*"` for all fields with prefix "a.".
-- **Supports some common plots** (see [usage](http://bioinf.shenwei.me/csvtk/usage/#plot))
-- <del>Seamless support for data with a metadata line (e.g., `sep=,`) declaring the separator used by MS Excel</del>
+- Standalone binaries for Linux, Windows, macOS, OpenBSD, and FreeBSD.
+- Multicore support for selected commands.
+- Shell pipelines and gzip, xz, zstd, bzip2, and LZ4 compression.
+- Column selection by name, index, range, exclusion, or wildcard.
+- [Histograms, box plots, line charts, scatter plots, and bar charts](https://bioinf.shenwei.me/csvtk/usage/#plot).
 
 ## Subcommands
 
@@ -166,12 +147,6 @@ It can save you the time spent writing Python/R scripts.
 
 
 ## Installation
-
-[Download Page](https://github.com/shenwei356/csvtk/releases)
-
-`csvtk` is implemented in the [Go](https://golang.org/) programming language.
-Executable binary files **for most popular operating systems** are freely available
-on the [release](https://github.com/shenwei356/csvtk/releases) page.
 
 #### Method 1: Download binaries (latest stable/dev version)
 
@@ -273,50 +248,14 @@ name-indexed data such as CSV and tabular JSON http://johnkerl.org/miller
 
 ## Examples
 
-More [examples](http://shenwei356.github.io/csvtk/usage/) and [tutorial](http://shenwei356.github.io/csvtk/tutorial/).
+These examples assume CSV files with a header row. Use `-t` for TSV and `-H`
+for files without a header. Lines starting with `#` are comments by default.
+Use `-C ""` to read them as data.
 
-**Attention**
+See the [usage guide](https://bioinf.shenwei.me/csvtk/usage/) and
+[tutorial](https://bioinf.shenwei.me/csvtk/tutorial/) for more examples.
 
-1. By default, csvtk assumes input files have a header row. If not, enable flag `-H`.
-2. By default, csvtk handles CSV files. Use flag `-t` for tab-delimited files.
-3. Column names should be unique.
-4. By default, lines starting with `#` are ignored. If the header row
-    starts with `#`, set flag `-C` to another uncommon symbol, e.g. `$`.
-5. Do not mix field (column) numbers and names when specifying columns to operate on.
-6. The CSV parser requires all lines to have the same number of fields/columns.
-    Even lines containing only spaces will cause an error.
-    Use `-I/--ignore-illegal-row` to skip these lines if necessary.
-    You can also use "csvtk fix" to fix files with different numbers of columns in rows.
-7. If double-quotes exist in fields not enclosed with double-quotes, e.g.,
-
-        x,a "b" c,1
-
-    It would report an error:
-
-        bare `"` in non-quoted-field.
-
-    Please switch on the flag `-l` or use `csvtk fix-quotes` to fix it.
-
-8. If some fields have a double-quote only at the beginning or end, e.g.,
-
-        x,d "e","a" b c,1
-
-    It would report an error:
-
-        extraneous or missing " in quoted-field
-
-    Please use `csvtk fix-quotes` to fix it, and use `csvtk del-quotes` to reset to the
-    original format as needed.
-
-9. Output paths must differ from input files, including symbolic and hard links.
-10. Read and decompression errors in key-value, pattern, and custom sort-level files
-    cause a nonzero exit status; partial contents are not used.
-11. With `-E/--ignore-empty-row` or `-I/--ignore-illegal-row`, `--quiet` also avoids
-    retaining skipped-row line numbers, reducing memory use on large inputs.
-
-Examples
-
-1. Pretty result
+1. Format a table
 
         $ csvtk pretty names.csv
         id   first_name   last_name   username
@@ -391,7 +330,7 @@ Examples
 
 1. **Create a new column from selected fields using regular expressions** (`mutate`)
 
-    - By default, copy a column: `csvtk mutate -f id `
+    - Copy a column: `csvtk mutate -f id -n id_copy`
     - Extract a prefix from data as a group name (get "A" from "A.1" as a group name):
       `csvtk mutate -f sample -n group -p "^(.+?)\." --after sample`
 

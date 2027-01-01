@@ -28,7 +28,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/shenwei356/natsort"
+	"github.com/shenwei356/xopen"
 	"github.com/spf13/cobra"
 	"gonum.org/v1/gonum/stat/combin"
 )
@@ -44,6 +44,7 @@ var combCmd = &cobra.Command{
 
 Rows may have different numbers of fields. Quoted fields may span multiple lines.
 Empty fields and repeated items within each row are ignored.
+With -S, natural sort ties use the original spelling (S01 before S1).
 
 With -n 0, a row with k distinct non-empty items yields 2^k - 1 output rows.
 For example, 20 distinct non-empty items yield 1,048,575 output rows from one
@@ -85,7 +86,7 @@ before any combinations from that row are written.
 			if sortItems {
 				sort.Strings(result)
 			} else if sortItemsNatSort {
-				natsort.Sort(result)
+				sortNaturalStrings(result)
 			}
 			checkError(writer.Write(result))
 		}
@@ -96,6 +97,9 @@ before any combinations from that row are written.
 
 		for _, file := range files {
 			reader, err := newCSVReaderByConfig(config, file)
+			if err == xopen.ErrNoContent {
+				continue
+			}
 			if err != nil {
 				checkError(fmt.Errorf("reading file %s: %s", file, err))
 			}

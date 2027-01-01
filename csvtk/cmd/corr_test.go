@@ -129,3 +129,10 @@ func TestCorrExtremeScales(t *testing.T) {
 		}
 	}
 }
+
+func TestCorrLogTinyValues(t *testing.T) {
+	input := writeAccuracyInput(t, "input.csv", "x,y\n1e-20,1e-20\n2e-20,2e-20\n")
+	if out, _ := runAccuracyCLI(t, "corr", "-L", input); out != "x\ty\t1.0000\n" {
+		t.Fatal(out)
+	}
+}

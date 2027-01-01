@@ -58,8 +58,7 @@ Attention:
 		borderY := getFlagString(cmd, "vertical-border")
 		header := getFlagString(cmd, "header")
 
-		outfh, err := xopen.Wopen(config.OutFile)
-		checkError(err)
+		outfh := &textOutput{path: config.OutFile}
 		defer closeOutput(outfh)
 
 		file := files[0]

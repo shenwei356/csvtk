@@ -149,3 +149,30 @@ func TestWatchPassDelimiter(t *testing.T) {
 		t.Fatal(out)
 	}
 }
+
+func TestWatchDumpImageAtBoundary(t *testing.T) {
+	input := writeAccuracyInput(t, "input.csv", "v\n1\n2\n")
+	image := filepath.Join(t.TempDir(), "new", "image.svg")
+	runAccuracyCLI(t, "watch", "-f", "v", "-y", "-p", "2", "-W", "0", "-O", image, input)
+	if info, err := os.Stat(image); err != nil || info.Size() == 0 {
+		t.Fatalf("missing histogram: %v", err)
+	}
+}
+
+func TestWatchNewImageBehindSymlinkParent(t *testing.T) {
+	base := t.TempDir()
+	child := filepath.Join(base, "real", "child")
+	if err := os.MkdirAll(child, 0700); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(base, "link")
+	if err := os.Symlink(child, link); err != nil {
+		t.Skip(err)
+	}
+	input := writeAccuracyInput(t, "data.csv", "v\n1\n2\n")
+	image := filepath.Join(base, "real", "new.svg")
+	assertInputError(t, "same file", "watch", "-x", "-Q", "-f", "v", "-O", image, "-o", link+"/../new.svg", input)
+	if _, err := os.Stat(image); !os.IsNotExist(err) {
+		t.Fatal("image created before validation")
+	}
+}

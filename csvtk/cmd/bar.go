@@ -22,7 +22,6 @@ package cmd
 
 import (
 	"fmt"
-	"os"
 	"runtime"
 	"sort"
 	"strings"
@@ -49,9 +48,10 @@ Notes:
   3. If flag -o/--out-file is not set (the default), the image is written to stdout.
      You can display the image by piping it to the "display" command from ImageMagick
      or redirect it to a file.
-  4. With --group-field, categories are aligned across groups in first-seen
+  4. At least one numeric value must remain after --skip-na filtering.
+  5. With --group-field, categories are aligned across groups in first-seen
      order. Missing categories leave gaps. Each group/category pair must be unique.
-  5. Logarithmic axes are not supported. With --horizontal, use --x-min/--x-max
+  6. Logarithmic axes are not supported. With --horizontal, use --x-min/--x-max
      to set the value-axis limits.
 
 `,
@@ -171,6 +171,10 @@ Notes:
 				groupOrderMap[groupName] = order
 				order++
 			}
+		}
+
+		if len(groups) == 0 {
+			checkError(fmt.Errorf("no numeric data to plot"))
 		}
 
 		if barWidth == 0 {
@@ -300,19 +304,7 @@ Notes:
 		}
 		checkError(preparePlotAxes(p))
 
-		// Save image
-		if isStdin(config.OutFile) {
-			fh, err := p.WriterTo(plotConfig.width*vg.Inch,
-				plotConfig.height*vg.Inch,
-				plotConfig.format)
-			checkError(err)
-			_, err = fh.WriteTo(os.Stdout)
-			checkError(err)
-		} else {
-			checkError(p.Save(plotConfig.width*vg.Inch,
-				plotConfig.height*vg.Inch,
-				config.OutFile))
-		}
+		plotConfig.save(p, config.OutFile)
 	},
 }
 

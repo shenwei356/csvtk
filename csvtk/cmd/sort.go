@@ -24,6 +24,7 @@ import (
 	"fmt"
 	"math"
 	"runtime"
+	"sort"
 	"strings"
 
 	"github.com/pkg/errors"
@@ -362,4 +363,17 @@ func init() {
 	sortCmd.Flags().StringSliceP("keys", "k", []string{"1-"}, `keys (multiple values supported). sort type supported, "N" for natural order, "n" for number, "d" for date/time, "l" for Unicode text length, "u" for user-defined order and "r" for reverse. e.g., "-k 1", "-k 2-", "-k 3-5:nr", "-k A:lr", "-k 1:nr -k 2"`)
 	sortCmd.Flags().StringSliceP("levels", "L", []string{}, `user-defined level file (one level per line, multiple values supported). format: <field>:<level-file>.  e.g., "-k name:u -L name:level.txt"`)
 	sortCmd.Flags().BoolP("ignore-case", "i", false, "ignore case")
+}
+
+// sortNaturalStrings uses the same natural order as sort -k 1:N. Compare
+// original spellings second so map iteration cannot break ties like S1/S01.
+func sortNaturalStrings(values []string) {
+	keys := []stringutil.SortType{{Natural: true}, {}}
+	sort.Slice(values, func(i, j int) bool {
+		pair := stringutil.MultiKeyStringSliceList{
+			{SortTypes: &keys, Value: values[i : i+1]},
+			{SortTypes: &keys, Value: values[j : j+1]},
+		}
+		return pair.Less(0, 1)
+	})
 }

@@ -24,7 +24,6 @@ import (
 	"fmt"
 	"regexp"
 	"runtime"
-	"strings"
 	"unicode/utf8"
 
 	"github.com/casbin/govaluate"
@@ -170,9 +169,6 @@ References elsewhere still use numeric conversion unless -s is set.
 		exprStr, fs := normalizeExpressionReferences(exprStr)
 		exprStr, references, hasLengthCall := markTextReferences(exprStr)
 
-		varSep := "__sep__"
-		fieldStr := strings.Join(fs, varSep)
-
 		hasNullCoalescence := reNullCoalescence.MatchString(exprStr)
 
 		var expression *govaluate.EvaluableExpression
@@ -193,8 +189,7 @@ References elsewhere still use numeric conversion unless -s is set.
 			}
 
 			csvReader.Read(ReadOption{
-				FieldStr:    fieldStr,
-				FieldStrSep: varSep,
+				FieldList:   fs,
 				FuzzyFields: fuzzyFields,
 
 				DoNotAllowDuplicatedColumnName: true,

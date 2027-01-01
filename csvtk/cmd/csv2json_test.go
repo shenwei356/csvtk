@@ -294,3 +294,10 @@ func TestCSV2JSONIndent(t *testing.T) {
 	out, _ := runAccuracyCLI(t, "csv2json", "-i", "\t", input)
 	decodeCSV2JSON(t, out)
 }
+
+func TestCSV2JSONNumericColumnBounds(t *testing.T) {
+	input := writeAccuracyInput(t, "data.csv", "a,b\n1,2\n")
+	for _, spec := range []string{"3", "all,3", "999999999999999999999999"} {
+		assertInputError(t, "--parse-num", "csv2json", "-n", spec, input)
+	}
+}

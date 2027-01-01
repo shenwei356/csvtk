@@ -244,7 +244,14 @@ func checkInputOutputFiles(files []string, output string) error {
 	}
 	outInfo, err := os.Stat(output)
 	if os.IsNotExist(err) {
-		return nil // A new output cannot alias an existing input.
+		// MkdirAll may make a previously missing path such as new/../in.csv
+		// refer to an input. Check the raw prefix without cleaning symlinks.
+		if i := strings.LastIndex(filepath.ToSlash(output), "/../"); i >= 0 {
+			if _, err := os.Stat(output[:i+len("/..")]); err != nil {
+				return fmt.Errorf("output %q traverses a missing directory before ..: %w", output, err)
+			}
+		}
+		return nil
 	}
 	if err != nil {
 		return err
@@ -1265,3 +1272,33 @@ func makeOutDir(outDir string, force bool, logname string, verbose bool) {
 	}
 	checkError(os.MkdirAll(outDir, 0777))
 }
+
+// textOutput delays truncation until a formatter emits data. A successful
+// empty conversion still replaces any stale output on Close.
+type textOutput struct {
+	path string
+	out  *xopen.Writer
+}
+
+func (w *textOutput) open() *xopen.Writer {
+	if w.out == nil {
+		out, err := xopen.Wopen(w.path)
+		checkError(err)
+		w.out = out
+	}
+	return w.out
+}
+
+func (w *textOutput) Write(p []byte) (int, error)       { return w.open().Write(p) }
+func (w *textOutput) WriteString(s string) (int, error) { return w.open().WriteString(s) }
+func (w *textOutput) WriteByte(b byte) error            { return w.open().WriteByte(b) }
+func (w *textOutput) Close() error                      { return w.open().Close() }
+func (w *textOutput) Flush() error {
+	if w.out == nil {
+		return nil
+	}
+	return w.out.Flush()
+}
+
+// log10p1 retains small inputs for which 1+x rounds to 1.
+func log10p1(x float64) float64 { return math.Log1p(x) / math.Ln10 }

@@ -288,3 +288,19 @@ func TestSummaryStreamingExtrema(t *testing.T) {
 		t.Fatal(out)
 	}
 }
+
+func TestSummaryEmptySelection(t *testing.T) {
+	input := writeAccuracyInput(t, "data.csv", "g,v\na,1\nb,2\n")
+	assertInputError(t, "no group fields", "summary", "-g", "-1-", "-f", "2:sum", input)
+	assertInputError(t, "no data fields", "summary", "-f", "1:count,-1-:sum", input)
+}
+
+// Large intermediate sums must not hide the small remainder or overflow a finite mean.
+func TestSummaryStreamingArithmetic(t *testing.T) {
+	input := writeAccuracyInput(t, "data.csv", "g,x\na,1e16\na,1\na,-1e16\nb,1e308\nb,1e308\nb,-1e308\nc,NA\n")
+	out, _ := runAccuracyCLI(t, "summary", "-U", "-g", "g", "-i", "-f", "x:sum,x:mean,x:prod", input)
+	want := "a,1.00e+00,3.33e-01,-1.00e+32\nb,1.00e+308,3.33e+307,-Inf\nc,NaN,NaN,1.00\n"
+	if out != want {
+		t.Fatalf("got %q, want %q", out, want)
+	}
+}

@@ -333,3 +333,55 @@ func TestSplitXLSXTrailingEmptyRecords(t *testing.T) {
 		}
 	}
 }
+
+// Check the workbook itself: the CSV projection cannot distinguish text IDs,
+// numeric cells, frozen panes or formulas.
+func TestSplitXLSXCellTypes(t *testing.T) {
+	for _, formula := range []bool{false, true} {
+		input := writeAccuracyInput(t, "input.csv", "group,id,n\na,001,2\nb,002,3\na,003,4\n")
+		book := filepath.Join(t.TempDir(), "source.xlsx")
+		runAccuracyCLI(t, "csv2xlsx", input, "-o", book)
+		f, err := excelize.OpenFile(book)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = f.SetCellInt("Sheet1", "C4", 4); err != nil {
+			t.Fatal(err)
+		}
+		if formula {
+			if err = f.SetCellFormula("Sheet1", "C2", "2+3"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err = f.Save(); err != nil {
+			t.Fatal(err)
+		}
+		if err = f.Close(); err != nil {
+			t.Fatal(err)
+		}
+		output := filepath.Join(t.TempDir(), "split.xlsx")
+		runAccuracyCLI(t, "splitxlsx", book, "-o", output)
+		got, err := excelize.OpenFile(output)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer got.Close()
+		if pane, err := got.GetPanes("a"); err != nil || !pane.Freeze || pane.YSplit != 1 {
+			t.Fatalf("lost frozen header: %+v %v", pane, err)
+		}
+		if text, err := got.GetCellValue("a", "B3"); err != nil || text != "003" {
+			t.Fatalf("lost text ID: %q %v", text, err)
+		}
+		if kind, err := got.GetCellType("a", "C3"); err != nil || kind == excelize.CellTypeSharedString {
+			t.Fatalf("lost numeric type: %v %v", kind, err)
+		}
+		if value, err := got.GetCellValue("a", "C3"); err != nil || value != "4" {
+			t.Fatalf("lost number: %q %v", value, err)
+		}
+		if formula {
+			if value, err := got.GetCellFormula("a", "C2"); err != nil || value != "2+3" {
+				t.Fatalf("lost formula: %q %v", value, err)
+			}
+		}
+	}
+}

@@ -98,3 +98,19 @@ func TestExpressionIdentifierCollision(t *testing.T) {
 		t.Fatalf("identifier collision: got %q, want %q", got, want)
 	}
 }
+
+func TestExpressionColumnSeparators(t *testing.T) {
+	input := writeAccuracyInput(t, "data.csv", "\",\",a__sep__b,1,other\n2,3,4,5\n")
+	for _, command := range []string{"mutate2", "mutate3", "filter2"} {
+		expression := "${,} + ${a__sep__b}"
+		args := []string{command, "-n", "sum", "-e", expression}
+		want := "2,3,4,5,5.00\n"
+		if command == "filter2" {
+			args = []string{command, "-f", expression + " == 5"}
+			want = "2,3,4,5\n"
+		}
+		if out, _ := runAccuracyCLI(t, append(args, "-U", input)...); out != want {
+			t.Fatal(out)
+		}
+	}
+}

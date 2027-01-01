@@ -2,6 +2,9 @@
 
 set -eu
 
+# Build against the published dependencies pinned in go.mod.
+export GOWORK=off
+
 name=csvtk
 output_dir=binaries
 targets="
@@ -35,7 +38,7 @@ for target in $targets; do
 
     printf 'Building %s/%s\n' "$goos" "$goarch"
     CGO_ENABLED=0 GOOS="$goos" GOARCH="$goarch" \
-        go build -trimpath -tags netgo \
+        go build -mod=readonly -trimpath -tags netgo \
         -ldflags "-extldflags '-static' -w -s" \
         -o "$staging_dir/$binary" .
 

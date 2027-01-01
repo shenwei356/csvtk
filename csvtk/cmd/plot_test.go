@@ -99,3 +99,23 @@ func TestPlotNumericGrammar(t *testing.T) {
 		assertInputError(t, "1__2", append(args, input)...)
 	}
 }
+
+func TestPlotNoUsableRows(t *testing.T) {
+	for _, content := range []string{"x,y\n", "x,y\n1,NA\n", "# empty\n"} {
+		input := writeAccuracyInput(t, "data.csv", content)
+		for _, args := range [][]string{{"bar", "-x", "1", "-y", "2"}, {"box", "-f", "2"}, {"line", "-x", "1", "-y", "2"}} {
+			assertInputError(t, "no numeric data", append(append([]string{"plot"}, args...), "--skip-na", input)...)
+		}
+	}
+}
+
+func TestUnsupportedImagePreservesOutput(t *testing.T) {
+	input := writeAccuracyInput(t, "input.csv", "x,y\n1,2\n3,4\n")
+	for _, args := range [][]string{{"plot", "hist", "-o"}, {"watch", "-Q", "-f", "1", "-O"}} {
+		out := writeAccuracyInput(t, "image.bad", "old")
+		assertInputError(t, "unsupported format", append(args, out, input)...)
+		if b, err := os.ReadFile(out); err != nil || string(b) != "old" {
+			t.Fatalf("output changed: %q, %v", b, err)
+		}
+	}
+}
