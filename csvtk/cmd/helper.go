@@ -288,6 +288,21 @@ func getFlagPositiveFloat64(cmd *cobra.Command, flag string) float64 {
 	return value
 }
 
+// The smallest positive float64, 2^-1074, needs 1074 decimal places for exact output.
+const maxDecimalWidth = 1074
+
+func addDecimalWidthFlag(cmd *cobra.Command, short string) {
+	cmd.Flags().IntP("decimal-width", short, 2, fmt.Sprintf("number of decimal places (0-%d)", maxDecimalWidth))
+}
+
+func getDecimalWidth(cmd *cobra.Command) int {
+	width := getFlagNonNegativeInt(cmd, "decimal-width")
+	if width > maxDecimalWidth {
+		checkError(fmt.Errorf("--decimal-width must be at most %d", maxDecimalWidth))
+	}
+	return width
+}
+
 func getFlagNonNegativeInt(cmd *cobra.Command, flag string) int {
 	value, err := cmd.Flags().GetInt(flag)
 	checkError(err)

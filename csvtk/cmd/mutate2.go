@@ -91,6 +91,7 @@ References elsewhere still use numeric conversion unless -s is set.
 `,
 	Run: func(cmd *cobra.Command, args []string) {
 		config := getConfigs(cmd)
+		decimalWidth := getDecimalWidth(cmd)
 		at := getFlagNonNegativeInt(cmd, "at")
 		after := getFlagString(cmd, "after")
 		before := getFlagString(cmd, "before")
@@ -162,7 +163,6 @@ References elsewhere still use numeric conversion unless -s is set.
 			},
 		}
 
-		decimalWidth := getFlagNonNegativeInt(cmd, "decimal-width")
 		decimalFormat := fmt.Sprintf("%%.%df", decimalWidth)
 
 		digitsAsString := getFlagBool(cmd, "numeric-as-string")
@@ -320,7 +320,7 @@ func init() {
 	mutate2Cmd.Flags().StringP("expression", "e", "", `arithmetic/string expressions. e.g. "'string'", '"abc"', ' $a + "-" + $b ', '$1 + $2', '$a / $b', ' $1 > 100 ? "big" : "small" '`)
 	mutate2Cmd.Flags().StringP("name", "n", "", `new column name (required when writing a header, including named selections with -H)`)
 	mutate2Cmd.Flags().BoolP("numeric-as-string", "s", false, `treat even numeric fields as strings to avoid converting big numbers into scientific notation`)
-	mutate2Cmd.Flags().IntP("decimal-width", "w", 2, "limit floats to N decimal places")
+	addDecimalWidthFlag(mutate2Cmd, "w")
 	mutate2Cmd.Flags().IntP("at", "", 0, "where the new column should appear, 1 for the 1st column, 0 for the last column")
 	mutate2Cmd.Flags().StringP("after", "", "", "insert the new column right after the given column name")
 	mutate2Cmd.Flags().StringP("before", "", "", "insert the new column right before the given column name")

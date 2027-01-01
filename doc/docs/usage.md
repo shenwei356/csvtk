@@ -3164,7 +3164,7 @@ Flags:
       --after string        insert the new column right after the given column name
       --at int              where the new column should appear, 1 for the 1st column, 0 for the last column
       --before string       insert the new column right before the given column name
-  -w, --decimal-width int   limit floats to N decimal places (default 2)
+  -w, --decimal-width int   number of decimal places (0-1074) (default 2)
   -e, --expression string   arithmetic/string expressions. e.g. "'string'", '"abc"', ' $a + "-" + $b ',
                             '$1 + $2', '$a / $b', ' $1 > 100 ? "big" : "small" '
   -h, --help                help for mutate2
@@ -3360,7 +3360,7 @@ Flags:
       --after string        insert the new column right after the given column name
       --at int              where the new column should appear, 1 for the 1st column, 0 for the last column
       --before string       insert the new column right before the given column name
-  -w, --decimal-width int   limit floats to N decimal places (default 2)
+  -w, --decimal-width int   number of decimal places (0-1074) (default 2)
   -e, --expression string   arithmetic/string expressions. e.g. "'string'", '"abc"', ' $a + "-" + $b ',
                             '$1 + $2', '$a / $b', ' $1 > 100 ? "big" : "small" '
   -h, --help                help for mutate3
@@ -4416,7 +4416,7 @@ Usage:
 
 Flags:
   -a, --all-fields          all fields, overrides -f/--fields
-  -n, --decimal-width int   limit floats to N decimal places (default 2)
+  -n, --decimal-width int   number of decimal places (0-1074) (default 2)
   -f, --fields string       select only these fields. e.g., -f 1,2 or -f columnA,columnB (default "1")
   -F, --fuzzy-fields        use fuzzy fields, e.g., -F -f "*name" or -F -f "id123*"
   -h, --help                help for round
@@ -5321,7 +5321,7 @@ Usage:
   csvtk summary [flags]
 
 Flags:
-  -w, --decimal-width int    limit floats to N decimal places (default 2)
+  -w, --decimal-width int    number of decimal places (0-1074) (default 2)
   -f, --fields strings       operations on these fields. e.g., "-f 1:count,1:sum", "-f 2-5:sum", or "-f
                              colA:mean". available operations: argmax, argmin, collapse, count, countn,
                              countuniq, countunique, entropy, first, last, max, mean, median, min, prod,

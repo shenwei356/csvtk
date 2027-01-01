@@ -77,6 +77,7 @@ Available operations:
 `,
 	Run: func(cmd *cobra.Command, args []string) {
 		config := getConfigs(cmd)
+		decimalWidth := getDecimalWidth(cmd)
 		files := getFileListFromArgsAndFile(cmd, args, true, "infile-list", true)
 		if len(files) > 1 {
 			checkError(fmt.Errorf("no more than one file should be given"))
@@ -84,7 +85,6 @@ Available operations:
 		runtime.GOMAXPROCS(config.NumCPUs)
 
 		ignore := getFlagBool(cmd, "ignore-non-numbers")
-		decimalWidth := getFlagNonNegativeInt(cmd, "decimal-width")
 		decimalFormat := fmt.Sprintf("%%.%df", decimalWidth)
 		decimalFormatScientificE := fmt.Sprintf("%%.%dE", decimalWidth)
 		decimalFormatScientifice := fmt.Sprintf("%%.%de", decimalWidth)
@@ -550,7 +550,7 @@ func init() {
 	summaryCmd.Flags().StringSliceP("fields", "f", []string{}, fmt.Sprintf(`operations on these fields. e.g., "-f 1:count,1:sum", "-f 2-5:sum", or "-f colA:mean". available operations: %s`, strings.Join(allStatsList, ", ")))
 	summaryCmd.Flags().StringSliceP("names", "n", []string{}, "new names for the summary columns")
 	summaryCmd.Flags().BoolP("ignore-non-numbers", "i", false, `ignore non-numeric values like "NA" or "N/A"`)
-	summaryCmd.Flags().IntP("decimal-width", "w", 2, "limit floats to N decimal places")
+	addDecimalWidthFlag(summaryCmd, "w")
 	summaryCmd.Flags().StringP("separater", "s", "; ", "separator for collapsed data")
 	summaryCmd.Flags().Int64P("rand-seed", "S", 11, `random seed for operation "rand"`)
 }

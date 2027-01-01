@@ -81,3 +81,25 @@ func TestDirectoryInputPreservesOutput(t *testing.T) {
 		}
 	}
 }
+
+func TestDecimalWidthLimit(t *testing.T) {
+	input := writeAccuracyInput(t, "input.csv", "x\n1.5\n")
+	for _, args := range [][]string{
+		{"mutate2", "-n", "y", "-e", "$x", "-w"},
+		{"mutate3", "-n", "y", "-e", "$x", "-w"},
+		{"round", "-n"},
+		{"summary", "-f", "x:mean", "-w"},
+	} {
+		t.Run(args[0], func(t *testing.T) {
+			out, _ := runAccuracyCLI(t, append(args, "1074", input)...)
+			if !strings.HasSuffix(out, "1.5"+strings.Repeat("0", 1073)+"\n") {
+				t.Fatal("expected exactly 1074 decimal places")
+			}
+			output := writeAccuracyInput(t, "output.csv", "keep\n")
+			assertInputError(t, "--decimal-width must be at most 1074", append(args, "1075", "-o", output, input)...)
+			if data, err := os.ReadFile(output); err != nil || string(data) != "keep\n" {
+				t.Fatalf("existing output changed: %q, %v", data, err)
+			}
+		})
+	}
+}

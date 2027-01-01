@@ -44,18 +44,12 @@ and 0.135 becomes 0.14 with -n 2).
 `,
 	Run: func(cmd *cobra.Command, args []string) {
 		config := getConfigs(cmd)
+		decimalWidth := getDecimalWidth(cmd)
 		files := getFileListFromArgsAndFile(cmd, args, true, "infile-list", true)
 		if len(files) > 1 {
 			checkError(fmt.Errorf("no more than one file should be given"))
 		}
 		runtime.GOMAXPROCS(config.NumCPUs)
-
-		decimalWidth := getFlagNonNegativeInt(cmd, "decimal-width")
-		// Keep the precision limit of the previous fmt-based path.
-		const maxDecimalWidth = 1_000_000
-		if decimalWidth > maxDecimalWidth {
-			checkError(fmt.Errorf("--decimal-width must be at most %d", maxDecimalWidth))
-		}
 
 		allFields := getFlagBool(cmd, "all-fields")
 
@@ -174,6 +168,6 @@ func init() {
 	roundCmd.Flags().StringP("fields", "f", "1", `select only these fields. e.g., -f 1,2 or -f columnA,columnB`)
 	roundCmd.Flags().BoolP("all-fields", "a", false, "all fields, overrides -f/--fields")
 	roundCmd.Flags().BoolP("fuzzy-fields", "F", false, `use fuzzy fields, e.g., -F -f "*name" or -F -f "id123*"`)
-	roundCmd.Flags().IntP("decimal-width", "n", 2, "limit floats to N decimal places")
+	addDecimalWidthFlag(roundCmd, "n")
 
 }

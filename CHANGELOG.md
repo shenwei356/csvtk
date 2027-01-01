@@ -76,6 +76,8 @@
         - require `-n/--name` when column names override `-H` and the output includes a header.
     - `csvtk mutate2`:
         - preserve existing output files when the required expression is missing.
+    - `csvtk mutate2/mutate3/round/summary`:
+        - limit `--decimal-width` to 0–1074 to prevent excessive memory use and formatting errors.
     - `csvtk mutate2/mutate3`:
         - write an empty cell instead of `%!s(<nil>)` when an expression returns no value. Contributed by @Jetttyy777. [#380](https://github.com/shenwei356/csvtk/pull/380)
         - allow `--after` and `--before` to reference columns unused by the expression. For duplicate names, `--after` uses the last match and `--before` the first. Contributed by @Jetttyy777. [#385](https://github.com/shenwei356/csvtk/pull/385)
@@ -83,6 +85,7 @@
         - evaluate rows with recurring column types faster and with fewer allocations. Contributed by @moorereason. [#376](https://github.com/shenwei356/csvtk/pull/376)
         - speed up expressions without column references and ignore out-of-range input numbers for these expressions. Contributed by @moorereason. [#393](https://github.com/shenwei356/csvtk/pull/393)
         - update Expr to v1.18.2. Deep nesting is limited, and large string operations such as `repeat()`, `+` and `join()` may now report `memory budget exceeded`. Contributed by @moorereason. [#394](https://github.com/shenwei356/csvtk/pull/394)
+        - speed up result formatting and print numeric values in arrays and maps without `%!s(...)` errors. Contributed by @moorereason. [#406](https://github.com/shenwei356/csvtk/pull/406)
     - `csvtk fmtdate/mutate3`:
         - support named time zones on Windows without a Go installation. Contributed by @youssef061204. [#404](https://github.com/shenwei356/csvtk/pull/404)
     - `csvtk fmtdate`:

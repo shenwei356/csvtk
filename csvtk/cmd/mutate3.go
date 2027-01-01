@@ -103,6 +103,7 @@ Custom functions:
 	Run: func(cmd *cobra.Command, args []string) {
 		config := getConfigs(cmd)
 		opts := mutate3Opts{}
+		opts.DecimalWidth = getDecimalWidth(cmd)
 		opts.At = getFlagNonNegativeInt(cmd, "at")
 		opts.After = getFlagString(cmd, "after")
 		opts.Before = getFlagString(cmd, "before")
@@ -137,7 +138,6 @@ Custom functions:
 			checkError(fmt.Errorf("flag -e (--expression) needed"))
 		}
 
-		opts.DecimalWidth = getFlagNonNegativeInt(cmd, "decimal-width")
 		opts.DigitsAsString = getFlagBool(cmd, "numeric-as-string")
 
 		doMutate3(config, opts)
@@ -488,7 +488,7 @@ func init() {
 	mutate3Cmd.Flags().StringP("expression", "e", "", `arithmetic/string expressions. e.g. "'string'", '"abc"', ' $a + "-" + $b ', '$1 + $2', '$a / $b', ' $1 > 100 ? "big" : "small" '`)
 	mutate3Cmd.Flags().StringP("name", "n", "", `new column name (required when writing a header, including named selections with -H)`)
 	mutate3Cmd.Flags().BoolP("numeric-as-string", "s", false, `treat even numeric fields as strings to avoid converting big numbers into scientific notation`)
-	mutate3Cmd.Flags().IntP("decimal-width", "w", 2, "limit floats to N decimal places")
+	addDecimalWidthFlag(mutate3Cmd, "w")
 	mutate3Cmd.Flags().IntP("at", "", 0, "where the new column should appear, 1 for the 1st column, 0 for the last column")
 	mutate3Cmd.Flags().StringP("after", "", "", "insert the new column right after the given column name")
 	mutate3Cmd.Flags().StringP("before", "", "", "insert the new column right before the given column name")
