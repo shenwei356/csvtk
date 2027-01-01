@@ -6004,8 +6004,10 @@ $ csvtk xlsx2csv -h
 
 convert XLSX to CSV format
 
-Date and time cells follow their Excel number formats. Other numeric values
-are exported as stored. Use --raw to export date and time serial numbers.
+Date and time cells follow their Excel number formats. Formatting can round
+times to whole seconds, even into the next day. Use --raw to export the
+stored serial numbers and preserve milliseconds. Other numeric values are
+exported as stored.
 For rectangular sheets with an explicit empty string in the bottom-right
 cell, trailing empty rows and columns are preserved. Use -E to skip empty rows.
 
@@ -6063,6 +6065,11 @@ Examples
         44433.4752546296,2
         NA,3
         ,4
+
+    With the 1900 date system and the format `yyyy-mm-dd hh:mm:ss.000`,
+    Excel displays `45651.999999` as `2024-12-25 23:59:59.914`. The formatted
+    export can round this to `2024-12-26 00:00:00.000`. Use `--raw` to keep
+    `45651.999999`.
 
 
 
