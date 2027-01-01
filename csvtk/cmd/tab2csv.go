@@ -41,14 +41,11 @@ var tab2csvCmd = &cobra.Command{
 		files := getFileListFromArgsAndFile(cmd, args, true, "infile-list", true)
 		runtime.GOMAXPROCS(config.NumCPUs)
 
-		outfh, err := xopen.Wopen(config.OutFile)
-		checkError(err)
-		defer closeOutput(outfh)
-
-		outOpt := config.csvOutputOptions()
-
-		writer := newCSVOutputWriter(outfh, outOpt)
-		writer.Comma = ','
+		// The converter fixes both delimiters regardless of global flags.
+		config.Delimiter, config.Tabs = '\t', false
+		config.OutDelimiter, config.OutTabs = ',', false
+		writer := commandCSVWriter{config: config}
+		defer writer.close()
 
 		for _, file := range files {
 			csvReader, err := newCSVReaderByConfig(config, file)
@@ -62,8 +59,6 @@ var tab2csvCmd = &cobra.Command{
 				}
 				checkError(err)
 			}
-
-			csvReader.Reader.Comma = '\t'
 
 			csvReader.Read(ReadOption{
 				FieldStr:      "1-",
@@ -89,8 +84,6 @@ var tab2csvCmd = &cobra.Command{
 
 			readerReport(&config, csvReader, file)
 		}
-		writer.Flush()
-		checkError(writer.Error())
 	},
 }
 

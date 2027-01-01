@@ -82,10 +82,6 @@ Notes:
 		printBins := getFlagInt(cmd, "bins")
 		printPass := getFlagBool(cmd, "pass")
 
-		if config.Tabs {
-			config.OutDelimiter = rune('\t')
-		}
-
 		writer := commandCSVWriter{config: config}
 		defer writer.close()
 
@@ -171,9 +167,7 @@ Notes:
 							h.SaveImage(printPdf)
 						}
 					}
-					if writer.out != nil {
-						checkError(writer.out.Flush())
-					}
+					writer.flush()
 					if printReset {
 						h = thist.NewHist([]float64{}, printField, binMode, printBins, true)
 					}
@@ -192,9 +186,7 @@ Notes:
 					os.Stderr.Write([]byte(h.Draw()))
 				}
 			}
-			if writer.out != nil {
-				checkError(writer.out.Flush())
-			}
+			writer.flush()
 			if printPdf != "" {
 				h.SaveImage(printPdf)
 			}

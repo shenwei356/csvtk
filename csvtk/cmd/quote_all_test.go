@@ -47,8 +47,7 @@ func TestQuoteAllAcrossCSVCommands(t *testing.T) {
 func TestCSVOutputWriterQuotedFields(t *testing.T) {
 	row := []string{"", "a;b", "say \"hi\"", "line\nbreak", "a\rb", " leading", "trailing "}
 	var out bytes.Buffer
-	w := newCSVOutputWriter(&out, csvOutputOption{QuoteAll: true})
-	w.Comma = ';'
+	w := newCSVOutputWriter(&out, Config{OutDelimiter: ';', QuoteAll: true})
 	if err := w.Write(row); err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +67,7 @@ func TestCSVOutputWriterQuotedFields(t *testing.T) {
 	}
 
 	out.Reset()
-	w = newCSVOutputWriter(&out, csvOutputOption{QuoteAll: true})
+	w = newCSVOutputWriter(&out, Config{OutDelimiter: ',', QuoteAll: true})
 	w.UseCRLF = true
 	if err := w.Write([]string{"a\nb", "c"}); err != nil {
 		t.Fatal(err)
@@ -107,7 +106,7 @@ func TestSingleEmptyFieldRoundTrip(t *testing.T) {
 
 	// Records larger than the buffer keep their order around empty ones.
 	var buf bytes.Buffer
-	w := newCSVOutputWriter(&buf, csvOutputOption{})
+	w := newCSVOutputWriter(&buf, Config{OutDelimiter: ','})
 	long := strings.Repeat("x", 10000)
 	if err := w.WriteAll([][]string{{""}, {long}, {""}, {"y"}}); err != nil {
 		t.Fatal(err)

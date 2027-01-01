@@ -293,7 +293,7 @@ Notes:
 			rowsBuf[key] = append(rowsBuf[key], row)
 			// Check the first row too, so -b 1 writes every record.
 			if bufRowsSize > 0 && len(rowsBuf[key]) >= bufRowsSize {
-				appendRows(config, csvReader, headerRow, outfile(key), rowsBuf[key], key)
+				appendRows(config, headerRow, outfile(key), rowsBuf[key], key)
 				rowsBuf[key] = nil
 			}
 			if !buffered {
@@ -307,13 +307,7 @@ Notes:
 						wg.Add(1)
 						tokens <- 1
 						go func(key string, rows [][]string) {
-							appendRows(config,
-								csvReader,
-								headerRow,
-								outfile(key),
-								rows,
-								key,
-							)
+							appendRows(config, headerRow, outfile(key), rows, key)
 							<-tokens
 							wg.Done()
 						}(key, rows)
@@ -335,13 +329,7 @@ Notes:
 			wg.Add(1)
 			tokens <- 1
 			go func(key string, rows [][]string) {
-				appendRows(config,
-					csvReader,
-					headerRow,
-					outfile(key),
-					rows,
-					key,
-				)
+				appendRows(config, headerRow, outfile(key), rows, key)
 				<-tokens
 				wg.Done()
 			}(key, rows)
@@ -378,7 +366,7 @@ func splitByNLines(config Config, records iter.Seq[Record], nlines int, outfile 
 	chunk := 1
 	rows := 0
 	checkFirstLine := true
-	var output *splitOutput
+	var output *commandCSVWriter
 
 	closeChunk := func() {
 		output.close()
@@ -399,7 +387,7 @@ func splitByNLines(config Config, records iter.Seq[Record], nlines int, outfile 
 		if output == nil {
 			output = newSplitOutput(config, outfile(chunk), headerRow)
 		}
-		checkError(output.writer.Write(record.All))
+		checkError(output.Write(record.All))
 		rows++
 		if rows == nlines {
 			closeChunk()
@@ -417,9 +405,9 @@ func splitByNChunks(config Config, records iter.Seq[Record], nchunks int, outfil
 	const maxBufferedBytes = 4 << 20 // Flush wide records without retaining a full batch.
 	const maxOpenChunks = 8          // Keep small splits streaming without unbounded file handles.
 	var headerRow []string
-	var outputs []*splitOutput
+	var outputs []*commandCSVWriter
 	if nchunks <= maxOpenChunks {
-		outputs = make([]*splitOutput, nchunks)
+		outputs = make([]*commandCSVWriter, nchunks)
 	}
 	opened := false
 	openOutputs := func() {
@@ -440,7 +428,7 @@ func splitByNChunks(config Config, records iter.Seq[Record], nchunks int, outfil
 		for chunk, rows := range buffer {
 			output := openSplitOutput(config, outfile(chunk+1), nil, true)
 			for _, row := range rows {
-				checkError(output.writer.Write(row))
+				checkError(output.Write(row))
 			}
 			output.close()
 			delete(buffer, chunk)
@@ -462,7 +450,7 @@ func splitByNChunks(config Config, records iter.Seq[Record], nchunks int, outfil
 			openOutputs()
 		}
 		if outputs != nil {
-			checkError(outputs[chunk].writer.Write(record.All))
+			checkError(outputs[chunk].Write(record.All))
 			chunk = (chunk + 1) % nchunks
 			continue
 		}
@@ -485,52 +473,29 @@ func splitByNChunks(config Config, records iter.Seq[Record], nchunks int, outfil
 	}
 }
 
-// splitOutput owns the CSV and compression buffers for an open chunk.
-type splitOutput struct {
-	fh     *xopen.Writer
-	writer *csvOutputWriter
-}
-
 // newSplitOutput creates a chunk and writes its header once.
-func newSplitOutput(config Config, outfile string, headerRow []string) *splitOutput {
+func newSplitOutput(config Config, outfile string, headerRow []string) *commandCSVWriter {
 	return openSplitOutput(config, outfile, headerRow, false)
 }
 
 // openSplitOutput opens a new chunk or appends another batch to an existing one.
-func openSplitOutput(config Config, outfile string, headerRow []string, appendMode bool) *splitOutput {
+func openSplitOutput(config Config, outfile string, headerRow []string, appendMode bool) *commandCSVWriter {
 	flag := os.O_CREATE | os.O_WRONLY | os.O_TRUNC
 	if appendMode {
 		flag = os.O_CREATE | os.O_WRONLY | os.O_APPEND
 	}
 	fh, err := xopen.WopenFile(outfile, flag, 0666)
 	checkError(err)
-	writer := newCSVOutputWriter(fh, config.csvOutputOptions())
-	if config.OutTabs || config.Tabs {
-		if config.OutDelimiter == ',' {
-			writer.Comma = '\t'
-		} else {
-			writer.Comma = config.OutDelimiter
-		}
-	} else {
-		writer.Comma = config.OutDelimiter
-	}
+	writer := &commandCSVWriter{config: config, out: fh}
 	if headerRow != nil && !config.NoOutHeader {
 		checkError(writer.Write(headerRow))
 	}
-	return &splitOutput{fh: fh, writer: writer}
-}
-
-// close finalizes both CSV records and the compressed stream.
-func (output *splitOutput) close() {
-	output.writer.Flush()
-	checkError(output.writer.Error())
-	checkError(output.fh.Close())
+	return writer
 }
 
 var writtenFiles sync.Map
 
 func appendRows(config Config,
-	csvReader *CSVReader,
 	headerRow []string,
 	outFile string,
 	rows [][]string,
@@ -548,24 +513,8 @@ func appendRows(config Config,
 		writtenFiles.Store(key, true)
 	}
 	checkError(err)
-	defer closeOutput(outfh)
-
-	outOpt := config.csvOutputOptions()
-
-	writer := newCSVOutputWriter(outfh, outOpt)
-	if config.OutTabs || config.Tabs {
-		if config.OutDelimiter == ',' {
-			writer.Comma = '\t'
-		} else {
-			writer.Comma = config.OutDelimiter
-		}
-	} else {
-		writer.Comma = config.OutDelimiter
-	}
-	defer func() {
-		writer.Flush()
-		checkError(writer.Error())
-	}()
+	writer := commandCSVWriter{config: config, out: outfh}
+	defer writer.close()
 
 	if !written && headerRow != nil && !config.NoOutHeader {
 		checkError(writer.Write(headerRow))

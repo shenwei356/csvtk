@@ -20,37 +20,42 @@ type commandCSVWriter struct {
 	csv    *csvOutputWriter
 }
 
-func (w *commandCSVWriter) open() {
-	out, err := xopen.Wopen(w.config.OutFile)
-	checkError(err)
-	w.out = out
-	w.csv = newCSVOutputWriter(out, w.config.csvOutputOptions())
-	w.csv.Comma = w.config.csvOutputDelimiter()
+// open reuses an existing stream for split files and colored stdout.
+func (w *commandCSVWriter) open() *csvOutputWriter {
+	if w.csv == nil {
+		if w.out == nil {
+			out, err := xopen.Wopen(w.config.OutFile)
+			checkError(err)
+			w.out = out
+		}
+		w.csv = newCSVOutputWriter(w.out, w.config)
+	}
+	return w.csv
 }
 
 func (w *commandCSVWriter) Write(record []string) error {
-	if w.csv == nil {
-		w.open()
-	}
-	return w.csv.Write(record)
+	return w.open().Write(record)
 }
 
-func (w *commandCSVWriter) close() {
+// flush releases buffered records without creating an unused output.
+func (w *commandCSVWriter) flush() {
 	if w.csv == nil {
-		w.open()
+		return
 	}
 	w.csv.Flush()
 	checkError(w.csv.Error())
-	if w.out != nil {
-		closeOutput(w.out)
+	if w.out != nil && !w.config.ImmediateOutput {
+		checkError(w.out.Flush())
 	}
 }
 
-// csvOutputOption contains options for CSV output writer.
-type csvOutputOption struct {
-	Comment         rune // Protect records that would be read as comments.
-	QuoteAll        bool
-	ImmediateOutput bool // Flush each complete record, including downstream buffers.
+func (w *commandCSVWriter) close() {
+	writer := w.open()
+	writer.Flush()
+	checkError(writer.Error())
+	if w.out != nil {
+		closeOutput(w.out)
+	}
 }
 
 // csvOutputWriter keeps the standard CSV writer for the default output and
@@ -65,13 +70,14 @@ type csvOutputWriter struct {
 	flushErr        error        // Preserve downstream flush errors for Error and subsequent writes.
 }
 
-// newCSVOutputWriter retains downstream flushing when immediate output is enabled.
-func newCSVOutputWriter(out io.Writer, opt csvOutputOption) *csvOutputWriter {
+// newCSVOutputWriter applies the shared CSV dialect and buffering settings.
+func newCSVOutputWriter(out io.Writer, config Config) *csvOutputWriter {
 	// The standard writer uses a bufio.Writer as it is, so both write to one buffer in order.
 	buf := bufio.NewWriter(out)
-	w := &csvOutputWriter{Writer: csv.NewWriter(buf), buf: buf, quoteAll: opt.QuoteAll, comment: opt.Comment}
-	w.immediateOutput = opt.ImmediateOutput
-	if opt.ImmediateOutput {
+	w := &csvOutputWriter{Writer: csv.NewWriter(buf), buf: buf, quoteAll: config.QuoteAll, comment: config.CommentChar}
+	w.Comma = config.csvOutputDelimiter()
+	w.immediateOutput = config.ImmediateOutput
+	if config.ImmediateOutput {
 		if flusher, ok := out.(interface{ Flush() error }); ok {
 			w.flushOutput = flusher.Flush
 		}

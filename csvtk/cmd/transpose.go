@@ -48,10 +48,6 @@ all rows are retained even when -U is set.
 		}
 		runtime.GOMAXPROCS(config.NumCPUs)
 
-		outfh, err := xopen.Wopen(config.OutFile)
-		checkError(err)
-		defer closeOutput(outfh)
-
 		data := [][]string{}
 
 		var numCols0, numCols, numRows uint64
@@ -97,22 +93,8 @@ all rows are retained even when -U is set.
 			readerReport(&config, csvReader, file)
 		}
 
-		outOpt := config.csvOutputOptions()
-
-		writer := newCSVOutputWriter(outfh, outOpt)
-		if config.OutTabs || config.Tabs {
-			if config.OutDelimiter == ',' {
-				writer.Comma = '\t'
-			} else {
-				writer.Comma = config.OutDelimiter
-			}
-		} else {
-			writer.Comma = config.OutDelimiter
-		}
-		defer func() {
-			writer.Flush()
-			checkError(writer.Error())
-		}()
+		writer := commandCSVWriter{config: config}
+		defer writer.close()
 
 		for j := uint64(0); j < numCols0; j++ {
 			if j == 0 && config.NoOutHeader && !config.NoHeaderRow {

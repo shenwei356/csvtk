@@ -80,6 +80,9 @@ Examples:
 		allowMissingColumn := getFlagBool(cmd, "allow-missing-col")
 		blankMissingColumn := getFlagBool(cmd, "blank-missing-col")
 
+		writer := commandCSVWriter{config: config}
+		defer writer.close()
+
 		file := files[0]
 		csvReader, err := newCSVReaderByConfig(config, file)
 
@@ -89,9 +92,6 @@ Examples:
 					log.Warningf("csvtk cut: skipping empty input file: %s", file)
 				}
 
-				outfh, err := xopen.Wopen(config.OutFile)
-				checkError(err)
-				closeOutput(outfh)
 				readerReport(&config, csvReader, file)
 				return
 			}
@@ -108,22 +108,7 @@ Examples:
 			ShowRowNumber:      config.ShowRowNumber,
 		})
 
-		// The first record resolves column selectors against the input schema.
-		record, ok := <-csvReader.Ch
-		checkError(record.Err)
-
-		outfh, err := xopen.Wopen(config.OutFile)
-		checkError(err)
-		defer closeOutput(outfh)
-
-		writer := newCSVOutputWriter(outfh, config.csvOutputOptions())
-		writer.Comma = config.csvOutputDelimiter()
-		defer func() {
-			writer.Flush()
-			checkError(writer.Error())
-		}()
-
-		for ; ok; record, ok = <-csvReader.Ch {
+		for record := range csvReader.Ch {
 			if record.Err != nil {
 				checkError(record.Err)
 			}
@@ -132,7 +117,7 @@ Examples:
 				continue
 			}
 
-			checkError(writer.writeRecord(record.Selected, record.extraBlanks))
+			checkError(writer.open().writeRecord(record.Selected, record.extraBlanks))
 		}
 
 		readerReport(&config, csvReader, file)

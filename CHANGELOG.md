@@ -63,6 +63,9 @@
     - `csvtk comb`:
         - **restore combinations of all sizes with `-n 0`**. Versions since v0.28.0 returned only the full set. Contributed by @ardazeybek-dev. [#383](https://github.com/shenwei356/csvtk/pull/383)
         - report overflow when counting fixed-size combinations instead of returning incomplete results.
+        - preserve existing output when the first combination count overflows.
+    - `csvtk watch`:
+        - honor custom output delimiters with `--pass -t -D` and flush forwarded rows at each report.
     - `csvtk fix-quotes/space2tab`:
         - grow line buffers on demand and exclude line endings from the `-b/--buffer-size` limit. Contributed by @moorereason. [#373](https://github.com/shenwei356/csvtk/pull/373)
         - recognize multibyte comment markers and reject invalid ones. [#396](https://github.com/shenwei356/csvtk/pull/396)

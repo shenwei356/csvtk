@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -60,5 +61,9 @@ func TestNextSubset(t *testing.T) {
 
 func TestCombCountOverflow(t *testing.T) {
 	input := writeAccuracyInput(t, "input.csv", strings.Join(strings.Split("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789", ""), ",")+"\n")
-	assertInputError(t, "combination count overflow", "comb", "-H", "-n", "31", input)
+	out := writeAccuracyInput(t, "out.csv", "previous")
+	assertInputError(t, "combination count overflow", "comb", "-H", "-n", "31", "-o", out, input)
+	if got, err := os.ReadFile(out); err != nil || string(got) != "previous" {
+		t.Fatalf("output changed before first combination: %q, %v", got, err)
+	}
 }

@@ -537,10 +537,6 @@ func getConfigs(cmd *cobra.Command) Config {
 		QuoteAll:        getFlagBool(cmd, "quote-all"),
 		ImmediateOutput: getFlagBool(cmd, "immediate-output"),
 	}
-	// Normalize before validation so every CSV writer honors -T over -D.
-	if config.OutTabs {
-		config.OutDelimiter = '\t'
-	}
 	config.validateDelimiters(cmd.Name())
 	return config
 }
@@ -571,16 +567,12 @@ func (config Config) validateDelimiters(command string) {
 	}
 }
 
+// -T always wins. With -t, only the default comma becomes a tab.
 func (config Config) csvOutputDelimiter() rune {
 	if config.OutTabs || config.Tabs && config.OutDelimiter == ',' {
 		return '\t'
 	}
 	return config.OutDelimiter
-}
-
-// csvOutputOptions passes shared output settings to every CSV writer.
-func (config Config) csvOutputOptions() csvOutputOption {
-	return csvOutputOption{Comment: config.CommentChar, QuoteAll: config.QuoteAll, ImmediateOutput: config.ImmediateOutput}
 }
 
 // flushOutput releases a complete text record or raw chunk when requested.
@@ -613,7 +605,7 @@ func newCSVReaderByConfig(config Config, file string) (*CSVReader, error) {
 	return reader, nil
 }
 
-// NewCSVWriterChanByConfig returns a chanel which you can send record to write
+// NewCSVWriterChanByConfig returns a channel for writing CSV records.
 func NewCSVWriterChanByConfig(config Config) (chan []string, error) {
 	outfh, err := xopen.Wopen(config.OutFile)
 	if err != nil {
@@ -622,26 +614,14 @@ func NewCSVWriterChanByConfig(config Config) (chan []string, error) {
 
 	ch := make(chan []string, config.NumCPUs)
 
-	outOpt := config.csvOutputOptions()
-
-	writer := newCSVOutputWriter(outfh, outOpt)
-	if config.OutTabs {
-		writer.Comma = '\t'
-	} else {
-		writer.Comma = config.OutDelimiter
-	}
+	writer := commandCSVWriter{config: config, out: outfh}
 	go func() {
-		defer closeOutput(outfh)
+		defer writer.close()
 		for record := range ch {
 			if err := writer.Write(record); err != nil {
 				log.Fatal("error writing record to csv:", err)
 			}
 		}
-		writer.Flush()
-		if err := writer.Error(); err != nil {
-			log.Fatal(err)
-		}
-
 	}()
 
 	return ch, nil

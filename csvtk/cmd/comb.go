@@ -29,7 +29,6 @@ import (
 	"strings"
 
 	"github.com/shenwei356/natsort"
-	"github.com/shenwei356/xopen"
 	"github.com/spf13/cobra"
 	"gonum.org/v1/gonum/stat/combin"
 )
@@ -64,26 +63,8 @@ before any combinations from that row are written.
 		number0 := getFlagNonNegativeInt(cmd, "number")
 		ignoreCase := getFlagBool(cmd, "ignore-case")
 
-		outfh, err := xopen.Wopen(config.OutFile)
-		checkError(err)
-		defer closeOutput(outfh)
-
-		outOpt := config.csvOutputOptions()
-
-		writer := newCSVOutputWriter(outfh, outOpt)
-		if config.OutTabs || config.Tabs {
-			if config.OutDelimiter == ',' {
-				writer.Comma = '\t'
-			} else {
-				writer.Comma = config.OutDelimiter
-			}
-		} else {
-			writer.Comma = config.OutDelimiter
-		}
-		defer func() {
-			writer.Flush()
-			checkError(writer.Error())
-		}()
+		writer := commandCSVWriter{config: config}
+		defer writer.close()
 
 		var item string
 		var items []string

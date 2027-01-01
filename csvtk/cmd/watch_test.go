@@ -141,3 +141,11 @@ func TestWatchRequiresSelectedField(t *testing.T) {
 	input := writeAccuracyInput(t, "input.csv", "v\n1\n")
 	assertInputError(t, "expected 1 selected field", "watch", "-f", "-1", "--pass", "-Q", input)
 }
+
+func TestWatchPassDelimiter(t *testing.T) {
+	input := writeAccuracyInput(t, "in.tsv", "n\tid\n1\tx\n")
+	out, _ := runAccuracyCLI(t, "watch", "-Q", "--pass", "-f", "1", "-t", "-D", ";", input)
+	if out != "n;id\n1;x\n" {
+		t.Fatal(out)
+	}
+}

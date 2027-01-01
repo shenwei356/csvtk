@@ -229,7 +229,7 @@ func TestCSVOutputWriterImmediate(t *testing.T) {
 		for _, immediate := range []bool{false, true} {
 			var output bytes.Buffer
 			downstream := bufio.NewWriter(&output)
-			w := newCSVOutputWriter(downstream, csvOutputOption{QuoteAll: quoted, ImmediateOutput: immediate})
+			w := newCSVOutputWriter(downstream, Config{OutDelimiter: ',', QuoteAll: quoted, ImmediateOutput: immediate})
 			if err := w.Write([]string{"a", "b"}); err != nil {
 				t.Fatal(err)
 			}
@@ -272,7 +272,7 @@ func TestCSVOutputWriterImmediateFlushError(t *testing.T) {
 	want := errors.New("destination flush failed")
 	for _, quoted := range []bool{false, true} {
 		output := &flushFailureWriter{err: want}
-		w := newCSVOutputWriter(output, csvOutputOption{QuoteAll: quoted, ImmediateOutput: true})
+		w := newCSVOutputWriter(output, Config{OutDelimiter: ',', QuoteAll: quoted, ImmediateOutput: true})
 		if err := w.Write([]string{"first"}); !errors.Is(err, want) {
 			t.Fatalf("Write: %v", err)
 		}

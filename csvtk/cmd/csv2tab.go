@@ -41,14 +41,9 @@ var csv2tabCmd = &cobra.Command{
 		files := getFileListFromArgsAndFile(cmd, args, true, "infile-list", true)
 		runtime.GOMAXPROCS(config.NumCPUs)
 
-		outfh, err := xopen.Wopen(config.OutFile)
-		checkError(err)
-		defer closeOutput(outfh)
-
-		outOpt := config.csvOutputOptions()
-
-		writer := newCSVOutputWriter(outfh, outOpt)
-		writer.Comma = '\t'
+		config.OutTabs = true // Always emit TSV, even with -D.
+		writer := commandCSVWriter{config: config}
+		defer writer.close()
 
 		for _, file := range files {
 			handleHeaderRow := !config.NoHeaderRow
@@ -86,8 +81,6 @@ var csv2tabCmd = &cobra.Command{
 
 			readerReport(&config, csvReader, file)
 		}
-		writer.Flush()
-		checkError(writer.Error())
 	},
 }
 

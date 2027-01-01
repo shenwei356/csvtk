@@ -127,8 +127,7 @@ Attention:
 		writer := commandCSVWriter{config: config}
 		defer writer.close()
 		if isStdin(config.OutFile) {
-			writer.csv = newCSVOutputWriter(colorable.NewColorableStdout(), config.csvOutputOptions())
-			writer.csv.Comma = config.csvOutputDelimiter()
+			writer.csv = newCSVOutputWriter(colorable.NewColorableStdout(), config)
 		} else {
 			noHighlight = true
 		}

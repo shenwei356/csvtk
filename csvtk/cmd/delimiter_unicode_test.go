@@ -86,3 +86,20 @@ func TestOutTabsOverridesDelimiter(t *testing.T) {
 		}
 	}
 }
+
+// Format converters keep their target delimiter even with conflicting global flags.
+func TestConversionDelimiters(t *testing.T) {
+	for _, tc := range []struct{ command, input, want string }{
+		{"csv2tab", "a,b\n1,2\n", "a\tb\n1\t2\n"},
+		{"tab2csv", "a\tb\n1\t2\n", "a,b\n1,2\n"},
+	} {
+		input := writeAccuracyInput(t, "input", tc.input)
+		args := []string{tc.command, "-D", "界", input}
+		if tc.command == "tab2csv" {
+			args = append(args, "-T", "-t")
+		}
+		if got, _ := runAccuracyCLI(t, args...); got != tc.want {
+			t.Errorf("%s: got %q, want %q", tc.command, got, tc.want)
+		}
+	}
+}

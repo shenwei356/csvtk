@@ -123,15 +123,8 @@ cell, trailing empty rows and columns are preserved. Use -E to skip empty rows.
 		checkError(err)
 		checkError(closeErr)
 
-		outfh, err := xopen.Wopen(config.OutFile)
-		checkError(err)
-		defer closeOutput(outfh)
-		writer := newCSVOutputWriter(outfh, config.csvOutputOptions())
-		writer.Comma = config.csvOutputDelimiter()
-		defer func() {
-			writer.Flush()
-			checkError(writer.Error())
-		}()
+		writer := commandCSVWriter{config: config}
+		defer writer.close()
 
 		emptyRow := make([]string, nColsMax)
 
