@@ -132,7 +132,7 @@ Examples:
 				continue
 			}
 
-			checkError(writer.Write(record.Selected))
+			checkError(writer.writeRecord(record.Selected, record.extraBlanks))
 		}
 
 		readerReport(&config, csvReader, file)
@@ -146,5 +146,5 @@ func init() {
 	cutCmd.Flags().BoolP("ignore-case", "i", false, `ignore case (column name)`)
 	cutCmd.Flags().BoolP("uniq-column", "u", false, `deduplicate columns matched by multiple fuzzy column names`)
 	cutCmd.Flags().BoolP("allow-missing-col", "m", false, `allow missing columns`)
-	cutCmd.Flags().BoolP("blank-missing-col", "b", false, `leave missing columns blank, only when selecting by column name`)
+	cutCmd.Flags().BoolP("blank-missing-col", "b", false, `leave missing columns blank, including those in closed numeric ranges`)
 }

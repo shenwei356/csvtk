@@ -24,6 +24,7 @@ import (
 	"fmt"
 	"maps"
 	"math"
+	"math/big"
 	"math/rand"
 	"runtime"
 	"slices"
@@ -36,8 +37,6 @@ import (
 	"gonum.org/v1/gonum/floats"
 	"gonum.org/v1/gonum/stat"
 )
-
-var separater string
 
 // summaryCmd represents the stat2 command
 var summaryCmd = &cobra.Command{
@@ -54,13 +53,15 @@ Attention:
   1. Group and data selectors are resolved independently. They must not overlap.
   2. Field ranges are supported, e.g., "-f 2-5:sum".
   3. The default operation is count, e.g., "-f 1-2" is equivalent to "-f 1-2:count".
-  4. Values are stored only for the numeric or text operations requested for
-     each field. Memory use still grows with the retained values and groups.
+  4. Counts, extrema, first and last use constant space per group and field.
+     Unique operations retain distinct values. Other operations may retain all values.
   5. The same input and --rand-seed give reproducible results for the rand operation.
   6. uniq, unique, and collapse warn once if an input value contains the list
      separator. Use -s to choose a separator absent from the values.
   7. argmin and argmax return one-based positions among the numeric values
      in each group and column. With -i, skipped values do not count.
+  8. min, max, argmin and argmax distinguish large integers that round to the
+     same float64 value. Arithmetic and quantiles still use float64.
 
 Available operations:
  
@@ -89,16 +90,13 @@ Available operations:
 		decimalFormatScientificE := fmt.Sprintf("%%.%dE", decimalWidth)
 		decimalFormatScientifice := fmt.Sprintf("%%.%de", decimalWidth)
 		groupsStr := getFlagString(cmd, "groups")
-		separater = getFlagString(cmd, "separater")
+		separater := getFlagString(cmd, "separater")
 		if separater == "" {
 			checkError(fmt.Errorf("flag -s (--separater) needed"))
 		}
 		seed := getFlagInt64(cmd, "rand-seed")
 		// Keep seeded selection local; global rand.Seed is a no-op in recent Go versions.
 		random := rand.New(rand.NewSource(seed))
-		textStats := maps.Clone(allStats2)
-		textStats["rand"] = func(values []string) string { return values[random.Intn(len(values))] }
-
 		ops := getFlagStringSlice(cmd, "fields")
 		if len(ops) == 0 {
 			checkError(fmt.Errorf("flag -f (--fields) needed"))
@@ -125,42 +123,29 @@ Available operations:
 					checkError(fmt.Errorf(`invalid field: %s`, key))
 				}
 
-				_fields := make([]string, 0, 8)
-
+				// Summary also accepts a single-column range such as 2-2.
 				if reIntegerRange2.MatchString(items[0]) {
-					tmp := strings.Split(items[0], "-")
-					start, err := strconv.Atoi(tmp[0])
+					left, right, _ := strings.Cut(items[0], "-")
+					start, err := strconv.Atoi(left)
 					checkError(err)
-					end, err := strconv.Atoi(tmp[1])
+					end, err := strconv.Atoi(right)
 					checkError(err)
 					if start > end {
-						checkError(fmt.Errorf(`invalid field range: %s, start should be <= end`, items[0]))
+						checkError(fmt.Errorf("invalid field range: %s, start should be <= end", items[0]))
 					}
-
-					for i := start; ; i++ {
-						_fields = append(_fields, strconv.Itoa(i))
-						// Avoid overflow when the final field is the largest integer.
-						if i == end {
-							break
-						}
+					if start == end {
+						items[0] = left
 					}
 				} else if reIntegerRangeOnlyStart.MatchString(items[0]) {
-					checkError(fmt.Errorf(`invalid field range: %s, end field is needed, e.g.i 1-2`, items[0]))
-				} else {
-					_fields = append(_fields, items[0])
+					checkError(fmt.Errorf("invalid field range: %s, end field is needed, e.g. 1-2", items[0]))
 				}
 
-				_, ok1 := allStats[items[1]]  // for numbers
-				_, ok2 := allStats2[items[1]] // for strings
-				if !(ok1 || ok2) {
+				if !slices.Contains(allStatsList, items[1]) {
 					checkError(fmt.Errorf(`invalid operation: %s. run "csvtk summary --help" for help`, items[1]))
 				}
 
-				for _, f := range _fields {
-					fieldsStrsD = append(fieldsStrsD, f)
-
-					statsList = append(statsList, []string{f, items[1]})
-				}
+				fieldsStrsD = append(fieldsStrsD, items[0])
+				statsList = append(statsList, items)
 			} else {
 				checkError(fmt.Errorf(`invalid value of flag --fields: %s`, key))
 			}
@@ -201,22 +186,11 @@ Available operations:
 
 		var HeaderRow []string
 
-		// group -> field -> data
-		data := make(map[string]map[int][]float64) // for numbers
-		data2 := make(map[string]map[int][]string) // for strings
-		scientifc := make(map[string]map[int]byte) // for numbers
-
-		fieldsG := []int{}
-		var groupValues []string // Reused values for the resolved grouping columns.
-		fieldsD := []int{}
-		fieldsDUniq := []int{}
-		var numericFields, textFields []int // Store only values needed by the requested operations.
-		var separatorFields []int           // Check joined fields until the first warning.
-		var f int
-		var v float64
-		var e error
-		var ok bool
-		var group string
+		data := make(map[string][]summaryColumn)
+		var fieldsG, fieldsD, separatorFields []int
+		var groupValues []string
+		var plans []summaryPlan
+		index := make(map[int]int) // Physical field to accumulator position.
 
 		var hasHeaderLine bool
 		checkFirstLine := true
@@ -253,39 +227,39 @@ Available operations:
 				}
 				checkError(validateSummaryNames(names, len(statsList)))
 
-				fieldsDUniq = make([]int, len(fieldsD))
-				copy(fieldsDUniq, fieldsD)
-				fieldsDUniq = UniqInts(fieldsDUniq)
-
 				for i, f := range fieldsD {
-					if _, ok = statsI[f]; !ok {
-						statsI[f] = []string{statsList[i][1]}
-					} else {
-						statsI[f] = append(statsI[f], statsList[i][1])
-					}
+					statsI[f] = append(statsI[f], statsList[i][1])
 				}
-				for _, f := range fieldsDUniq {
-					var numeric, text, joinsValues bool
+				for _, f := range slices.Sorted(maps.Keys(statsI)) {
+					plan := summaryPlan{field: f}
 					for _, op := range statsI[f] {
-						if _, ok := allStats[op]; ok {
-							numeric = true
-						} else {
-							text = true
-						}
 						switch op {
-						case "uniq", "unique", "collapse":
-							joinsValues = true
+						case "count":
+						case "first":
+							plan.first = true
+						case "last":
+							plan.last = true
+						case "rand", "collapse":
+							plan.text = true
+						case "uniq", "unique", "countuniq", "countunique":
+							plan.distinct = true
+						case "countn":
+							plan.numeric = true
+						case "min", "argmin":
+							plan.numeric, plan.minimum = true, true
+						case "max", "argmax":
+							plan.numeric, plan.maximum = true, true
+						case "q1", "q2", "q3", "median":
+							plan.numeric, plan.values = true, true
+						default:
+							plan.numeric, plan.values, plan.keepOrder = true, true, true
+						}
+						if config.Verbose && (op == "uniq" || op == "unique" || op == "collapse") {
+							separatorFields = append(separatorFields, f)
 						}
 					}
-					if numeric {
-						numericFields = append(numericFields, f)
-					}
-					if text {
-						textFields = append(textFields, f)
-					}
-					if config.Verbose && joinsValues {
-						separatorFields = append(separatorFields, f)
-					}
+					index[f] = len(plans)
+					plans = append(plans, plan)
 				}
 
 				if !config.NoHeaderRow || record.IsHeaderRow {
@@ -306,46 +280,15 @@ Available operations:
 			for i, f := range fieldsG {
 				groupValues[i] = record.All[f-1]
 			}
-			group = encodeFields(groupValues, false)
-			if _, ok = data[group]; !ok {
-				// Keep every group, including groups with no valid numeric values.
-				data[group] = nil
-				if len(numericFields) > 0 {
-					data[group] = make(map[int][]float64, len(numericFields))
-					scientifc[group] = make(map[int]byte, len(numericFields))
-				}
-				if len(textFields) > 0 {
-					data2[group] = make(map[int][]string, len(textFields))
-				}
+			group := encodeFields(groupValues, false)
+			columns := data[group]
+			if columns == nil {
+				columns = make([]summaryColumn, len(plans))
+				data[group] = columns
 			}
-
-			for _, f = range textFields {
-				data2[group][f] = append(data2[group][f], record.All[f-1])
+			for i, p := range plans {
+				columns[i].add(record.All[p.field-1], p, ignore)
 			}
-			for _, f = range numericFields {
-				text := record.All[f-1]
-				v, e = parseNumber(text)
-				if e == strconv.ErrSyntax {
-					if ignore {
-						continue
-					}
-					checkError(fmt.Errorf("column %d has non-numeric data: %s, you can use flag -i/--ignore-non-numbers to skip these data", f, record.All[f-1]))
-				}
-				checkError(e)
-				// E and e can be digits in a hexadecimal mantissa.
-				if !strings.ContainsAny(text, "xX") {
-					if strings.Contains(text, "E") {
-						scientifc[group][f] = 'E'
-					} else if strings.Contains(text, "e") {
-						scientifc[group][f] = 'e'
-					}
-				}
-				if _, ok = data[group][f]; !ok {
-					data[group][f] = []float64{}
-				}
-				data[group][f] = append(data[group][f], v)
-			}
-
 		}
 
 		readerReport(&config, csvReader, file)
@@ -370,7 +313,7 @@ Available operations:
 			checkError(writer.Write(record))
 		}
 
-		groups := make([]string, 0, len(data)+len(data2))
+		groups := make([]string, 0, len(data))
 		groupFields := make(map[string][]string, len(data))
 		for group := range data {
 			groups = append(groups, group)
@@ -380,67 +323,156 @@ Available operations:
 			return slices.Compare(groupFields[groups[i]], groupFields[groups[j]]) < 0
 		})
 
-		var fu func([]float64) float64
-		var fu2 func([]string) string
-		needOriginalOrder := make(map[int]bool)
-		for f, operations := range statsI {
-			for _, operation := range operations {
-				// Even sum and product can change after floating-point reordering.
-				switch operation {
-				case "argmin", "argmax", "sum", "prod", "mean", "variance", "stdev", "entropy":
-					needOriginalOrder[f] = true
-				}
-			}
-		}
 		for _, group := range groups {
-			sortedFields := make(map[int][]float64)
 			record := make([]string, 0, colsOut)
 			if len(fieldsG) > 0 {
 				record = append(record, groupFields[group]...)
 			}
 
 			for i, ss := range statsList {
-				s := ss[1]
-				f := fieldsD[i]
-
-				if _, ok = allStats[s]; !ok {
-					fu2 = textStats[s]
-					record = append(record, fu2(data2[group][f]))
-				} else {
-					values := data[group][f]
-					if s == "q1" || s == "q2" || s == "q3" || s == "median" {
-						if _, found := sortedFields[f]; !found {
-							if needOriginalOrder[f] {
-								sortedFields[f] = slices.Clone(values)
-							} else {
-								sortedFields[f] = values
-							}
-							sort.Float64s(sortedFields[f])
-						}
-						values = sortedFields[f]
-					}
-					fu = allStats[s]
-					if s == "countn" {
-						record = append(record, fmt.Sprintf("%.0f", fu(values)))
-					} else if s == "argmin" || s == "argmax" { // row numbers, not values of the column
-						record = append(record, fmt.Sprintf(decimalFormat, fu(values)))
-					} else if scientifc[group][f] == 'E' {
-						record = append(record, fmt.Sprintf(decimalFormatScientificE, fu(values)))
-					} else if scientifc[group][f] == 'e' {
-						record = append(record, fmt.Sprintf(decimalFormatScientifice, fu(values)))
-					} else {
-						record = append(record, fmt.Sprintf(decimalFormat, fu(values)))
-					}
+				idx := index[fieldsD[i]]
+				col := &data[group][idx]
+				format := decimalFormat
+				switch col.scientific {
+				case 'E':
+					format = decimalFormatScientificE
+				case 'e':
+					format = decimalFormatScientifice
 				}
+				record = append(record, col.result(ss[1], plans[idx].keepOrder, format, decimalFormat, separater, random))
 			}
 			checkError(writer.Write(record))
+			delete(data, group) // Release sorted copies before processing the next group.
 		}
 
 	},
 }
 
+// summaryPlan records what must survive each row for one physical column.
+type summaryPlan struct {
+	field                                        int
+	first, last, text, distinct                  bool
+	numeric, minimum, maximum, values, keepOrder bool
+}
+
+type summaryExtreme struct {
+	value    float64
+	text     string // Retain the original literal to refine large integer ties.
+	position int
+}
+
+// summaryColumn is shared by all operations on one column in a group.
+type summaryColumn struct {
+	count, countn    int
+	first, last      string
+	unique           map[string]struct{}
+	text             []string
+	minimum, maximum summaryExtreme
+	values, sorted   []float64
+	scientific       byte
+}
+
+func (c *summaryColumn) add(text string, p summaryPlan, ignore bool) {
+	c.count++
+	if p.first && c.count == 1 {
+		c.first = text
+	}
+	if p.last {
+		c.last = text
+	}
+	if p.text {
+		c.text = append(c.text, text)
+	}
+	if p.distinct {
+		if c.unique == nil {
+			c.unique = make(map[string]struct{})
+		}
+		c.unique[text] = struct{}{}
+	}
+	if !p.numeric {
+		return
+	}
+	v, err := parseNumber(text)
+	if err == strconv.ErrSyntax {
+		if ignore {
+			return
+		}
+		checkError(fmt.Errorf("column %d has non-numeric data: %s, you can use flag -i/--ignore-non-numbers to skip these data", p.field, text))
+	}
+	checkError(err)
+	c.countn++
+	if p.minimum && (c.countn == 1 || compareNumbers(text, c.minimum.text, v, c.minimum.value) < 0) {
+		c.minimum = summaryExtreme{v, text, c.countn}
+	}
+	if p.maximum && (c.countn == 1 || compareNumbers(text, c.maximum.text, v, c.maximum.value) > 0) {
+		c.maximum = summaryExtreme{v, text, c.countn}
+	}
+	if p.values {
+		c.values = append(c.values, v)
+	}
+	// E and e can be hexadecimal digits.
+	if !strings.ContainsAny(text, "xX") {
+		if strings.Contains(text, "E") {
+			c.scientific = 'E'
+		} else if strings.Contains(text, "e") {
+			c.scientific = 'e'
+		}
+	}
+}
+
+func (c *summaryColumn) result(op string, keepOrder bool, format, decimal, sep string, random *rand.Rand) string {
+	switch op {
+	case "count":
+		return strconv.Itoa(c.count)
+	case "countn":
+		return strconv.Itoa(c.countn)
+	case "first":
+		return c.first
+	case "last":
+		return c.last
+	case "rand":
+		return c.text[random.Intn(len(c.text))]
+	case "collapse":
+		return strings.Join(c.text, sep)
+	case "countuniq", "countunique":
+		return strconv.Itoa(len(c.unique))
+	case "uniq", "unique":
+		return strings.Join(slices.Sorted(maps.Keys(c.unique)), sep)
+	case "min", "max", "argmin", "argmax":
+		if c.countn == 0 {
+			return "NaN"
+		}
+		e := c.minimum
+		if op == "max" || op == "argmax" {
+			e = c.maximum
+		}
+		if op == "argmin" || op == "argmax" {
+			return fmt.Sprintf(decimal, float64(e.position))
+		}
+		if math.Abs(e.value) >= 1<<53 {
+			// Preserve all integer digits through fixed or scientific formatting.
+			n := exactNumber(e.text)
+			if n.IsInt() {
+				return fmt.Sprintf(format, new(big.Float).SetInt(n.Num()))
+			}
+		}
+		return fmt.Sprintf(format, e.value)
+	case "q1", "q2", "q3", "median":
+		if c.sorted == nil {
+			c.sorted = c.values
+			// Even sums and products can change after floating-point reordering.
+			if keepOrder {
+				c.sorted = slices.Clone(c.values)
+			}
+			sort.Float64s(c.sorted)
+		}
+		return fmt.Sprintf(format, allStats[op](c.sorted))
+	default:
+		return fmt.Sprintf(format, allStats[op](c.values))
+	}
+}
+
 var allStats map[string]func([]float64) float64
-var allStats2 map[string]func([]string) string
 var allStatsList []string
 
 func init() {
@@ -451,32 +483,7 @@ func init() {
 		}
 		return floats.Sum(s)
 	}
-	allStats["max"] = func(s []float64) float64 {
-		if len(s) == 0 {
-			return math.NaN()
-		}
-		return floats.Max(s)
-	}
-	allStats["min"] = func(s []float64) float64 {
-		if len(s) == 0 {
-			return math.NaN()
-		}
-		return floats.Min(s)
-	}
-	allStats["argmax"] = func(s []float64) float64 {
-		if len(s) == 0 {
-			return math.NaN()
-		}
-		return float64(floats.MaxIdx(s) + 1)
-	}
-	allStats["argmin"] = func(s []float64) float64 {
-		if len(s) == 0 {
-			return math.NaN()
-		}
-		return float64(floats.MinIdx(s) + 1)
-	}
 	allStats["prod"] = floats.Prod
-	allStats["countn"] = func(s []float64) float64 { return float64(len(s)) }
 	allStats["mean"] = scaledStatistic(stat.Mean, 1, 0)
 	allStats["stdev"] = scaledStatistic(stat.StdDev, 1, 0x1p-511)
 	allStats["entropy"] = entropy
@@ -506,41 +513,8 @@ func init() {
 		return percentileValue(s, 0.75)
 	}
 
-	allStats2 = make(map[string]func([]string) string)
-	allStats2["count"] = func(s []string) string { return fmt.Sprintf("%d", len(s)) }
-	allStats2["first"] = func(s []string) string { return s[0] }
-	allStats2["last"] = func(s []string) string { return s[len(s)-1] }
-	allStats2["rand"] = func(s []string) string { return s[rand.Intn(len(s))] }
-	allStats2["uniq"] = func(s []string) string {
-		m := make(map[string]struct{}, len(s))
-		for _, v := range s {
-			m[v] = struct{}{}
-		}
-		vs := make([]string, 0, len(m))
-		for v := range m {
-			vs = append(vs, v)
-		}
-		sort.Strings(vs)
-		return strings.Join(vs, separater)
-	}
-	allStats2["unique"] = allStats2["uniq"]
-	allStats2["countunique"] = func(s []string) string {
-		m := make(map[string]struct{}, len(s))
-		for _, v := range s {
-			m[v] = struct{}{}
-		}
-		return fmt.Sprintf("%d", len(m))
-	}
-	allStats2["countuniq"] = allStats2["countunique"]
-	allStats2["collapse"] = func(s []string) string { return strings.Join(s, separater) }
-
-	// ---------------
-
-	allStatsList = make([]string, 0, len(allStats)+len(allStats2))
+	allStatsList = []string{"count", "countn", "min", "max", "argmin", "argmax", "first", "last", "rand", "unique", "uniq", "countunique", "countuniq", "collapse"}
 	for k := range allStats {
-		allStatsList = append(allStatsList, k)
-	}
-	for k := range allStats2 {
 		allStatsList = append(allStatsList, k)
 	}
 	sort.Strings(allStatsList)

@@ -26,3 +26,12 @@ func TestFilterNumericLiterals(t *testing.T) {
 		}
 	}
 }
+
+func TestFilterLargeIntegerTies(t *testing.T) {
+	input := writeAccuracyInput(t, "n.csv", "n\n9007199254740992\n9007199254740993\n0x20000000000001\n-9007199254740993\n")
+	for expr, want := range map[string]string{"n=9007199254740993": "9007199254740993\n0x20000000000001\n", "n<-9007199254740992": "-9007199254740993\n", "n>=9007199254740993": "9007199254740993\n0x20000000000001\n"} {
+		if out, _ := runAccuracyCLI(t, "filter", "-f", expr, input); out != "n\n"+want {
+			t.Errorf("%s: %q", expr, out)
+		}
+	}
+}

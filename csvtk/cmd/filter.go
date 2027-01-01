@@ -39,7 +39,8 @@ var filterCmd = &cobra.Command{
 	Long: `filter rows by values of selected fields with an arithmetic expression
 
 ` + numericFieldHelp + `
-The same formats apply to the comparison threshold.
+The same formats apply to the comparison threshold. Comparisons distinguish
+large integers that round to the same finite float64 value.
 
 `,
 	Run: func(cmd *cobra.Command, args []string) {
@@ -74,7 +75,8 @@ The same formats apply to the comparison threshold.
 		default:
 			checkError(fmt.Errorf("invalid expression: %s", expression))
 		}
-		threshold, err := parseNumber(items[0][3])
+		limit := items[0][3]
+		threshold, err := parseNumber(limit)
 		if err == strconv.ErrSyntax {
 			checkError(fmt.Errorf("invalid filter: %s", filterStr))
 		}
@@ -156,29 +158,30 @@ The same formats apply to the comparison threshold.
 
 					checkError(err)
 
+					order := compareNumbers(val, limit, v, threshold)
 					switch expression {
 					case ">":
-						if v > threshold {
+						if order > 0 {
 							n++
 						}
 					case "<":
-						if v < threshold {
+						if order < 0 {
 							n++
 						}
 					case "=":
-						if v == threshold {
+						if order == 0 {
 							n++
 						}
 					case ">=":
-						if v >= threshold {
+						if order >= 0 {
 							n++
 						}
 					case "<=":
-						if v <= threshold {
+						if order <= 0 {
 							n++
 						}
 					case "!=", "<>":
-						if v != threshold {
+						if order != 0 {
 							n++
 						}
 					default:

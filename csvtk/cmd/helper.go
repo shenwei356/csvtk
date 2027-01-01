@@ -174,25 +174,33 @@ func getFileListFromFile(file string, checkFile bool) ([]string, error) {
 		}
 	}
 
-	var _file string
-	lists := make([]string, 0, 1000)
-	scanner := bufio.NewScanner(fh)
-	for scanner.Scan() {
-		_file = scanner.Text()
-		if strings.TrimSpace(_file) == "" {
-			continue
+	// Keep stdin open for later file identity checks, including split --force.
+	if file != "-" {
+		defer fh.Close()
+	}
+	reader, err := xopen.Buf(struct{ io.Reader }{fh})
+	if err == xopen.ErrNoContent {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read file list from %q: %w", file, err)
+	}
+	var lists []string
+	err = readLines(reader, file, func(path string) error {
+		if strings.TrimSpace(path) == "" {
+			return nil
 		}
-		if checkFile && !isStdin(_file) {
-			if err = checkInputFile(_file); err != nil {
-				return lists, fmt.Errorf("check file '%s': %s", _file, err)
+		if checkFile && !isStdin(path) {
+			if err := checkInputFile(path); err != nil {
+				return fmt.Errorf("check file '%s': %w", path, err)
 			}
 		}
-		lists = append(lists, _file)
+		lists = append(lists, path)
+		return nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("read file list from '%s': %w", file, err)
 	}
-	if err = scanner.Err(); err != nil {
-		return nil, fmt.Errorf("read file list from '%s': %s", file, err)
-	}
-
 	return lists, nil
 }
 
@@ -976,6 +984,11 @@ func forEachLine(file string, fn func(string) error) (err error) {
 	if err != nil {
 		return err
 	}
+	return readLines(reader, file, fn)
+}
+
+// readLines consumes and closes a decoded auxiliary input.
+func readLines(reader *xopen.Reader, file string, fn func(string) error) (err error) {
 	defer func() {
 		if closeErr := reader.Close(); err == nil && closeErr != nil {
 			err = fmt.Errorf("close file %q: %w", file, closeErr)

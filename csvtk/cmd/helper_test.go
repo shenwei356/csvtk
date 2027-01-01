@@ -103,3 +103,15 @@ func TestDecimalWidthLimit(t *testing.T) {
 		})
 	}
 }
+
+func TestCompressedFileList(t *testing.T) {
+	input := writeAccuracyInput(t, "in.csv", "k,v\nx,1\n")
+	list := writeAuxiliaryGzip(t, "\n"+input+"\r\n"+input, "")
+	if err := os.Rename(list, list+".txt"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := runAccuracyCLI(t, "concat", "-X", list+".txt"); got != "k,v\nx,1\nx,1\n" {
+		t.Fatal(got)
+	}
+	assertInputError(t, "read file list", "concat", "-X", writeAuxiliaryGzip(t, input+"\n", "checksum"))
+}

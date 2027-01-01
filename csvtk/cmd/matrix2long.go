@@ -92,26 +92,8 @@ Output: a three-column table. E.g.,
 			mBlanks[strings.ToLower(v)] = struct{}{}
 		}
 
-		outfh, err := xopen.Wopen(config.OutFile)
-		checkError(err)
-		defer closeOutput(outfh)
-
-		outOpt := config.csvOutputOptions()
-
-		writer := newCSVOutputWriter(outfh, outOpt)
-		if config.OutTabs || config.Tabs {
-			if config.OutDelimiter == ',' {
-				writer.Comma = '\t'
-			} else {
-				writer.Comma = config.OutDelimiter
-			}
-		} else {
-			writer.Comma = config.OutDelimiter
-		}
-		defer func() {
-			writer.Flush()
-			checkError(writer.Error())
-		}()
+		writer := commandCSVWriter{config: config}
+		defer writer.close()
 
 		file := files[0]
 		_, _, _, headerRow, data, err := parseCSVfile(cmd, config,
@@ -119,7 +101,7 @@ Output: a three-column table. E.g.,
 		if err != nil {
 			if err == xopen.ErrNoContent {
 				if config.Verbose {
-					log.Warningf("csvtk sort: skipping empty input file: %s", file)
+					log.Warningf("csvtk matrix2long: skipping empty input file: %s", file)
 				}
 				return
 			}
@@ -127,7 +109,7 @@ Output: a three-column table. E.g.,
 		}
 
 		if len(data) == 0 {
-			log.Warningf("no data to sort from file: %s", file)
+			log.Warningf("no matrix data in file: %s", file)
 			return
 		}
 
@@ -140,6 +122,12 @@ Output: a three-column table. E.g.,
 		}
 
 		headerRow = headerRow[1:]
+		// Validate all row labels before emitting even the header.
+		for i, line := range data {
+			if line[0] != headerRow[i] {
+				checkError(fmt.Errorf("invalid matrix format"))
+			}
+		}
 
 		if !config.NoOutHeader {
 			checkError(writer.Write(colnames))
@@ -150,10 +138,7 @@ Output: a three-column table. E.g.,
 		var j int
 		var v1 float64
 		var ok bool
-		for i, line := range data {
-			if line[0] != headerRow[i] {
-				checkError(fmt.Errorf("invalid matrix format"))
-			}
+		for _, line := range data {
 			row[0] = line[0]
 			for j, v = range line[1:] {
 				if skipSameKeys && line[0] == headerRow[j] {

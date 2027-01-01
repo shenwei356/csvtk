@@ -183,3 +183,21 @@ func TestOutputBeforeValidation(t *testing.T) {
 		})
 	}
 }
+
+func TestSchemaErrorsPreserveOutput(t *testing.T) {
+	for _, tc := range []struct {
+		args        []string
+		input, want string
+	}{
+		{[]string{"add-header", "-n", "a"}, "1,2\n", "do not match"},
+		{[]string{"concat", "--original-file"}, "original_file,a\nx,1\n", "already has"},
+		{[]string{"matrix2long"}, ",a,b\na,1,2\nc,3,4\n", "invalid matrix"},
+	} {
+		input := writeAccuracyInput(t, "in.csv", tc.input)
+		out := writeAccuracyInput(t, "out.csv", "old")
+		assertInputError(t, tc.want, append(tc.args, "--immediate-output", "-o", out, input)...)
+		if b, err := os.ReadFile(out); err != nil || string(b) != "old" {
+			t.Errorf("%s changed output: %q, %v", tc.args, b, err)
+		}
+	}
+}

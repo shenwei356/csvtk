@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/shenwei356/xopen"
@@ -80,18 +81,22 @@ func newCSVOutputWriter(out io.Writer, opt csvOutputOption) *csvOutputWriter {
 
 // Write emits one CSV record and optionally flushes every output buffer.
 func (w *csvOutputWriter) Write(record []string) error {
+	return w.writeRecord(record, nil)
+}
+
+func (w *csvOutputWriter) writeRecord(record []string, extra map[int]int) error {
 	if w.flushErr != nil {
 		return w.flushErr
 	}
 	var err error
 	// An unquoted record of one empty field is a blank line, which CSV readers skip.
-	quote := w.quoteAll || (len(record) == 1 && record[0] == "")
+	quote := w.quoteAll || (len(record) == 1 && record[0] == "" && len(extra) == 0)
 	if !quote && w.comment != 0 && len(record) > 0 && record[0] != "" {
 		first, _ := utf8.DecodeRuneInString(record[0])
 		quote = first == w.comment
 	}
-	if quote {
-		err = w.writeQuotedRecord(record)
+	if quote || len(extra) > 0 {
+		err = w.writeFields(record, quote, extra)
 	} else {
 		err = w.Writer.Write(record)
 	}
@@ -105,8 +110,9 @@ func (w *csvOutputWriter) Write(record []string) error {
 	return nil
 }
 
-// writeQuotedRecord formats one record with every field quoted.
-func (w *csvOutputWriter) writeQuotedRecord(record []string) error {
+// writeFields handles forced quoting and runs of missing columns without
+// allocating a string or field index for every blank.
+func (w *csvOutputWriter) writeFields(record []string, quote bool, extra map[int]int) error {
 	if !isValidCSVDelimiter(w.Comma) {
 		return errors.New("csv: invalid field or comment delimiter")
 	}
@@ -114,6 +120,27 @@ func (w *csvOutputWriter) writeQuotedRecord(record []string) error {
 		if i > 0 {
 			if _, err := w.buf.WriteRune(w.Comma); err != nil {
 				return err
+			}
+		}
+		if n := extra[i]; n > 0 {
+			blank := string(w.Comma)
+			if quote {
+				blank = `""` + blank
+			}
+			for range n {
+				if _, err := w.buf.WriteString(blank); err != nil {
+					return err
+				}
+			}
+		}
+		if !quote {
+			// Match encoding/csv quoting for ordinary fields in padded records.
+			first, _ := utf8.DecodeRuneInString(field)
+			if field != `\.` && !unicode.IsSpace(first) && !strings.ContainsRune(field, w.Comma) && !strings.ContainsAny(field, "\"\r\n") {
+				if _, err := w.buf.WriteString(field); err != nil {
+					return err
+				}
+				continue
 			}
 		}
 		if err := w.buf.WriteByte('"'); err != nil {

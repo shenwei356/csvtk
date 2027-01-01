@@ -160,3 +160,17 @@ func TestCutDeleteInferredHeader(t *testing.T) {
 		t.Fatalf("got %q", out)
 	}
 }
+
+func TestCutPaddedRanges(t *testing.T) {
+	input := writeAccuracyInput(t, "in.csv", "a,b\n\"#x\",\"y,z\"\n q,\"line\nbreak\"\n")
+	for _, flags := range [][]string{nil, {"--quote-all"}, {"-Z", "-D", "界"}, {"--immediate-output", "-H"}} {
+		args := append([]string{"cut", "-b", input}, flags...)
+		for ranges, expanded := range map[string]string{"3-6": "3,4,5,6", "1-4,2,3-5": "1,2,3,4,2,3,4,5", "4-6,1": "4,5,6,1"} {
+			got, _ := runAccuracyCLI(t, append(args, "-f", ranges)...)
+			want, _ := runAccuracyCLI(t, append(args, "-f", expanded)...)
+			if got != want {
+				t.Errorf("%s %v: got %q, want %q", ranges, flags, got, want)
+			}
+		}
+	}
+}

@@ -176,12 +176,12 @@ func init() {
 	RootCmd.PersistentFlags().BoolP("quote-all", "", false, `quote all output fields, even when not necessary`)
 	RootCmd.PersistentFlags().Bool("immediate-output", false, "flush output after each record or chunk")
 
-	RootCmd.PersistentFlags().BoolP("show-row-number", "Z", false, `show the row number as the first column, skipping the header row`)
+	RootCmd.PersistentFlags().BoolP("show-row-number", "Z", false, `prepend row numbers, skipping the header. Supported by concat, csv2tab, csv2xlsx, cut, del-quotes, filter, filter2, grep, head, paste, pretty, sample and tab2csv`)
 
 	RootCmd.PersistentFlags().BoolP("ignore-empty-row", "E", false, `ignore empty rows`)
 	RootCmd.PersistentFlags().BoolP("keep-blank-lines", "Y", false, "read blank lines as empty records after detecting a single input column")
 	RootCmd.PersistentFlags().BoolP("ignore-illegal-row", "I", false, `ignore illegal rows. You can also use 'csvtk fix' to fix files with different numbers of columns in rows`)
-	RootCmd.PersistentFlags().StringP("infile-list", "X", "", "file listing input files (one file per line); these are appended to files from CLI arguments. Note that fewer than half of the subcommands support >1 file.")
+	RootCmd.PersistentFlags().StringP("infile-list", "X", "", "append input paths from a plain or compressed file (one path per line, - for stdin)")
 
 	RootCmd.PersistentFlags().BoolP("version", "V", false, "print version information")
 

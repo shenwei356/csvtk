@@ -280,3 +280,11 @@ func TestSummaryTinyStdev(t *testing.T) {
 		t.Fatalf("got %q", out)
 	}
 }
+
+func TestSummaryStreamingExtrema(t *testing.T) {
+	input := writeAccuracyInput(t, "n.csv", "g,n\na,9007199254740993\nb,NA\na,NA\na,9007199254740992\na,0x20000000000001\n")
+	out, _ := runAccuracyCLI(t, "summary", "-U", "-i", "-g", "g", "-f", "n:count,n:countn,n:countuniq,n:first,n:last,n:argmin,n:argmax,n:min,n:max", input)
+	if out != "a,4,3,4,9007199254740993,0x20000000000001,2.00,1.00,9007199254740992.00,9007199254740993.00\nb,1,0,1,NA,NA,NaN,NaN,NaN,NaN\n" {
+		t.Fatal(out)
+	}
+}

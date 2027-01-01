@@ -21,12 +21,9 @@
 package cmd
 
 import (
-	"cmp"
 	"fmt"
 	"math"
-	"math/big"
 	"runtime"
-	"strconv"
 	"strings"
 
 	"github.com/pkg/errors"
@@ -332,35 +329,6 @@ func (s *sortStage) Less(i, j int) bool {
 		}
 	}
 	return false
-}
-
-// Most collisions are adjacent integer IDs. Compare their magnitudes
-// without allocating, including unsigned IDs beyond the signed range.
-func compareLargeNumbers(x, y string) int {
-	a, errA := strconv.ParseUint(strings.TrimLeft(x, "+-"), 10, 64)
-	b, errB := strconv.ParseUint(strings.TrimLeft(y, "+-"), 10, 64)
-	if errA == nil && errB == nil {
-		if x[0] == '-' {
-			return cmp.Compare(b, a)
-		}
-		return cmp.Compare(a, b)
-	}
-
-	// Rat treats leading zeros as octal on integers. Mark unprefixed
-	// decimal integers explicitly, including those with separators.
-	exact := func(s string) *big.Rat {
-		s = strings.ReplaceAll(s, ",", "")
-		if !strings.ContainsAny(s, ".eExXbBoO") {
-			s += ".0"
-		}
-		n, _ := new(big.Rat).SetString(s)
-		return n
-	}
-	left, right := exact(x), exact(y)
-	if left == nil || right == nil {
-		checkError(fmt.Errorf("cannot compare numeric sort keys %q and %q exactly", x, y))
-	}
-	return left.Cmp(right)
 }
 
 // stableSorter keeps rows with equal keys in input order, which sorts.Quicksort

@@ -92,9 +92,8 @@ Key and value selectors are resolved independently; each must select one column.
 		}
 		csvReader.Read(ReadOption{FieldStr: fieldKey, DoNotAllowDuplicatedColumnName: true})
 
-		var fieldsMap map[int]interface{}
-		var fields []int // The independently resolved key and value columns.
-		var f int
+		var remaining []int // Zero-based positions shared by all rows.
+		var fields []int    // The independently resolved key and value columns.
 		var left, key, val string
 		var vals []string
 		var ok bool
@@ -126,33 +125,21 @@ Key and value selectors are resolved independently; each must select one column.
 					checkError(fmt.Errorf("only exactly one key field and one value field are allowed"))
 				}
 				fields = append(keyFields, valueFields...)
-			}
-			if fields[0] == fields[1] {
-				checkError(fmt.Errorf("key field and value field should be different"))
-			}
-
-			fieldsMap = make(map[int]interface{}, len(fields))
-			for _, f = range fields {
-				fieldsMap[f-1] = struct{}{}
-			}
-
-			items = make([]string, 0, len(record.All)-2)
-
-			if checkFirstLine {
+				if fields[0] == fields[1] {
+					checkError(fmt.Errorf("key field and value field should be different"))
+				}
+				for i := range record.All {
+					if i+1 != fields[0] && i+1 != fields[1] {
+						remaining = append(remaining, i)
+					}
+				}
 				checkFirstLine = false
-
-				nLeft = len(record.All) - 2
-
-				if !config.NoHeaderRow || record.IsHeaderRow { // do not replace head line
-					handleHeaderRow = true
-				}
+				nLeft = len(remaining)
+				items = make([]string, nLeft)
+				handleHeaderRow = record.IsHeaderRow
 			}
-
-			items = items[:0]
-			for f, val = range record.All {
-				if _, ok = fieldsMap[f]; !ok {
-					items = append(items, val)
-				}
+			for i, pos := range remaining {
+				items[i] = record.All[pos]
 			}
 
 			if handleHeaderRow {

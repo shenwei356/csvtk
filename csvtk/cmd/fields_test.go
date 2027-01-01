@@ -41,3 +41,30 @@ func TestFuzzyFieldLiteralMetacharacters(t *testing.T) {
 		}
 	}
 }
+
+func TestRangesBoundedByInput(t *testing.T) {
+	input := writeAccuracyInput(t, "in.csv", "a,b,c\n1,2,3\n")
+	assertInputError(t, "out of range", "cut", "-f", "1-1000000000", input)
+	assertInputError(t, "out of range", "summary", "-f", "1-1000000000:sum", input)
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"cut", "-m", "-f", "2-1000000000,1"}, "b,c,a\n2,3,1\n"},
+		{[]string{"cut", "-b", "-f", "2-5,1"}, "b,c,,,a\n2,3,,,1\n"},
+		{[]string{"cut", "-f", "-1000000000--2"}, "a\n1\n"},
+		{[]string{"summary", "-f", "2-2:sum,1-2:count"}, "b:sum,a:count,b:count\n2.00,1,1\n"},
+	} {
+		if got, _ := runAccuracyCLI(t, append(tc.args, input)...); got != tc.want {
+			t.Errorf("%v: %q", tc.args, got)
+		}
+	}
+}
+
+func TestCompactMissingRange(t *testing.T) {
+	selection := newFieldSelection("1-1000000000")
+	fields, extra := expandFieldRanges(selection.numbers, selection.rangeEnds, 2, true, true)
+	if !reflect.DeepEqual(fields, []int{1, 2, 3}) || extra[2] != 999999997 {
+		t.Fatalf("unexpected padding: %d fields, %v", len(fields), extra)
+	}
+}

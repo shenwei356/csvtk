@@ -62,26 +62,8 @@ names after duplicate-name normalization are reported as errors.
 		printLineNumber := config.ShowRowNumber
 		originalFile := getFlagBool(cmd, "original-file")
 
-		outfh, err := xopen.Wopen(config.OutFile)
-		checkError(err)
-		defer closeOutput(outfh)
-
-		outOpt := config.csvOutputOptions()
-
-		writer := newCSVOutputWriter(outfh, outOpt)
-		if config.OutTabs || config.Tabs {
-			if config.OutDelimiter == ',' {
-				writer.Comma = '\t'
-			} else {
-				writer.Comma = config.OutDelimiter
-			}
-		} else {
-			writer.Comma = config.OutDelimiter
-		}
-		defer func() {
-			writer.Flush()
-			checkError(writer.Error())
-		}()
+		writer := commandCSVWriter{config: config}
+		defer writer.close()
 
 		// -----------------------------------------------------------------------------
 
@@ -174,6 +156,14 @@ names after duplicate-name normalization are reported as errors.
 						header = record.All
 					}
 					names, originalNames := dataFrameColumns(config, file, header, len(record.All), ignoreCase)
+					positions := make(map[string]int, len(names))
+					for i, col := range names {
+						// A generated duplicate name must not silently shadow a real column.
+						if _, exists := positions[col]; exists {
+							checkError(fmt.Errorf("ambiguous column name after duplicate-name normalization (%s) in file: %s", col, file))
+						}
+						positions[col] = i
+					}
 					if columns == nil {
 						columns = names
 						outHeader := make([]string, 0, len(columns)+2)
@@ -196,14 +186,6 @@ names after duplicate-name normalization are reported as errors.
 						}
 					}
 
-					positions := make(map[string]int, len(names))
-					for i, col := range names {
-						// A generated duplicate name must not silently shadow a real column.
-						if _, exists := positions[col]; exists {
-							checkError(fmt.Errorf("ambiguous column name after duplicate-name normalization (%s) in file: %s", col, file))
-						}
-						positions[col] = i
-					}
 					indexes = make([]int, len(columns))
 					keepFile = keepUnmatched
 					for i, col := range columns {

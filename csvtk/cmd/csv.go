@@ -43,9 +43,10 @@ type Record struct {
 	IsHeaderRow        bool // is current record the header row
 	SelectWithColnames bool // wether user use colnames to select fields
 
-	All      []string
-	Fields   []int    // selected fields
-	Selected []string // selected columns
+	All         []string
+	Fields      []int       // selected fields
+	Selected    []string    // selected columns
+	extraBlanks map[int]int // Additional empty fields after each compacted cut -b placeholder.
 }
 
 // CSVReader is
@@ -206,7 +207,7 @@ func (csvReader *CSVReader) Read(opt ReadOption) {
 			close(csvReader.Ch)
 		}()
 
-		fields, colnames, negativeFields, needParseHeaderRow, x2ends := parseFields(fieldStr, fieldStrSep, csvReader.NoHeaderRow, !csvReader.quiet)
+		fields, colnames, negativeFields, needParseHeaderRow, rangeEnds := parseFields(fieldStr, fieldStrSep, csvReader.NoHeaderRow, !csvReader.quiet)
 		var fieldsMap map[int]struct{}
 
 		selectWithColnames := len(fields) == 0
@@ -225,7 +226,8 @@ func (csvReader *CSVReader) Read(opt ReadOption) {
 		var colnamesMap map[string]*regexp.Regexp
 
 		var missingNames []string // Missing selectors in output order, independent of duplicate expansion.
-		var ignoreFields []bool   // only used for allowMissingColumn
+		var extraBlanks map[int]int
+		var ignoreFields []bool // only used for allowMissingColumn
 		checkFields := true
 		var items []string
 		var i, f int
@@ -439,27 +441,13 @@ func (csvReader *CSVReader) Read(opt ReadOption) {
 			}
 
 			if checkFields {
-				if len(x2ends) > 0 { // user use 1-.
-					fields1 := make([]int, 0, len(record))
-
-					for i, f := range fields {
-						if _, ok := x2ends[i]; ok {
-							start, sign := f, 1
-							if negativeFields {
-								start, sign = -f, -1
-							}
-							// An out-of-bounds start would otherwise disappear during expansion.
-							if !negativeFields && start > len(record) && !allowMissingColumn {
-								checkError(fmt.Errorf("field (%d) out of range (%d) in file: %s", f, len(record), csvReader.file))
-							}
-							for j := start; j <= len(record); j++ {
-								fields1 = append(fields1, sign*j)
-							}
-						} else {
-							fields1 = append(fields1, f)
-						}
+				fields, extraBlanks = expandFieldRanges(fields, rangeEnds, len(record), allowMissingColumn, blankMissingColumn)
+				if showRowNumber && len(extraBlanks) > 0 {
+					shifted := make(map[int]int, len(extraBlanks))
+					for i, n := range extraBlanks {
+						shifted[i+1] = n
 					}
-					fields = fields1
+					extraBlanks = shifted
 				}
 
 				if ignoreFields == nil {
@@ -552,11 +540,12 @@ func (csvReader *CSVReader) Read(opt ReadOption) {
 				}
 
 				csvReader.Ch <- Record{
-					Line:     lineNum,
-					Row:      row,
-					All:      record, // copied values
-					Fields:   fields, // the first variable
-					Selected: items,  // copied values
+					Line:        lineNum,
+					Row:         row,
+					All:         record, // copied values
+					Fields:      fields, // the first variable
+					Selected:    items,  // copied values
+					extraBlanks: extraBlanks,
 
 					IsHeaderRow:        isHeaderRow,
 					SelectWithColnames: selectWithColnames,
@@ -597,13 +586,13 @@ func parseFields(
 	[]string, // colnames
 	bool, // negativeFields
 	bool, // parseHeaderRow
-	map[int]int, // x2ends
+	map[int]int, // rangeEnds
 ) {
 	var fields []int
 	var colnames []string
 	var parseHeaderRow bool
 	var negativeFields bool
-	var x2ends map[int]int // Map each open range's index in fields to its starting field.
+	var rangeEnds map[int]int // Range position to inclusive end, or zero for an open range.
 	if strings.Split(fieldsStr, fieldsStrSep)[0] == "" {
 		checkError(fmt.Errorf("the first field should not be empty: %s", fieldsStr))
 	}
@@ -619,47 +608,28 @@ func parseFields(
 					checkError(fmt.Errorf("fail to parse field range: %s. it should be an integer", found[0][1]))
 				}
 
-				if found[0][2] == "" {
-					fields = append(fields, start)
-					if x2ends == nil {
-						x2ends = make(map[int]int, 8)
+				end := 0 // Zero denotes an open range.
+				if found[0][2] != "" {
+					end, err = strconv.Atoi(found[0][2])
+					if err != nil || end == 0 || start == 0 || (start < 0) != (end < 0) {
+						checkError(fmt.Errorf("invalid field range: %s", s))
 					}
-					x2ends[len(fields)-1] = start
-					continue
-				}
-
-				end, err := strconv.Atoi(found[0][2])
-				if err != nil {
-					checkError(fmt.Errorf("fail to parse field range: %s. it should be an integer", found[0][2]))
-				}
-				if start == 0 || end == 0 {
-					checkError(fmt.Errorf("no 0 allowed in field range: %s", s))
-				}
-
-				if start < 0 && end < 0 {
-					if start < end {
-						for i := start; i <= end; i++ {
-							fields = append(fields, i)
-						}
-					} else {
-						for i := end; i <= start; i++ {
-							fields = append(fields, i)
-						}
-					}
-				} else if start > 0 && end > 0 {
-					if start >= end {
+					if start > 0 && start >= end {
 						checkError(fmt.Errorf("invalid field range: %s. start (%d) should be less than end (%d)", s, start, end))
 					}
-					for i := start; ; i++ {
-						fields = append(fields, i)
-						// Stop before incrementing the largest representable integer.
-						if i == end {
-							break
-						}
+					// Normalize exclusions so expansion always follows column order.
+					if start < 0 && start < end {
+						start, end = end, start
 					}
-				} else {
-					checkError(fmt.Errorf("invalid field range: %s. start (%d) and end (%d) should be both > 0 or < 0", s, start, end))
+					if end == -int(^uint(0)>>1)-1 {
+						checkError(fmt.Errorf("field number out of range: %d", end))
+					}
 				}
+				if rangeEnds == nil {
+					rangeEnds = make(map[int]int)
+				}
+				rangeEnds[len(fields)] = end
+				fields = append(fields, start)
 			} else {
 				field, err := strconv.Atoi(s)
 				if err != nil {
@@ -724,7 +694,7 @@ func parseFields(
 		}
 		parseHeaderRow = true
 	}
-	return fields, colnames, negativeFields, parseHeaderRow, x2ends
+	return fields, colnames, negativeFields, parseHeaderRow, rangeEnds
 }
 
 func fuzzyField2Regexp(field string) *regexp.Regexp {

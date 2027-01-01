@@ -5,16 +5,16 @@ import "fmt"
 // fieldSelection keeps one field argument independent of other selections.
 // In particular, exclusions apply to this selection alone, not to joined flags.
 type fieldSelection struct {
-	numbers    []int       // One-based requested columns, negative for exclusions.
-	names      []string    // Literal or fuzzy column names, including exclusion prefixes.
-	exclude    bool        // Whether the result is the complement of the requested fields.
-	openRanges map[int]int // Position in numbers -> first column of an open range.
+	numbers   []int       // One-based requested columns, negative for exclusions.
+	names     []string    // Literal or fuzzy column names, including exclusion prefixes.
+	exclude   bool        // Whether the result is the complement of the requested fields.
+	rangeEnds map[int]int // Range position to inclusive end, or zero for an open range.
 }
 
 // newFieldSelection parses syntax before any input or output is opened.
 func newFieldSelection(spec string) fieldSelection {
-	numbers, names, exclude, _, openRanges := parseFields(spec, ",", true, false)
-	return fieldSelection{numbers: numbers, names: names, exclude: exclude, openRanges: openRanges}
+	numbers, names, exclude, _, rangeEnds := parseFields(spec, ",", true, false)
+	return fieldSelection{numbers: numbers, names: names, exclude: exclude, rangeEnds: rangeEnds}
 }
 
 // resolve returns one-based columns in requested order, retaining explicit repeats.
@@ -45,20 +45,15 @@ func (s fieldSelection) resolve(header []string, fuzzy bool) []int {
 			}
 		}
 	} else {
-		for i, field := range s.numbers {
+		numbers, _ := expandFieldRanges(s.numbers, s.rangeEnds, len(header), false, false)
+		for _, field := range numbers {
 			if s.exclude {
 				field = -field
 			}
 			if !s.exclude && field > len(header) {
 				checkError(fmt.Errorf("field (%d) out of range (%d)", field, len(header)))
 			}
-			if _, open := s.openRanges[i]; open {
-				for j := field; j <= len(header); j++ {
-					fields = append(fields, j)
-				}
-			} else {
-				fields = append(fields, field)
-			}
+			fields = append(fields, field)
 		}
 	}
 	if !s.exclude {
@@ -75,4 +70,55 @@ func (s fieldSelection) resolve(header []string, fuzzy bool) []int {
 		}
 	}
 	return fields
+}
+
+// expandFieldRanges waits for the physical width before allocating columns.
+// Keep one missing field per closed range. cut -b streams any extra blanks.
+func expandFieldRanges(numbers []int, ends map[int]int, width int, allowMissing, blankMissing bool) ([]int, map[int]int) {
+	if len(ends) == 0 {
+		return numbers, nil
+	}
+	// Most commands select the entire row with "1-". Allocate once for
+	// that common case without sizing buffers from an unchecked endpoint.
+	capacity := len(numbers)
+	if len(numbers) == 1 && numbers[0] == 1 {
+		end := ends[0]
+		if end == 0 {
+			end = width
+		}
+		capacity = min(width, end)
+	}
+	fields := make([]int, 0, capacity)
+	var extra map[int]int
+	for i, start := range numbers {
+		end, ranged := ends[i]
+		if !ranged {
+			fields = append(fields, start)
+			continue
+		}
+		sign := 1
+		if start < 0 {
+			start, end, sign = -start, -end, -1
+		}
+		if sign > 0 && !allowMissing && (start > width || end > width) {
+			checkError(fmt.Errorf("field (%d) out of range (%d)", max(start, width+1), width))
+		}
+		if end == 0 {
+			end = width
+		}
+		for j := start; j <= min(end, width); j++ {
+			fields = append(fields, sign*j)
+		}
+		if sign > 0 && end > width {
+			first := max(start, width+1)
+			if blankMissing && first < end {
+				if extra == nil {
+					extra = make(map[int]int)
+				}
+				extra[len(fields)] = end - first
+			}
+			fields = append(fields, first)
+		}
+	}
+	return fields, extra
 }

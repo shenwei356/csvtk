@@ -12,11 +12,17 @@
         - preserve existing output files when column selection fails before the first record is written.
         - reject directory inputs before opening output files.
         - report out-of-range starts in open column ranges and selections that match no columns.
+        - read compressed input file lists with `-X`, including lists supplied via stdin.
+        - avoid allocating columns beyond the input width for large ranges, including blank padding with `cut -b`.
+        - list the commands that support `-Z/--show-row-number` in the global help.
+    - `csvtk add-header/concat/matrix2long`:
+        - preserve existing output when the initial header or matrix validation fails.
     - `csvtk cat`:
         - keep existing output intact when stdin requires a missing `-s/--total`.
     - `csvtk split`:
         - protect regular files redirected to stdin from deletion by `--force`.
         - preserve existing results with `--force` when grouping columns are invalid or match no columns.
+        - reject output paths where following a symlink and then `..` could write files outside the checked directory.
     - `csvtk pretty`:
         - **preserve line breaks in headers and cells**. Use `--flatten` to replace them with spaces.
         - apply column width limits to headers and accept Unicode wrap delimiters (`-x`).
@@ -92,6 +98,10 @@
         - convert timestamps with known offsets to `-z/--time-zone`. Keep local clock times for unknown zone abbreviations. Contributed by @baimocn. [#405](https://github.com/shenwei356/csvtk/pull/405)
     - `csvtk corr`:
         - fix incorrect Pearson correlations for very large or small values.
+    - `csvtk filter/summary`:
+        - distinguish large integers that previously compared equal when filtering or finding extrema and their positions.
+    - `csvtk spread`:
+        - reuse column positions and row buffers to reduce allocations.
     - `csvtk summary`:
         - fix Shannon entropy for unnormalized counts and proportions, including overflowing totals. Contributed by @Claniel. [#381](https://github.com/shenwei356/csvtk/pull/381)
         - sort `uniq` and `unique` results lexicographically for reproducible output. Contributed by @irvanmhndra. [#390](https://github.com/shenwei356/csvtk/pull/390)
@@ -99,6 +109,7 @@
         - prevent quantile placement in `-f` from affecting sums, products and other statistics.
         - avoid intermediate overflow in the mean, variance and standard deviation, and underflow in the standard deviation.
         - avoid scientific notation for `argmin` and `argmax` positions while honoring `-w`. Contributed by @Th4phat. [#181](https://github.com/shenwei356/csvtk/issues/181), [#399](https://github.com/shenwei356/csvtk/pull/399)
+        - reduce memory use for counts, extrema, first and last values, and repeated values in distinct counts.
     - `csvtk round`:
         - preserve precision for long numbers. Contributed by @ChinmayShringi. [#401](https://github.com/shenwei356/csvtk/pull/401)
         - round decimal ties to the nearest even digit for all input lengths.

@@ -623,3 +623,27 @@ func TestSplitForcePreservesInputsAndInvalidSelection(t *testing.T) {
 		}
 	}
 }
+
+func TestSplitSymlinkParent(t *testing.T) {
+	root := t.TempDir()
+	for _, dir := range []string{"real/sub", "real/out", "other/out"} {
+		if err := os.MkdirAll(filepath.Join(root, dir), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	link := filepath.Join(root, "other/link")
+	if err := os.Symlink(filepath.Join(root, "real/sub"), link); err != nil {
+		t.Skip(err)
+	}
+	input := writeAccuracyInput(t, "tiny.csv", "k,v\nx,1\n")
+	sentinel := filepath.Join(root, "other/out/tiny-x.csv")
+	if err := os.WriteFile(sentinel, []byte("old"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, suffix := range []string{"/../out", "/../new"} {
+		assertInputError(t, "symlink", "split", "-o", link+suffix, input)
+	}
+	if b, err := os.ReadFile(sentinel); err != nil || string(b) != "old" {
+		t.Fatalf("changed unrelated file: %s %v", b, err)
+	}
+}

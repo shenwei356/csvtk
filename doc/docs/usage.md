@@ -50,6 +50,7 @@
    
 10. Fewer than half of the subcommands support >1 file.
     With `-X`, listed files are appended to explicitly supplied inputs, including `-`.
+    File lists can be plain or compressed. Use `-X -` to read the list from stdin.
 11. Output paths must differ from input files, including symbolic and hard links.
     Directories are rejected as inputs, including paths supplied through `-X`.
 12. Read and decompression errors in key-value, pattern, and custom sort-level files
@@ -367,9 +368,8 @@ Flags:
   -I, --ignore-illegal-row     ignore illegal rows. You can also use 'csvtk fix' to fix files with
                                different numbers of columns in rows
       --immediate-output       flush output after each record or chunk
-  -X, --infile-list string     file listing input files (one file per line); these are appended to files
-                               from CLI arguments. Note that fewer than half of the subcommands support
-                               >1 file.
+  -X, --infile-list string     append input paths from a plain or compressed file (one path per line, -
+                               for stdin)
   -Y, --keep-blank-lines       read blank lines as empty records after detecting a single input column
   -l, --lazy-quotes            if given, a quote may appear in an unquoted field and a non-doubled quote
                                may appear in a quoted field
@@ -381,7 +381,9 @@ Flags:
   -T, --out-tabs               specifies that the output is delimited with tabs. Overrides "-D"
       --quiet                  be quiet and do not show extra information and warnings
       --quote-all              quote all output fields, even when not necessary
-  -Z, --show-row-number        show the row number as the first column, skipping the header row
+  -Z, --show-row-number        prepend row numbers, skipping the header. Supported by concat, csv2tab,
+                               csv2xlsx, cut, del-quotes, filter, filter2, grep, head, paste, pretty,
+                               sample and tab2csv
   -t, --tabs                   specifies that the input CSV file is delimited with tabs. Overrides "-d"
   -V, --version                print version information
 
@@ -1407,7 +1409,7 @@ Usage:
 
 Flags:
   -m, --allow-missing-col   allow missing columns
-  -b, --blank-missing-col   leave missing columns blank, only when selecting by column name
+  -b, --blank-missing-col   leave missing columns blank, including those in closed numeric ranges
   -f, --fields strings      select only these fields. type "csvtk cut -h" for examples
   -F, --fuzzy-fields        use fuzzy fields, e.g., -F -f "*name" or -F -f "id123*"
   -h, --help                help for cut
@@ -1773,7 +1775,8 @@ filter rows by values of selected fields with an arithmetic expression
 Numeric fields accept decimals, scientific notation, thousands separators
 (1,000), Go digit separators (1_11), binary (0b101), octal (0o17), hex (0xFF)
 and hex floats (0x1p4). Prefixes are case-insensitive. 010 means ten.
-The same formats apply to the comparison threshold.
+The same formats apply to the comparison threshold. Comparisons distinguish
+large integers that round to the same finite float64 value.
 
 Usage:
   csvtk filter [flags]
@@ -4930,7 +4933,8 @@ Notes:
   5. flag -c/--nchunks splits the input into N chunks in a round-robin manner.
   6. An explicit output directory must not be the current directory, its ancestor,
      or a directory containing an input file, even with --force. Symlink aliases
-     are checked. With --force, regular files redirected to stdin are checked too.
+     are checked. Paths that traverse a symlink and then return through ".."
+     are rejected. With --force, regular files redirected to stdin are checked too.
      Without -o, split files are written to the current directory.
   7. Generated output files must not overwrite an input file or the input file list.
   8. If no grouping columns match, split fails before clearing the output directory.
@@ -5297,13 +5301,15 @@ Attention:
   1. Group and data selectors are resolved independently. They must not overlap.
   2. Field ranges are supported, e.g., "-f 2-5:sum".
   3. The default operation is count, e.g., "-f 1-2" is equivalent to "-f 1-2:count".
-  4. Values are stored only for the numeric or text operations requested for
-     each field. Memory use still grows with the retained values and groups.
+  4. Counts, extrema, first and last use constant space per group and field.
+     Unique operations retain distinct values. Other operations may retain all values.
   5. The same input and --rand-seed give reproducible results for the rand operation.
   6. uniq, unique, and collapse warn once if an input value contains the list
      separator. Use -s to choose a separator absent from the values.
   7. argmin and argmax return one-based positions among the numeric values
      in each group and column. With -i, skipped values do not count.
+  8. min, max, argmin and argmax distinguish large integers that round to the
+     same float64 value. Arithmetic and quantiles still use float64.
 
 Available operations:
 

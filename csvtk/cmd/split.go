@@ -55,7 +55,8 @@ Notes:
   5. flag -c/--nchunks splits the input into N chunks in a round-robin manner.
   6. An explicit output directory must not be the current directory, its ancestor,
      or a directory containing an input file, even with --force. Symlink aliases
-     are checked. With --force, regular files redirected to stdin are checked too.
+     are checked. Paths that traverse a symlink and then return through ".."
+     are rejected. With --force, regular files redirected to stdin are checked too.
      Without -o, split files are written to the current directory.
   7. Generated output files must not overwrite an input file or the input file list.
   8. If no grouping columns match, split fails before clearing the output directory.
@@ -95,7 +96,23 @@ Notes:
 		// Validate before opening the input or modifying the output directory.
 		outdir := "./"
 		if config.OutFile != "-" {
-			outdir = config.OutFile
+			// Join cleans paths lexically. Reject any ".." that would
+			// discard a symlink, even if the destination does not yet exist.
+			outdir = filepath.Clean(config.OutFile)
+			parts := strings.Split(filepath.ToSlash(config.OutFile), "/")
+			for i, part := range parts {
+				if part != ".." || i == 0 {
+					continue
+				}
+				parent := filepath.Clean(strings.Join(parts[:i], "/"))
+				info, err := os.Lstat(parent)
+				if err != nil && !os.IsNotExist(err) {
+					checkError(err)
+				}
+				if err == nil && info.Mode()&os.ModeSymlink != 0 {
+					checkError(fmt.Errorf("output directory traverses a symlink followed by ..: %s", config.OutFile))
+				}
+			}
 			protectedFiles := append([]string(nil), files...)
 			if list := getFlagString(cmd, "infile-list"); list != "" {
 				protectedFiles = append(protectedFiles, list)
