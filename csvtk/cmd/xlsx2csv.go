@@ -41,8 +41,10 @@ var xlsx2csvCmd = &cobra.Command{
 	Short: "convert XLSX to CSV format",
 	Long: `convert XLSX to CSV format
 
-Date and time cells follow their Excel number formats. Other numeric values
-are exported as stored. Use --raw to export date and time serial numbers.
+Date and time cells follow their Excel number formats. Formatting can round
+times to whole seconds, even into the next day. Use --raw to export the
+stored serial numbers and preserve milliseconds. Other numeric values are
+exported as stored.
 For rectangular sheets with an explicit empty string in the bottom-right
 cell, trailing empty rows and columns are preserved. Use -E to skip empty rows.
 
