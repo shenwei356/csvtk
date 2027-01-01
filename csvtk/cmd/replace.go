@@ -72,6 +72,7 @@ Special replacement symbols:
   {kv}    Corresponding value of the key (captured variable $n) from the key-value file;
           n can be specified by flag --key-capt-idx (default: 1)
 
+Each selected column is updated once, even when selectors overlap.
 For duplicate keys, the last matching line wins, including with -i.
 An out-of-range number causes an error when a matching field needs it.
 
@@ -102,8 +103,7 @@ An out-of-range number causes an error when a matching field needs it.
 		keepKey := getFlagBool(cmd, "keep-key")
 		keyCaptIdx := getFlagPositiveInt(cmd, "key-capt-idx")
 		keyMissRepl := getFlagString(cmd, "key-miss-repl")
-		nrWidth := getFlagPositiveInt(cmd, "nr-width")
-		nrFormat := fmt.Sprintf("%%0%dd", nrWidth)
+		nrFormat := recordNumberFormat(cmd)
 		startNum := getFlagNonNegativeInt(cmd, "start-num")
 		incrNum := getFlagPositiveInt(cmd, "incr-num")
 
@@ -192,7 +192,10 @@ An out-of-range number causes an error when a matching field needs it.
 				}
 				csvReader.NoHeaderRow = false
 			}
-			csvReader.Read(ReadOption{FieldStr: fieldStr, FuzzyFields: fuzzyFields, DoNotAllowDuplicatedColumnName: true})
+			csvReader.Read(ReadOption{
+				FieldStr: fieldStr, FuzzyFields: fuzzyFields, DoNotAllowDuplicatedColumnName: true,
+				SkipSelected: true, UniqColumn: true,
+			})
 
 			var i int
 			var r string
@@ -233,6 +236,9 @@ An out-of-range number causes an error when a matching field needs it.
 					fields = record.Fields
 					if _replaceWithXNR {
 						groupFields = groupSelection.resolve(record.All, fuzzyFields)
+						if len(groupFields) == 0 {
+							checkError(fmt.Errorf("no group fields matched: %s", strings.Join(groups, ",")))
+						}
 						groupColData = make([]string, len(groupFields))
 					}
 					if len(fields) == 0 {
@@ -360,7 +366,7 @@ An out-of-range number causes an error when a matching field needs it.
 func init() {
 	RootCmd.AddCommand(replaceCmd)
 	replaceCmd.Flags().StringP("fields", "f", "1", `select only these fields. e.g., -f 1,2 or -f columnA,columnB`)
-	replaceCmd.Flags().StringSliceP("group", "g", []string{}, `select field(s) for group-specific record numbering, including {gnr}, {enr}, {rnr}. Field ranges and exclusions are resolved independently of -f/--fields`)
+	replaceCmd.Flags().StringSliceP("group", "g", []string{}, `select field(s) for group-specific record numbering, including {gnr}, {enr}, {rnr}. At least one group field must match. Ranges and exclusions are independent of -f/--fields`)
 	replaceCmd.Flags().BoolP("fuzzy-fields", "F", false, `use fuzzy fields, e.g., -F -f "*name" or -F -f "id123*"`)
 	replaceCmd.Flags().StringP("pattern", "p", ".*", "search regular expression")
 	replaceCmd.Flags().StringP("replacement", "r", "",
@@ -375,11 +381,27 @@ func init() {
 	replaceCmd.Flags().BoolP("keep-key", "K", false, "keep the key as the value when no value is found for the key")
 	replaceCmd.Flags().IntP("key-capt-idx", "", 1, "capture variable index of key (1-based)")
 	replaceCmd.Flags().StringP("key-miss-repl", "", "", "replacement for key with no corresponding value")
-	replaceCmd.Flags().IntP("nr-width", "", 1, `minimum width for {nr}, {gnr}, {enr}, {rnr} in flag -r/--replacement. e.g., formatting "1" to "001" by --nr-width 3`)
+	addRecordWidthFlag(replaceCmd, "{nr}, {gnr}, {enr}, {rnr}")
 	replaceCmd.Flags().IntP("start-num", "n", 1, `starting number when using {nr}, {gnr}, {enr}, {rnr} in replacement`)
 	replaceCmd.Flags().IntP("incr-num", "", 1, `increment number when using  {nr}, {gnr}, {enr}, {rnr} in replacement`)
 
 	replaceCmd.Flags().BoolP("kv-file-all-left-columns-as-value", "A", false, "treat all columns except the 1st as the value for a kv-file with more than 2 columns")
+}
+
+// Bound user-supplied padding before fmt can allocate a large buffer or
+// emit a formatting diagnostic instead of a record number.
+const maxRecordWidth = 1024
+
+func addRecordWidthFlag(cmd *cobra.Command, tokens string) {
+	cmd.Flags().Int("nr-width", 1, fmt.Sprintf("minimum width for %s in the replacement (1-%d). Use 3 to format 1 as 001", tokens, maxRecordWidth))
+}
+
+func recordNumberFormat(cmd *cobra.Command) string {
+	width := getFlagPositiveInt(cmd, "nr-width")
+	if width > maxRecordWidth {
+		checkError(fmt.Errorf("--nr-width must be at most %d", maxRecordWidth))
+	}
+	return fmt.Sprintf("%%0%dd", width)
 }
 
 var reNR = regexp.MustCompile(`\{(NR|nr)\}`)

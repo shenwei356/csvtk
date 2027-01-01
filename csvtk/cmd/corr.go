@@ -82,7 +82,8 @@ forwarded to stdout and correlations are written to stderr.`,
 		}
 
 		csvReader.Read(ReadOption{
-			FieldStr: printField,
+			SkipSelected: true,
+			FieldStr:     printField,
 
 			DoNotAllowDuplicatedColumnName: true,
 		})

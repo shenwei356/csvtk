@@ -189,8 +189,9 @@ References elsewhere still use numeric conversion unless -s is set.
 			}
 
 			csvReader.Read(ReadOption{
-				FieldList:   fs,
-				FuzzyFields: fuzzyFields,
+				FieldList:    fs,
+				SkipSelected: true,
+				FuzzyFields:  fuzzyFields,
 
 				DoNotAllowDuplicatedColumnName: true,
 			})
@@ -212,7 +213,7 @@ References elsewhere still use numeric conversion unless -s is set.
 				if checkFirstLine {
 					checkFirstLine = false
 
-					fields = resolveExpressionFields(record, references, false)
+					fields = resolveExpressionFields(record, references)
 					parameters = make(map[string]interface{}, len(fields))
 
 					if !config.NoHeaderRow || record.IsHeaderRow {
@@ -268,7 +269,7 @@ References elsewhere still use numeric conversion unless -s is set.
 				case int, int32, int64:
 					value = fmt.Sprintf("%d", result)
 				default:
-					value = fmt.Sprintf("%s", result)
+					value = fmt.Sprint(result)
 				}
 
 				record2 = record.All

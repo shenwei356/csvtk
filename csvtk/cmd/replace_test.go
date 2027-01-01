@@ -181,3 +181,26 @@ func TestReplaceFoldedKeys(t *testing.T) {
 		}
 	}
 }
+
+func TestReplaceEmptyGroups(t *testing.T) {
+	input := writeAccuracyInput(t, "input.csv", "id,grp\na,A\nb,B\n")
+	out := writeAccuracyInput(t, "old.csv", "old")
+	for _, g := range []string{"missing*", "-1-"} {
+		assertInputError(t, "no group fields", "replace", "-F", "-f", "id", "-g", g, "-r", "{gnr}", "-o", out, input)
+		if got, _ := os.ReadFile(out); string(got) != "old" {
+			t.Fatal("invalid group changed output")
+		}
+	}
+}
+
+func TestReplaceNumberWidth(t *testing.T) {
+	input := writeAccuracyInput(t, "input.csv", "id\nx\n")
+	for _, command := range []string{"replace", "rename2"} {
+		args := []string{command, "-f", "1", "-p", "^", "-r", "{nr}", input, "--nr-width"}
+		assertInputError(t, "--nr-width", append(args, "1025")...)
+		out, _ := runAccuracyCLI(t, append(args, "1024")...)
+		if !strings.Contains(out, strings.Repeat("0", 1023)+"1") {
+			t.Fatalf("%s: padding lost", command)
+		}
+	}
+}

@@ -112,9 +112,10 @@ Flag -i/--ignore-case applies to both literal and regular-expression separators.
 			}
 
 			csvReader.Read(ReadOption{
-				ExactFields: 1,
-				FieldStr:    fieldStr,
-				FuzzyFields: false,
+				SkipSelected: true,
+				ExactFields:  1,
+				FieldStr:     fieldStr,
+				FuzzyFields:  false,
 
 				DoNotAllowDuplicatedColumnName: true,
 			})
@@ -140,7 +141,7 @@ Flag -i/--ignore-case applies to both literal and regular-expression separators.
 				if checkFirstLine {
 					checkFirstLine = false
 
-					fieldsMap = make(map[int]interface{}, len(record.Selected))
+					fieldsMap = make(map[int]interface{}, len(record.Fields))
 					for _, f = range record.Fields {
 						fieldsMap[f-1] = struct{}{}
 					}

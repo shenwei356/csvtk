@@ -21,7 +21,6 @@
 package cmd
 
 import (
-	"fmt"
 	"runtime"
 
 	"github.com/shenwei356/stable"
@@ -39,6 +38,7 @@ var dimCmd = &cobra.Command{
 	Long: `dimensions of a CSV file
 
 With --cols, only the first record of each input is inspected.
+Inputs without records have zero rows and columns. --cols and --rows are mutually exclusive.
 
 `,
 	Run: func(cmd *cobra.Command, args []string) {
@@ -66,11 +66,13 @@ With --cols, only the first record of each input is inspected.
 			DataRow:   stable.RowStyle{Begin: "", Sep: "  ", End: ""},
 			Padding:   "",
 		}
-		if rows || cols {
-		} else if tabular {
-			outfh.WriteString("file\tnum_cols\tnum_rows\n")
+		if tabular && !rows && !cols {
+			if !noFiles {
+				checkWriteString(outfh, "file\t")
+			}
+			checkWriteString(outfh, "num_cols\tnum_rows\n")
 			config.flushOutput(outfh)
-		} else {
+		} else if !rows && !cols {
 			tbl = stable.New()
 			_, err := tbl.HeaderWithFormat([]stable.Column{
 				{Header: "file"},
@@ -83,91 +85,38 @@ With --cols, only the first record of each input is inspected.
 		for _, file := range files {
 			var numCols, numRows int
 
-			csvReader, err := newCSVReaderByConfig(config, file)
-			if err != nil {
-				if err == xopen.ErrNoContent {
-					if rows {
-						if noFiles {
-							outfh.WriteString(fmt.Sprintf("%d\n", numRows))
-						} else {
-							outfh.WriteString(fmt.Sprintf("%s\t%d\n", file, numRows))
-						}
-					} else if tabular {
-						if noFiles {
-							outfh.WriteString(fmt.Sprintf("%d\t%d\n", numCols, numRows))
-						} else {
-							outfh.WriteString(fmt.Sprintf("%s\t%d\t%d\n", file, numCols, numRows))
-						}
-					} else {
-						tbl.AddRow([]interface{}{
-							file,
-							numCols,
-							numRows,
-						})
-					}
-
-					config.flushOutput(outfh)
-					continue
-				} else {
-					checkError(err)
-				}
-			}
-
-			csvReader.Read(ReadOption{
-				FieldStr:   "1-",
-				MaxRecords: maxRecords,
-			})
-
-			once := true
-			for record := range csvReader.Ch {
-				if record.Err != nil {
+			// Empty, comment-only and fully skipped inputs all have zero dimensions.
+			reader, err := newCSVReaderByConfig(config, file)
+			if err != xopen.ErrNoContent {
+				checkError(err)
+				reader.Read(ReadOption{FieldStr: "1-", MaxRecords: maxRecords, SkipSelected: true})
+				for record := range reader.Ch {
 					checkError(record.Err)
+					numCols, numRows = len(record.All), record.Row
 				}
-
-				numRows = record.Row
-
-				if once {
-					numCols = len(record.All)
-					if cols {
-						if noFiles {
-							outfh.WriteString(fmt.Sprintf("%d\n", numCols))
-						} else {
-							outfh.WriteString(fmt.Sprintf("%s\t%d\n", file, numCols))
-						}
-					}
-					once = false
-				}
+				readerReport(&config, reader, file)
 			}
-			if cols {
+			if tbl != nil {
+				checkError(tbl.AddRow([]interface{}{file, numCols, numRows}))
 				continue
 			}
-
-			if rows {
-				if noFiles {
-					outfh.WriteString(fmt.Sprintf("%d\n", numRows))
-				} else {
-					outfh.WriteString(fmt.Sprintf("%s\t%d\n", file, numRows))
-				}
-			} else if tabular {
-				if noFiles {
-					outfh.WriteString(fmt.Sprintf("%d\t%d\n", numCols, numRows))
-				} else {
-					outfh.WriteString(fmt.Sprintf("%s\t%d\t%d\n", file, numCols, numRows))
-				}
-			} else {
-				tbl.AddRow([]interface{}{
-					file,
-					numCols,
-					numRows,
-				})
+			if !noFiles {
+				checkFprintf(outfh, "%s\t", file)
 			}
-
-			readerReport(&config, csvReader, file)
+			switch {
+			case cols:
+				checkFprintf(outfh, "%d\n", numCols)
+			case rows:
+				checkFprintf(outfh, "%d\n", numRows)
+			default:
+				checkFprintf(outfh, "%d\t%d\n", numCols, numRows)
+			}
 			config.flushOutput(outfh)
 		}
 
-		if !(rows || cols) && !tabular {
-			outfh.Write(tbl.Render(style))
+		if tbl != nil {
+			_, err := outfh.Write(tbl.Render(style))
+			checkError(err)
 		}
 	},
 }
@@ -176,8 +125,9 @@ func init() {
 	dimCmd.Flags().BoolP("tabular", "", false, `output in machine-friendly tabular format`)
 	dimCmd.Flags().BoolP("cols", "", false, `only print the number of columns (or use "csvtk ncol")`)
 	dimCmd.Flags().BoolP("rows", "", false, `only print the number of rows (or use "csvtk nrow")`)
-	dimCmd.Flags().BoolP("no-files", "n", false, "do not print file names (only affects --cols and --rows)")
+	dimCmd.Flags().BoolP("no-files", "n", false, "do not print file names (with --cols, --rows or --tabular)")
 
+	dimCmd.MarkFlagsMutuallyExclusive("cols", "rows")
 	RootCmd.AddCommand(dimCmd)
 
 }

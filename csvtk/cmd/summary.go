@@ -56,6 +56,7 @@ Attention:
   3. The default operation is count, e.g., "-f 1-2" is equivalent to "-f 1-2:count".
   4. Counts, extrema, first, last, sum, mean and prod use constant space per
      group and field. Sum and mean use compensated floating-point addition.
+     Products are scaled to avoid intermediate overflow and underflow.
      Unique operations retain distinct values. Other operations may retain all values.
   5. The same input and --rand-seed give reproducible results for the rand operation.
   6. uniq, unique, and collapse warn once if an input value contains the list
@@ -184,7 +185,7 @@ Available operations:
 			}
 			csvReader.NoHeaderRow = false
 		}
-		csvReader.Read(ReadOption{FieldStr: "1-"})
+		csvReader.Read(ReadOption{SkipSelected: true, FieldStr: "1-"})
 
 		var HeaderRow []string
 
@@ -383,6 +384,7 @@ type summaryColumn struct {
 	scientific       byte
 	total            summaryTotal
 	product          float64
+	productExp       int // Power of two factored out until the final result.
 }
 
 func (c *summaryColumn) add(text string, p summaryPlan, ignore bool) {
@@ -431,7 +433,11 @@ func (c *summaryColumn) add(text string, p summaryPlan, ignore bool) {
 		if c.countn == 1 {
 			c.product = 1
 		}
-		c.product *= v
+		// Keep both factors normalized even for subnormal inputs.
+		fraction, exponent := math.Frexp(v)
+		product, shift := math.Frexp(c.product * fraction)
+		c.product = product
+		c.productExp += exponent + shift
 	}
 	if p.minimum && (c.countn == 1 || compareNumbers(text, c.minimum.text, v, c.minimum.value) < 0) {
 		c.minimum = newSummaryExtreme(v, text, c.countn)
@@ -471,7 +477,7 @@ func (c *summaryColumn) result(op string, keepOrder bool, format, decimal, sep s
 		if c.countn == 0 {
 			return fmt.Sprintf(format, 1.0)
 		}
-		return fmt.Sprintf(format, c.product)
+		return fmt.Sprintf(format, math.Ldexp(c.product, c.productExp))
 	case "first":
 		return c.first
 	case "last":

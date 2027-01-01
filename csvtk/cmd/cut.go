@@ -102,7 +102,7 @@ Examples:
 			FieldStr:           fieldStr,
 			FuzzyFields:        fuzzyFields,
 			IgnoreFieldCase:    ignoreCase,
-			UniqColumn:         uniqColumn,
+			UniqColumn:         uniqColumn && fuzzyFields && !reIntegers.MatchString(fieldStrs[0]),
 			AllowMissingColumn: allowMissingColumn,
 			BlankMissingColumn: blankMissingColumn,
 			ShowRowNumber:      config.ShowRowNumber,

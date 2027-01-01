@@ -3,6 +3,8 @@ package cmd
 import (
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 )
 
@@ -174,5 +176,77 @@ func TestWatchNewImageBehindSymlinkParent(t *testing.T) {
 	assertInputError(t, "same file", "watch", "-x", "-Q", "-f", "v", "-O", image, "-o", link+"/../new.svg", input)
 	if _, err := os.Stat(image); !os.IsNotExist(err) {
 		t.Fatal("image created before validation")
+	}
+}
+
+func TestWatchDecimalBins(t *testing.T) {
+	const want = "Bin\tBinStart\tBinEnd\tCount\n0\t0.0100\t0.0150\t1\n1\t0.0150\t0.0200\t1\n"
+	input := writeAccuracyInput(t, "small.csv", "x\n0.01\n0.02\n0.02\n0.01\n")
+	_, dump := runAccuracyCLI(t, "watch", "-f", "1", "-B", "2", "-p", "2", "-R", "-W", "0", "-y", input)
+	if dump != want+want {
+		t.Fatal(dump)
+	}
+}
+
+func TestWatchSkippedRows(t *testing.T) {
+	input := writeAccuracyInput(t, "bad.csv", "x\n1\n2,3\n")
+	_, err := runAccuracyCLI(t, "watch", "-y", "-f", "1", "-I", input)
+	if !strings.Contains(err, "1 illegal rows ignored") {
+		t.Fatal(err)
+	}
+}
+
+// Exercise both reuse and rebuilding of a previously reported histogram.
+func TestWatchRebin(t *testing.T) {
+	h := newWatchHistogram("v", 2)
+	for _, tc := range []struct {
+		data []float64
+		want []float64
+	}{
+		{[]float64{0.01, 0.01}, []float64{2}},
+		{[]float64{0.03, 0.02}, []float64{3, 1}},
+		{[]float64{0.03, 0.029}, []float64{3, 3}},
+		{[]float64{0.05}, []float64{6, 1}},
+	} {
+		for _, v := range tc.data {
+			h.add(v)
+		}
+		if err := h.prepare(); err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(h.Counts, tc.want) {
+			t.Errorf("after %v: %v, want %v", tc.data, h.Counts, tc.want)
+		}
+	}
+}
+
+func TestWatchNarrowBins(t *testing.T) {
+	input := writeAccuracyInput(t, "tiny.csv", "x\n0\n0.000002\n")
+	_, dump := runAccuracyCLI(t, "watch", "-y", "-B", "2", "-f", "1", input)
+	if !strings.Contains(dump, "0\t0\t1e-06\t1\n1\t1e-06\t2e-06\t1\n") {
+		t.Fatal(dump)
+	}
+}
+
+func TestWatchIntegerBoundaries(t *testing.T) {
+	h := newWatchHistogram("v", 10)
+	for i := 1; i <= 11; i++ {
+		h.add(float64(i))
+	}
+	if err := h.prepare(); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(h.Counts, []float64{2, 1, 1, 1, 1, 1, 1, 1, 1, 1}) {
+		t.Fatalf("boundaries %v, counts %v", h.BinEnd, h.Counts)
+	}
+}
+
+func TestWatchCollapsedBoundaries(t *testing.T) {
+	// The endpoints are two float64 steps apart, so three bins cannot fit.
+	h := newWatchHistogram("v", 3)
+	h.add(1e16)
+	h.add(1e16 + 4)
+	if err := h.prepare(); err == nil {
+		t.Fatalf("accepted collapsed bins: %v", h.BinEnd)
 	}
 }

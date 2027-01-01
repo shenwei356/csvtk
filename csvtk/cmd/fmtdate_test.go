@@ -30,3 +30,11 @@ func TestFmtdateTimeZone(t *testing.T) {
 		t.Fatalf("got %q, want %q", got, want)
 	}
 }
+
+func TestFmtdateOverlappingFields(t *testing.T) {
+	input := writeAccuracyInput(t, "date.csv", "sale_date\n2020-01-05\n")
+	out, _ := runAccuracyCLI(t, "fmtdate", "-F", "-f", "sale*,*date", "--format", "DD/MM/YYYY", input)
+	if out != "sale_date\n05/01/2020\n" {
+		t.Fatal(out)
+	}
+}

@@ -80,8 +80,10 @@ and 0.135 becomes 0.14 with -n 2).
 			}
 
 			csvReader.Read(ReadOption{
-				FieldStr:    fieldStr,
-				FuzzyFields: fuzzyFields,
+				SkipSelected: true,
+				UniqColumn:   true,
+				FieldStr:     fieldStr,
+				FuzzyFields:  fuzzyFields,
 			})
 
 			checkFirstLine := true

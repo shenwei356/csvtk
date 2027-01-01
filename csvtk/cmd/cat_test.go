@@ -79,3 +79,12 @@ func TestCatMissingTotalPreservesOutput(t *testing.T) {
 		t.Fatalf("%q, %v", b, err)
 	}
 }
+
+func TestCatOutputDirectory(t *testing.T) {
+	in := writeAccuracyInput(t, "in.csv", "id\nx\n")
+	out := filepath.Join(t.TempDir(), "nested", "out.csv")
+	runAccuracyCLI(t, "cat", "-o", out, in)
+	if got, err := os.ReadFile(out); err != nil || string(got) != "id\nx\n" {
+		t.Fatalf("%q: %v", got, err)
+	}
+}

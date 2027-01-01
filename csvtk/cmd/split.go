@@ -61,7 +61,9 @@ Notes:
      Without -o, split files are written to the current directory.
   7. Generated output files must not overwrite an input file or the input file list.
   8. If no grouping columns match, split fails before clearing the output directory.
-     Inputs without CSV records leave existing results untouched.
+     Inputs without CSV records leave existing results untouched. With --force,
+     the first data record is checked before clearing existing results.
+     Later input errors can leave partial output.
   9. The output prefix must be a filename prefix without path separators.
 
 `,
@@ -194,7 +196,7 @@ Notes:
 		checkError(err)
 
 		if nlines > 0 || nchunks > 0 {
-			csvReader.Read(ReadOption{FieldStr: "1-"})
+			csvReader.Read(ReadOption{FieldStr: "1-", SkipSelected: true})
 		} else {
 			csvReader.Read(ReadOption{
 				FieldStr:    fieldStr,
@@ -212,11 +214,19 @@ Notes:
 			emptyInput()
 			return
 		}
+		// With --force, validate the first data row before removing previous
+		// results. Replay it after the header without buffering the rest.
+		var next Record
+		var hasNext bool
+		if force && config.OutFile != "-" && first.IsHeaderRow {
+			next, hasNext = <-csvReader.Ch
+			checkError(next.Err)
+		}
 		if config.OutFile != "-" {
 			makeOutDir(outdir, force, "-o/--out-file", true)
 		}
 		records := func(yield func(Record) bool) {
-			if !yield(first) {
+			if !yield(first) || (hasNext && !yield(next)) {
 				return
 			}
 			for record := range csvReader.Ch {

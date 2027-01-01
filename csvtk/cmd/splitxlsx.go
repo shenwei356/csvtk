@@ -49,7 +49,8 @@ go into the same sheet if Excel displays both as 1.1. Use --raw to group
 them separately by their stored values.
 
 Missing cells count as empty values. Empty rows belong to the
-empty-key group. Duplicate sheet names get numeric suffixes.
+empty-key group. Control characters in sheet names become underscores.
+Duplicate sheet names get numeric suffixes.
 
 The source sheet is kept and its formatting is copied. Use -U to omit headers
 from generated sheets. Merged cells and multi-row headers have limited support.
@@ -241,13 +242,15 @@ from generated sheets. Merged cells and multi-row headers have limited support.
 			config.OutFile = fmt.Sprintf("%s.split.xlsx", prefx)
 		}
 		checkError(checkCommandOutputFiles(cmd, files, config.OutFile))
+		checkError(makeOutputParent(config.OutFile, 0755))
 		checkError(xlsx.SaveAs(config.OutFile))
 	},
 }
 
 func uniqueSheetName(label string, used map[string]struct{}) string {
+	// Sanitize before checking uniqueness: XML replaces forbidden characters.
 	label = strings.Map(func(r rune) rune {
-		if strings.ContainsRune(":\\/?*[]", r) {
+		if r < 0x20 || r == 0xfffe || r == 0xffff || strings.ContainsRune(":\\/?*[]", r) {
 			return '_'
 		}
 		return r

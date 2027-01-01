@@ -304,3 +304,11 @@ func TestSummaryStreamingArithmetic(t *testing.T) {
 		t.Fatalf("got %q, want %q", out, want)
 	}
 }
+
+func TestSummaryScaledProduct(t *testing.T) {
+	in := writeAccuracyInput(t, "in.csv", "g,x\na,1e200\na,1e200\na,1e-200\na,1e-200\nb,-1e-200\nb,1e-200\nb,1e200\nb,1e200\nc,1e308\nc,1e308\nc,0\n")
+	out, _ := runAccuracyCLI(t, "summary", "-U", "-g", "g", "-f", "x:prod", in)
+	if out != "a,1.00e+00\nb,-1.00e+00\nc,0.00e+00\n" {
+		t.Fatal(out)
+	}
+}

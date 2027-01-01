@@ -385,3 +385,17 @@ func TestSplitXLSXCellTypes(t *testing.T) {
 		}
 	}
 }
+
+func TestSplitXLSXControlNames(t *testing.T) {
+	input := writeAccuracyInput(t, "in.csv", "k,v\nA\v,one\nA\x01,two\nA_,three\n")
+	book := filepath.Join(t.TempDir(), "new", "in.xlsx")
+	out := filepath.Join(t.TempDir(), "new", "out.xlsx")
+	runAccuracyCLI(t, "csv2xlsx", input, "-o", book)
+	runAccuracyCLI(t, "splitxlsx", book, "-o", out)
+	for index, want := range map[string]string{"2": "A\v,one", "3": "A\x01,two", "4": "A_,three"} {
+		got, _ := runAccuracyCLI(t, "xlsx2csv", "-i", index, "-U", out)
+		if got != want+"\n" {
+			t.Errorf("sheet %s: %q", index, got)
+		}
+	}
+}

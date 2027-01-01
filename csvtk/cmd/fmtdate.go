@@ -40,6 +40,8 @@ var fmtdateCmd = &cobra.Command{
 	Short: "format dates in selected fields",
 	Long: `format dates in selected fields
 
+Each selected column is formatted once, even when selectors overlap.
+
 Date parsing is supported by: https://github.com/araddon/dateparse
 Date formatting is supported by: https://github.com/metakeule/fmtdate
 
@@ -126,8 +128,10 @@ Placeholders:
 			}
 
 			csvReader.Read(ReadOption{
-				FieldStr:    fieldStr,
-				FuzzyFields: fuzzyFields,
+				SkipSelected: true,
+				UniqColumn:   true,
+				FieldStr:     fieldStr,
+				FuzzyFields:  fuzzyFields,
 			})
 
 			checkFirstLine := true

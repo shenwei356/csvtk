@@ -90,7 +90,7 @@ Key and value selectors are resolved independently; each must select one column.
 			}
 			csvReader.NoHeaderRow = false
 		}
-		csvReader.Read(ReadOption{FieldStr: fieldKey, DoNotAllowDuplicatedColumnName: true})
+		csvReader.Read(ReadOption{SkipSelected: true, FieldStr: fieldKey, DoNotAllowDuplicatedColumnName: true})
 
 		var remaining []int // Zero-based positions shared by all rows.
 		var fields []int    // The independently resolved key and value columns.

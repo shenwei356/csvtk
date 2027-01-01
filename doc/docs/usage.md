@@ -1667,6 +1667,7 @@ $ csvtk dim -h
 dimensions of a CSV file
 
 With --cols, only the first record of each input is inspected.
+Inputs without records have zero rows and columns. --cols and --rows are mutually exclusive.
 
 Usage:
   csvtk dim [flags]
@@ -1677,7 +1678,7 @@ Aliases:
 Flags:
       --cols       only print the number of columns (or use "csvtk ncol")
   -h, --help       help for dim
-  -n, --no-files   do not print file names (only affects --cols and --rows)
+  -n, --no-files   do not print file names (with --cols, --rows or --tabular)
       --rows       only print the number of rows (or use "csvtk nrow")
       --tabular    output in machine-friendly tabular format
 ```
@@ -2174,6 +2175,8 @@ Usage
 $ csvtk fmtdate -h
 
 format dates in selected fields
+
+Each selected column is formatted once, even when selectors overlap.
 
 Date parsing is supported by: https://github.com/araddon/dateparse
 Date formatting is supported by: https://github.com/metakeule/fmtdate
@@ -4209,6 +4212,7 @@ Special replacement symbols:
   {kv}  Corresponding value of the key (captured variable $n) from the key-value file;
         n can be specified by flag --key-capt-idx (default: 1)
 
+Each selected column is renamed once, even when selectors overlap.
 For duplicate keys, the last matching line wins, including with -i.
 An out-of-range number causes an error when a matching field needs it.
 
@@ -4227,8 +4231,8 @@ Flags:
                                             when using "{kv}" in -r (--replacement)
   -A, --kv-file-all-left-columns-as-value   treat all columns except the 1st as the value for a kv-file
                                             with more than 2 columns
-      --nr-width int                        minimum width for {nr} in flag -r/--replacement. e.g.,
-                                            formatting "1" to "001" by --nr-width 3 (default 1)
+      --nr-width int                        minimum width for {nr} in the replacement (1-1024). Use 3 to
+                                            format 1 as 001 (default 1)
   -p, --pattern string                      search regular expression
   -r, --replacement string                  replacement supporting capture variables. For example, $1
                                             represents the text of the first submatch. ATTENTION: use
@@ -4338,6 +4342,7 @@ Special replacement symbols:
   {kv}    Corresponding value of the key (captured variable $n) from the key-value file;
           n can be specified by flag --key-capt-idx (default: 1)
 
+Each selected column is updated once, even when selectors overlap.
 For duplicate keys, the last matching line wins, including with -i.
 An out-of-range number causes an error when a matching field needs it.
 
@@ -4349,8 +4354,8 @@ Flags:
                                             (default "1")
   -F, --fuzzy-fields                        use fuzzy fields, e.g., -F -f "*name" or -F -f "id123*"
   -g, --group strings                       select field(s) for group-specific record numbering,
-                                            including {gnr}, {enr}, {rnr}. Field ranges and exclusions
-                                            are resolved independently of -f/--fields
+                                            including {gnr}, {enr}, {rnr}. At least one group field must
+                                            match. Ranges and exclusions are independent of -f/--fields
   -h, --help                                help for replace
   -i, --ignore-case                         ignore case
       --incr-num int                        increment number when using  {nr}, {gnr}, {enr}, {rnr} in
@@ -4362,9 +4367,8 @@ Flags:
                                             when using "{kv}" in -r (--replacement)
   -A, --kv-file-all-left-columns-as-value   treat all columns except the 1st as the value for a kv-file
                                             with more than 2 columns
-      --nr-width int                        minimum width for {nr}, {gnr}, {enr}, {rnr} in flag
-                                            -r/--replacement. e.g., formatting "1" to "001" by
-                                            --nr-width 3 (default 1)
+      --nr-width int                        minimum width for {nr}, {gnr}, {enr}, {rnr} in the
+                                            replacement (1-1024). Use 3 to format 1 as 001 (default 1)
   -p, --pattern string                      search regular expression (default ".*")
   -r, --replacement string                  replacement supporting capture variables. For example, $1
                                             represents the text of the first submatch. ATTENTION: on
@@ -4944,7 +4948,9 @@ Notes:
      Without -o, split files are written to the current directory.
   7. Generated output files must not overwrite an input file or the input file list.
   8. If no grouping columns match, split fails before clearing the output directory.
-     Inputs without CSV records leave existing results untouched.
+     Inputs without CSV records leave existing results untouched. With --force,
+     the first data record is checked before clearing existing results.
+     Later input errors can leave partial output.
   9. The output prefix must be a filename prefix without path separators.
 
 Usage:
@@ -5124,7 +5130,8 @@ go into the same sheet if Excel displays both as 1.1. Use --raw to group
 them separately by their stored values.
 
 Missing cells count as empty values. Empty rows belong to the
-empty-key group. Duplicate sheet names get numeric suffixes.
+empty-key group. Control characters in sheet names become underscores.
+Duplicate sheet names get numeric suffixes.
 
 The source sheet is kept and its formatting is copied. Use -U to omit headers
 from generated sheets. Merged cells and multi-row headers have limited support.
@@ -5312,6 +5319,7 @@ Attention:
   3. The default operation is count, e.g., "-f 1-2" is equivalent to "-f 1-2:count".
   4. Counts, extrema, first, last, sum, mean and prod use constant space per
      group and field. Sum and mean use compensated floating-point addition.
+     Products are scaled to avoid intermediate overflow and underflow.
      Unique operations retain distinct values. Other operations may retain all values.
   5. The same input and --rand-seed give reproducible results for the rand operation.
   6. uniq, unique, and collapse warn once if an input value contains the list
@@ -5943,6 +5951,9 @@ Notes:
   3. The image path must differ from input files, the input file list, and -o.
   4. Non-numeric values are skipped.
   5. With -O, each report saves an image, including reports printed with -y.
+  6. Counts are kept for each distinct numeric value until reset. Interior
+     bin boundaries belong to the bin on the left. With -y, bins narrower
+     than 0.0001 use full precision for their boundaries.
 
 Numeric fields accept decimals, scientific notation, thousands separators
 (1,000), Go digit separators (1_11), binary (0b101), octal (0o17), hex (0xFF)
@@ -5952,7 +5963,7 @@ Usage:
   csvtk watch [flags]
 
 Flags:
-  -B, --bins int         number of histogram bins (default -1)
+  -B, --bins int         number of histogram bins (automatic if non-positive) (default -1)
   -W, --delay int        sleep this many seconds after plotting (default 1)
   -y, --dump             print histogram data to stderr instead of plotting
   -f, --field string     field to watch

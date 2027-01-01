@@ -81,12 +81,9 @@ names after duplicate-name normalization are reported as errors.
 				checkError(err)
 			}
 
-			csvReader.Read(ReadOption{
-				FieldStr: "1-",
-			})
+			csvReader.Read(ReadOption{FieldStr: "1-", SkipSelected: true})
 
 			isHeaderLine := !config.NoHeaderRow
-			i := 0
 			for record := range csvReader.Ch {
 				if record.Err != nil {
 					checkError(record.Err)
@@ -111,7 +108,6 @@ names after duplicate-name normalization are reported as errors.
 						record.All = append(record.All, "original_file")
 					}
 				} else {
-					i++
 					if printLineNumber {
 						unshift(&record.All, strconv.Itoa(record.Row))
 					}
@@ -123,6 +119,7 @@ names after duplicate-name normalization are reported as errors.
 				checkError(writer.Write(record.All))
 			}
 
+			readerReport(&config, csvReader, file)
 			return
 		}
 
@@ -142,7 +139,7 @@ names after duplicate-name normalization are reported as errors.
 				}
 				checkError(err)
 			}
-			csvReader.Read(ReadOption{FieldStr: "1-"})
+			csvReader.Read(ReadOption{SkipSelected: true, FieldStr: "1-"})
 
 			var indexes []int // Output column to input position; -1 means unmatched.
 			var keepFile bool

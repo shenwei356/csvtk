@@ -69,8 +69,9 @@ Only the first record of each input is inspected.
 			}
 
 			csvReader.Read(ReadOption{
-				FieldStr:   "1-",
-				MaxRecords: 1,
+				SkipSelected: true,
+				FieldStr:     "1-",
+				MaxRecords:   1,
 			})
 
 			if verbose {

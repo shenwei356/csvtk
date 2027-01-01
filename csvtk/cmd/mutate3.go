@@ -204,9 +204,10 @@ func doMutate3(config Config, opts mutate3Opts) {
 		}
 
 		csvReader.Read(ReadOption{
-			FieldStr:    "1",
-			FieldList:   fs,
-			FuzzyFields: fuzzyFields,
+			FieldStr:     "1",
+			FieldList:    fs,
+			SkipSelected: true,
+			FuzzyFields:  fuzzyFields,
 
 			DoNotAllowDuplicatedColumnName: true,
 		})
@@ -246,9 +247,9 @@ func doMutate3(config Config, opts mutate3Opts) {
 				if !config.NoHeaderRow || record.IsHeaderRow {
 					checkMutateName(config, opts.Name)
 					if selectWithColnames {
-						namedFields = make(map[string]int, len(record.Selected))
-						for i, name := range record.Selected {
-							namedFields[name] = record.Fields[i] - 1
+						namedFields = make(map[string]int, len(record.Fields))
+						for _, field := range record.Fields {
+							namedFields[record.All[field-1]] = field - 1
 						}
 					}
 					at, err = mutateColumnPosition(record.All, at, opts.After, opts.Before, file)

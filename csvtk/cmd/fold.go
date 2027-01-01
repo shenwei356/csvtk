@@ -146,7 +146,7 @@ Example:
 			}
 			csvReader.NoHeaderRow = false
 		}
-		csvReader.Read(ReadOption{FieldStr: "1-"})
+		csvReader.Read(ReadOption{SkipSelected: true, FieldStr: "1-"})
 
 		var items []string
 		var key string
@@ -168,6 +168,7 @@ Example:
 				nKeyFields = len(keyFields)
 				nValueFields := len(valueFields)
 				fields = append(keyFields, valueFields...)
+				items = make([]string, len(fields))
 				if nKeyFields < 1 || nValueFields < 1 {
 					checkError(fmt.Errorf("fold requires at least one key field and one value field"))
 				}
@@ -180,8 +181,6 @@ Example:
 				}
 			}
 
-			// Reuse the reader's selection buffer after validating distinct fields.
-			items = record.Selected[:len(fields)]
 			for i, field := range fields {
 				items[i] = record.All[field-1]
 			}

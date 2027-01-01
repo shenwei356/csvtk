@@ -258,15 +258,6 @@ func validateImagePath(path string) error {
 	return nil
 }
 
-func makeImageDir(path string) error {
-	// Preserve symlink traversal when the original path contains "..".
-	dir, _ := filepath.Split(path)
-	if dir == "" {
-		return nil
-	}
-	return os.MkdirAll(dir, 0755)
-}
-
 func (config *plotConfigs) save(p *plot.Plot, path string) {
 	w, h := config.width*vg.Inch, config.height*vg.Inch
 	if isStdin(path) {
@@ -277,6 +268,6 @@ func (config *plotConfigs) save(p *plot.Plot, path string) {
 		return
 	}
 	checkError(validateImagePath(path))
-	checkError(makeImageDir(path))
+	checkError(makeOutputParent(path, 0755))
 	checkError(p.Save(w, h, path))
 }

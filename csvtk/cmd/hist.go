@@ -142,13 +142,8 @@ Notes:
 			minimum = math.Min(minimum, value)
 			maximum = math.Max(maximum, value)
 		}
-		binWidth := (maximum - minimum) / float64(bins)
-		if minimum == maximum {
-			binWidth = 1 // The plotting library uses one unit-wide bin for constants.
-		}
-		if math.IsInf(maximum-minimum, 0) || binWidth <= 0 || minimum+binWidth <= minimum || maximum-binWidth >= maximum {
-			checkError(fmt.Errorf("histogram range cannot be represented with %d bins; rescale the data or reduce --bins", bins))
-		}
+		_, err = histogramBinWidth(minimum, maximum, bins)
+		checkError(err)
 
 		percentiles := getFlagBool(cmd, "percentiles")
 		if percentiles {
@@ -227,6 +222,22 @@ Notes:
 
 		plotConfig.save(p, config.OutFile)
 	},
+}
+
+// histogramBinWidth rejects ranges that collapse adjacent bin edges.
+func histogramBinWidth(minimum, maximum float64, bins int) (float64, error) {
+	width := (maximum - minimum) / float64(bins)
+	if minimum == maximum {
+		width = 1 // Gonum and watch use one unit-wide bin for constants.
+	}
+	if math.IsInf(maximum-minimum, 0) || width <= 0 || minimum+width <= minimum || maximum-width >= maximum {
+		return 0, histogramRangeError(bins)
+	}
+	return width, nil
+}
+
+func histogramRangeError(bins int) error {
+	return fmt.Errorf("histogram range cannot be represented with %d bins; rescale the data or reduce --bins", bins)
 }
 
 func getPercentile(percentile float64, vals []float64) (p float64) {

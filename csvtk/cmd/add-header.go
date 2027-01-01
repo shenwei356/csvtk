@@ -67,9 +67,7 @@ All input files must have the same number of columns as the added header.
 				checkError(err)
 			}
 
-			csvReader.Read(ReadOption{
-				FieldStr: "1-",
-			})
+			csvReader.Read(ReadOption{FieldStr: "1-", SkipSelected: true})
 
 			checkWidth := true // Every input must match the shared output header.
 			for record := range csvReader.Ch {

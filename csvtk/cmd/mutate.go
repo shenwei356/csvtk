@@ -111,8 +111,9 @@ columns. If the anchor column is removed, the new column takes its place.
 			}
 
 			csvReader.Read(ReadOption{
-				ExactFields: 1,
-				FieldStr:    fieldStr,
+				SkipSelected: true,
+				ExactFields:  1,
+				FieldStr:     fieldStr,
 
 				DoNotAllowDuplicatedColumnName: true,
 			})
@@ -134,7 +135,7 @@ columns. If the anchor column is removed, the new column takes its place.
 				if checkFirstLine {
 					checkFirstLine = false
 
-					fieldsMap = make(map[int]interface{}, len(record.Selected))
+					fieldsMap = make(map[int]interface{}, len(record.Fields))
 					for _, f = range record.Fields {
 						fieldsMap[f-1] = struct{}{}
 					}

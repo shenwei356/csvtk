@@ -100,9 +100,7 @@ How to:
 		// records may have a variable number of fields.
 		csvReader.Reader.FieldsPerRecord = -1
 
-		csvReader.Read(ReadOption{
-			FieldStr: "1-",
-		})
+		csvReader.Read(ReadOption{FieldStr: "1-", SkipSelected: true})
 
 		var n int // number of loaded rows
 		var maxN int

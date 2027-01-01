@@ -67,9 +67,7 @@ var nrowCmd = &cobra.Command{
 				}
 			}
 
-			csvReader.Read(ReadOption{
-				FieldStr: "1-",
-			})
+			csvReader.Read(ReadOption{FieldStr: "1-", SkipSelected: true})
 			for record := range csvReader.Ch {
 				if record.Err != nil {
 					checkError(record.Err)

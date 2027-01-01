@@ -89,8 +89,9 @@ var gatherCmd = &cobra.Command{
 		}
 
 		csvReader.Read(ReadOption{
-			FieldStr:    fieldStr,
-			FuzzyFields: fuzzyFields,
+			SkipSelected: true,
+			FieldStr:     fieldStr,
+			FuzzyFields:  fuzzyFields,
 
 			DoNotAllowDuplicatedColumnName: true,
 		})
@@ -117,7 +118,7 @@ var gatherCmd = &cobra.Command{
 					checkError(fmt.Errorf("no fields matched in file: %s", file))
 				}
 
-				fieldsMap = make(map[int]interface{}, len(record.Selected))
+				fieldsMap = make(map[int]interface{}, len(record.Fields))
 				for _, f = range record.Fields {
 					fieldsMap[f-1] = struct{}{}
 				}

@@ -234,3 +234,11 @@ func TestConcatDuplicateCase(t *testing.T) {
 		t.Fatalf("got %q", out)
 	}
 }
+
+func TestConcatSkippedRows(t *testing.T) {
+	input := writeAccuracyInput(t, "bad.csv", "x\n1\n2,3\n")
+	_, err := runAccuracyCLI(t, "concat", "-I", input)
+	if !strings.Contains(err, "1 illegal rows ignored") {
+		t.Fatal(err)
+	}
+}

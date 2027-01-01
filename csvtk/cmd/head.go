@@ -73,8 +73,9 @@ Tips:
 			}
 
 			csvReader.Read(ReadOption{
-				FieldStr:   "1-",
-				MaxRecords: maxRecords,
+				SkipSelected: true,
+				FieldStr:     "1-",
+				MaxRecords:   maxRecords,
 			})
 
 			isHeaderLine := !config.NoHeaderRow

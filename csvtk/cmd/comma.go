@@ -73,8 +73,10 @@ commas are added to the integer part of the mantissa.
 			}
 
 			csvReader.Read(ReadOption{
-				FieldStr:    fieldStr,
-				FuzzyFields: fuzzyFields,
+				SkipSelected: true,
+				UniqColumn:   true,
+				FieldStr:     fieldStr,
+				FuzzyFields:  fuzzyFields,
 			})
 
 			checkFirstLine := true

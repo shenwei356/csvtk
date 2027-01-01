@@ -44,6 +44,7 @@ Special replacement symbols:
   {kv}  Corresponding value of the key (captured variable $n) from the key-value file;
         n can be specified by flag --key-capt-idx (default: 1)
 
+Each selected column is renamed once, even when selectors overlap.
 For duplicate keys, the last matching line wins, including with -i.
 An out-of-range number causes an error when a matching field needs it.
 
@@ -58,7 +59,7 @@ An out-of-range number causes an error when a matching field needs it.
 		runtime.GOMAXPROCS(config.NumCPUs)
 
 		if config.NoHeaderRow {
-			checkError(fmt.Errorf("flag --H (--no-header-row) is not allowed for this command"))
+			checkError(fmt.Errorf("flag -H (--no-header-row) is not allowed for this command"))
 		}
 
 		pattern := getFlagString(cmd, "pattern")
@@ -79,8 +80,7 @@ An out-of-range number causes an error when a matching field needs it.
 		keepKey := getFlagBool(cmd, "keep-key")
 		keyCaptIdx := getFlagPositiveInt(cmd, "key-capt-idx")
 		keyMissRepl := getFlagString(cmd, "key-miss-repl")
-		nrWidth := getFlagPositiveInt(cmd, "nr-width")
-		nrFormat := fmt.Sprintf("%%0%dd", nrWidth)
+		nrFormat := recordNumberFormat(cmd)
 		startNum := getFlagNonNegativeInt(cmd, "start-num")
 		kvFileAllLeftColumnsAsValue := getFlagBool(cmd, "kv-file-all-left-columns-as-value")
 		var replaceWithNR bool
@@ -140,8 +140,10 @@ An out-of-range number causes an error when a matching field needs it.
 			}
 
 			csvReader.Read(ReadOption{
-				FieldStr:    fieldStr,
-				FuzzyFields: fuzzyFields,
+				SkipSelected: true,
+				UniqColumn:   true,
+				FieldStr:     fieldStr,
+				FuzzyFields:  fuzzyFields,
 			})
 
 			var r string
@@ -238,7 +240,7 @@ func init() {
 	rename2Cmd.Flags().BoolP("keep-key", "K", false, "keep the key as the value when no value is found for the key")
 	rename2Cmd.Flags().IntP("key-capt-idx", "", 1, "capture variable index of key (1-based)")
 	rename2Cmd.Flags().StringP("key-miss-repl", "", "", "replacement for key with no corresponding value")
-	rename2Cmd.Flags().IntP("nr-width", "", 1, `minimum width for {nr} in flag -r/--replacement. e.g., formatting "1" to "001" by --nr-width 3`)
+	addRecordWidthFlag(rename2Cmd, "{nr}")
 	rename2Cmd.Flags().IntP("start-num", "n", 1, `starting number when using {nr} in replacement`)
 	rename2Cmd.Flags().BoolP("kv-file-all-left-columns-as-value", "A", false, "treat all columns except the 1st as the value for a kv-file with more than 2 columns")
 }

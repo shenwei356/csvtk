@@ -359,3 +359,40 @@ func TestCSVReaderKeepBlankLines(t *testing.T) {
 		})
 	}
 }
+
+func TestCSVReaderUpdateFields(t *testing.T) {
+	input := writeAccuracyInput(t, "in.csv", "id,tag\nx,y\n")
+	for command, want := range map[string]string{"replace": "id,tag\nAx,y\n", "rename2": "Aid,tag\nx,y\n"} {
+		for _, flags := range [][]string{{"-F", "-f", "i*,*d"}, {"-f", "1,1"}, {"-f", "id,id"}} {
+			args := append([]string{command}, flags...)
+			out, _ := runAccuracyCLI(t, append(args, "-p", "^", "-r", "A", input)...)
+			if out != want {
+				t.Fatalf("%v: %q", args, out)
+			}
+		}
+	}
+	out, _ := runAccuracyCLI(t, "cut", "-f", "1,1", input)
+	if out != "id,id\nx,x\n" {
+		t.Fatal(out)
+	}
+}
+
+func TestCSVReaderSkipSelected(t *testing.T) {
+	file := writeAccuracyInput(t, "variable.csv", "a,b,c\nx\ny,z\n")
+	reader, err := NewCSVReader(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reader.Reader.FieldsPerRecord = -1
+	reader.Read(ReadOption{FieldStr: "c,a", SkipSelected: true})
+	var widths []int
+	for r := range reader.Ch {
+		if r.Err != nil || r.Selected != nil || !reflect.DeepEqual(r.Fields, []int{3, 1}) || r.IsHeaderRow != (r.Row == 0) {
+			t.Fatalf("unexpected record: %+v", r)
+		}
+		widths = append(widths, len(r.All))
+	}
+	if !reflect.DeepEqual(widths, []int{3, 1, 2}) {
+		t.Fatal(widths)
+	}
+}

@@ -64,9 +64,7 @@ all rows are retained even when -U is set.
 				checkError(err)
 			}
 
-			csvReader.Read(ReadOption{
-				FieldStr: "1-",
-			})
+			csvReader.Read(ReadOption{FieldStr: "1-", SkipSelected: true})
 
 			once := true
 

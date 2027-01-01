@@ -48,6 +48,25 @@ func checkError(err error) {
 	}
 }
 
+func checkWriteString(out io.Writer, s string) {
+	_, err := io.WriteString(out, s)
+	checkError(err)
+}
+
+func checkFprintf(out io.Writer, format string, args ...interface{}) {
+	_, err := fmt.Fprintf(out, format, args...)
+	checkError(err)
+}
+
+func makeOutputParent(path string, perm os.FileMode) error {
+	// Preserve symlink traversal when the original path contains "..".
+	dir, _ := filepath.Split(path)
+	if dir == "" {
+		return nil
+	}
+	return os.MkdirAll(dir, perm)
+}
+
 // closeOutput reports errors from the final buffered writes and compression
 // trailers. Call it with defer, after the output has been opened successfully.
 func closeOutput(out io.Closer) {
@@ -680,9 +699,7 @@ func readCSV(config Config, file string) ([]string, [][]string, *CSVReader, erro
 		return nil, nil, nil, err
 	}
 
-	csvReader.Read(ReadOption{
-		FieldStr: "1-",
-	})
+	csvReader.Read(ReadOption{FieldStr: "1-", SkipSelected: true})
 
 	var headerRow []string
 	data := make([][]string, 0, 1024)
@@ -756,8 +773,9 @@ func parseCSVfile(cmd *cobra.Command, config Config, file string,
 	}
 
 	csvReader.Read(ReadOption{
-		FieldStr:    fieldStr,
-		FuzzyFields: fuzzyFields,
+		SkipSelected: !returnSelectedData,
+		FieldStr:     fieldStr,
+		FuzzyFields:  fuzzyFields,
 
 		DoNotAllowDuplicatedColumnName: true,
 	})
@@ -797,17 +815,7 @@ func parseCSVfile(cmd *cobra.Command, config Config, file string,
 		}
 	}
 
-	if config.IgnoreEmptyRow {
-		if config.Verbose {
-			log.Warningf("file '%s': %d empty rows ignored", file, csvReader.SkippedEmptyRows)
-		}
-	}
-	if config.IgnoreIllegalRow {
-		if config.Verbose {
-			log.Warningf("file '%s': %d illegal rows ignored", file, csvReader.SkippedIllegalRows)
-		}
-	}
-
+	readerReport(&config, csvReader, file)
 	return HeaderRow, fields, Data, HeaderRowAll, DataAll, nil
 }
 

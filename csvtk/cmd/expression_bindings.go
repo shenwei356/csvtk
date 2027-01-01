@@ -99,17 +99,13 @@ func markTextReferences(source string) (string, map[string]expressionField, bool
 }
 
 // resolveExpressionFields resolves column positions once per input file.
-func resolveExpressionFields(record Record, references map[string]expressionField, showRowNumber bool) []expressionField {
-	selected := record.Selected
-	if showRowNumber {
-		selected = selected[1:]
-	}
+func resolveExpressionFields(record Record, references map[string]expressionField) []expressionField {
 	fields := make([]expressionField, 0, len(references))
 	seen := make(map[string]bool, len(references))
-	for i, index := range record.Fields {
+	for _, index := range record.Fields {
 		name := ""
 		if record.SelectWithColnames {
-			name = selected[i]
+			name = record.All[index-1]
 		} else {
 			name = strconv.Itoa(index)
 		}

@@ -66,7 +66,7 @@ from stdin.
 				}
 				checkError(err)
 			}
-			reader.Read(ReadOption{FieldStr: "1-"})
+			reader.Read(ReadOption{SkipSelected: true, FieldStr: "1-"})
 			readers[i] = reader
 		}
 

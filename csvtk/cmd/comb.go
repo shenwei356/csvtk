@@ -106,7 +106,7 @@ before any combinations from that row are written.
 			// Each record is an independent set and may contain a different number
 			// of fields. The shared reader handles quoted newlines and closes inputs.
 			reader.Reader.FieldsPerRecord = -1
-			reader.Read(ReadOption{FieldStr: "1-"})
+			reader.Read(ReadOption{SkipSelected: true, FieldStr: "1-"})
 			n = 0
 			for record := range reader.Ch {
 				checkError(record.Err)

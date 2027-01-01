@@ -127,6 +127,7 @@ Notes:
 		}
 
 		csvReader.Read(ReadOption{
+			SkipSelected:                   true,
 			FieldStr:                       fieldStr,
 			ExactFields:                    expectedFields,
 			DoNotAllowDuplicatedColumnName: keyed,
@@ -184,7 +185,7 @@ Notes:
 
 			if keyed {
 				// Compare decoded JSON keys, including literal replacement characters.
-				key = validJSONText(record.Selected[0])
+				key = validJSONText(record.All[record.Fields[0]-1])
 				if _, ok = keysMaps[key]; ok {
 					if config.Verbose {
 						log.Warningf("ignore record with duplicated key (%s) at line %d", key, record.Line)

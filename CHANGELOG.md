@@ -20,14 +20,22 @@
         - preserve existing output when the initial header or matrix validation fails.
     - `csvtk cat`:
         - keep existing output intact when stdin requires a missing `-s/--total`.
+    - `csvtk cat/csv2xlsx/splitxlsx`:
+        - create missing parent directories for output files.
+    - `csvtk dim`:
+        - report zero dimensions for empty and comment-only inputs without crashing with `--cols`.
+        - match the header to the data with `--tabular -n` and reject using `--cols` and `--rows` together.
     - `csvtk split`:
         - protect regular files redirected to stdin from deletion by `--force`.
         - preserve existing results with `--force` when grouping columns are invalid or match no columns.
         - reject output paths where following a symlink and then `..` could write files outside the checked directory.
         - reject directory components and overly long output prefixes before clearing existing results.
         - preserve existing results when the input contains no CSV records, including comment-only files.
+        - preserve existing results with `--force` if the first data record is malformed.
     - `csvtk comb/fix-quotes/space2tab/split`:
         - skip empty input files.
+    - `csvtk comb/fix`:
+        - avoid copying unused columns on every row, especially when the first row is much wider than the rest.
     - `csvtk pretty`:
         - **preserve line breaks in headers and cells**. Use `--flatten` to replace them with spaces.
         - apply column width limits to headers and accept Unicode wrap delimiters (`-x`).
@@ -39,6 +47,8 @@
         - honor `-U` when column names override `-H`.
     - `csvtk concat`:
         - fix missing values with `-i` when duplicate column names differ in case across files.
+    - `csvtk concat/watch`:
+        - report rows skipped with `-I` or `-E` even for a single input file.
     - `csvtk join`:
         - reject nonempty tables with no matching key columns instead of silently skipping them.
         - disambiguate columns that share a key column name when using `-P` with `-p` or `-s`.
@@ -63,11 +73,17 @@
     - `csvtk grep`:
         - match overlapping regexes in `-p` order, then `-P` file order, for reproducible `--delete-matched` results.
         - remove the unused `--verbose` flag.
+    - `csvtk rename`:
+        - reject headerless input requested through `CSVTK_H`, just as with `-H`.
+    - `csvtk comma/fmtdate/rename2/replace/round`:
+        - process each column once when selectors overlap.
     - `csvtk replace/rename2`:
         - use the last matching entry when `-i` merges keys differing only in case.
+        - limit `--nr-width` to 1–1024 to prevent excessive padding and formatting errors.
     - `csvtk replace`:
         - honor `--incr-num` and detect overflow for `{nr}` and `{NR}`. Contributed by @GGGODLIN. [#392](https://github.com/shenwei356/csvtk/pull/392)
         - report overflow for `{gnr}`, `{enr}` and `{rnr}`.
+        - reject group selectors that match no columns to prevent accidental numbering across the entire table.
     - `csvtk rename2`:
         - report column number overflow for `{nr}`.
     - `csvtk comb`:
@@ -80,6 +96,8 @@
         - honor custom output delimiters with `--pass -t -D` and flush forwarded rows at each report.
         - save images at every reporting interval with `--dump`, including the final complete interval.
         - detect conflicting new image and table paths through symlinks and report image write errors without crashing.
+        - count decimal values correctly when histogram bins change. Memory use grows with the number of distinct values since the last reset.
+        - show full-precision boundaries with `--dump` for bins narrower than 0.0001.
     - `csvtk plot/watch`:
         - create missing image directories and reject unsupported image formats before truncating output.
     - `csvtk plot bar/box/line`:
@@ -106,6 +124,7 @@
         - require `-n/--name` when column names override `-H` and the output includes a header.
     - `csvtk mutate2`:
         - preserve existing output files when the required expression is missing.
+        - print numbers in arrays such as `[1 2]` without `%!s(...)` errors.
     - `csvtk mutate2/mutate3/round/summary`:
         - limit `--decimal-width` to 0–1074 to prevent excessive memory use and formatting errors.
     - `csvtk mutate2/mutate3`:
@@ -139,6 +158,7 @@
         - reject group and data selectors that exclude all columns.
         - compute sums, means and products in constant space per group and column. Compensated addition reduces rounding errors in sums and means.
         - avoid retaining unrelated fields from wide rows.
+        - avoid intermediate overflow and underflow in `prod` when multiplying very large and very small numbers.
     - `csvtk round`:
         - preserve precision for long numbers. Contributed by @ChinmayShringi. [#401](https://github.com/shenwei356/csvtk/pull/401)
         - round decimal ties to the nearest even digit for all input lengths.
@@ -164,6 +184,7 @@
         - add `--raw` to group by stored values instead of displayed values.
         - put explicit trailing empty rows only in the empty-key group.
         - split plain worksheets faster by copying only the rows in each group.
+        - keep worksheet names unique when different grouping values contain control characters.
     - `csvtk version`:
         - avoid false update alerts for newer builds and report failed checks or invalid release versions.
 - [csvtk v0.39.0](https://github.com/shenwei356/csvtk/releases/tag/v0.39.0)

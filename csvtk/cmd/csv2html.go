@@ -84,7 +84,7 @@ values greater than 100% are allowed.
 			checkError(err)
 		}
 
-		csvReader.Read(ReadOption{FieldStr: "1-"})
+		csvReader.Read(ReadOption{SkipSelected: true, FieldStr: "1-"})
 		first, ok := <-csvReader.Ch
 		if ok && first.Err != nil {
 			checkError(first.Err)
@@ -92,7 +92,7 @@ values greater than 100% are allowed.
 
 		ncols := 0
 		if ok {
-			ncols = len(first.Selected)
+			ncols = len(first.All)
 		}
 		checkError(validateHTMLColumnWidths(minWidths, maxWidths, ncols))
 		writeHTMLDocumentStart(outfh, caption, tableClass, tableWidth, minWidths, maxWidths, ncols)
@@ -100,20 +100,20 @@ values greater than 100% are allowed.
 		hasHeader := ok && (!config.NoHeaderRow || first.IsHeaderRow)
 		if hasHeader && !config.NoOutHeader {
 			checkWriteString(outfh, "      <thead>\n")
-			writeHTMLRow(outfh, first.Selected, true)
+			writeHTMLRow(outfh, first.All, true)
 			checkWriteString(outfh, "      </thead>\n")
 		}
 
 		checkWriteString(outfh, "      <tbody>\n")
 		if ok && !hasHeader {
-			writeHTMLRow(outfh, first.Selected, false)
+			writeHTMLRow(outfh, first.All, false)
 		}
 		config.flushOutput(outfh)
 		for record := range csvReader.Ch {
 			if record.Err != nil {
 				checkError(record.Err)
 			}
-			writeHTMLRow(outfh, record.Selected, false)
+			writeHTMLRow(outfh, record.All, false)
 			config.flushOutput(outfh)
 		}
 		writeHTMLDocumentEnd(outfh)
@@ -238,16 +238,6 @@ func writeHTMLRow(out io.Writer, fields []string, header bool) {
 
 func writeHTMLDocumentEnd(out io.Writer) {
 	checkWriteString(out, "      </tbody>\n    </table>\n  </div>\n</body>\n</html>\n")
-}
-
-func checkWriteString(out io.Writer, s string) {
-	_, err := io.WriteString(out, s)
-	checkError(err)
-}
-
-func checkFprintf(out io.Writer, format string, args ...interface{}) {
-	_, err := fmt.Fprintf(out, format, args...)
-	checkError(err)
 }
 
 func init() {

@@ -45,8 +45,8 @@ var renameCmd = &cobra.Command{
 		}
 		runtime.GOMAXPROCS(config.NumCPUs)
 
-		if getFlagBool(cmd, "no-header-row") {
-			checkError(fmt.Errorf("flag --H (--no-header-row) is not allowed for this command"))
+		if config.NoHeaderRow {
+			checkError(fmt.Errorf("flag -H (--no-header-row) is not allowed for this command"))
 		}
 
 		fieldStr := getFlagString(cmd, "fields")
@@ -74,8 +74,9 @@ var renameCmd = &cobra.Command{
 			}
 
 			csvReader.Read(ReadOption{
-				FieldStr:    fieldStr,
-				FuzzyFields: fuzzyFields,
+				SkipSelected: true,
+				FieldStr:     fieldStr,
+				FuzzyFields:  fuzzyFields,
 
 				DoNotAllowDuplicatedColumnName: true,
 			})

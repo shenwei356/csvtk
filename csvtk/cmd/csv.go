@@ -171,7 +171,8 @@ type ReadOption struct {
 	FuzzyFields                    bool
 	IgnoreFieldCase                bool
 	DoNotAllowDuplicatedColumnName bool
-	UniqColumn                     bool // deduplicate columns matched by multiple fuzzy column names
+	UniqColumn                     bool // Keep the first occurrence of each physical column.
+	SkipSelected                   bool // Resolve Fields but omit the per-record copy in Selected.
 	AllowMissingColumn             bool // allow missing column
 	BlankMissingColumn             bool
 	ShowRowNumber                  bool
@@ -196,7 +197,6 @@ func (csvReader *CSVReader) Read(opt ReadOption) {
 		}
 		fuzzyFields := opt.FuzzyFields
 		ignoreFieldCase := opt.IgnoreFieldCase
-		uniqColumn := opt.UniqColumn
 		allowMissingColumn := opt.AllowMissingColumn
 		blankMissingColumn := opt.BlankMissingColumn
 		if blankMissingColumn && !allowMissingColumn {
@@ -393,9 +393,10 @@ func (csvReader *CSVReader) Read(opt ReadOption) {
 						}
 					} else {
 						if fuzzyFields {
-							var flags map[int]interface{}
-							if uniqColumn {
-								flags = make(map[int]interface{}, len(record))
+							// Bound storage by the table width for overlapping patterns.
+							var matched []bool
+							if opt.UniqColumn {
+								matched = make([]bool, len(record))
 							}
 							for _, col = range colnames {
 								if ignoreFieldCase {
@@ -407,15 +408,13 @@ func (csvReader *CSVReader) Read(opt ReadOption) {
 										col2 = strings.ToLower(col2)
 									}
 
+									if matched != nil && matched[columnIndex] {
+										continue
+									}
 									if colnamesMap[col].MatchString(col2) {
-										i = columnIndex + 1
-										if uniqColumn {
-											if _, ok = flags[i]; !ok {
-												fields = append(fields, i)
-												flags[i] = struct{}{}
-											}
-										} else {
-											fields = append(fields, i)
+										fields = append(fields, columnIndex+1)
+										if matched != nil {
+											matched[columnIndex] = true
 										}
 									}
 								}
@@ -488,6 +487,18 @@ func (csvReader *CSVReader) Read(opt ReadOption) {
 			}
 
 			if numRecords == 0 {
+				// Updates must touch each column only once, in selector order.
+				if opt.UniqColumn && !negativeFields && !(fuzzyFields && selectWithColnames) && len(fields) > 1 {
+					seen := make(map[int]bool, min(len(record), len(fields)))
+					unique := fields[:0]
+					for _, field := range fields {
+						if !seen[field] {
+							unique = append(unique, field)
+							seen[field] = true
+						}
+					}
+					fields = unique
+				}
 				checkError(validateSelectedFieldCount(len(fields), opt.ExactFields))
 				if len(fields) == 0 {
 					if !allowMissingColumn {
@@ -498,8 +509,13 @@ func (csvReader *CSVReader) Read(opt ReadOption) {
 
 				singleColumn = len(record) == 1
 			}
-			items = make([]string, 0, len(fields))
 			numRecords++
+			if opt.SkipSelected {
+				csvReader.Ch <- Record{Line: lineNum, Row: row, All: record, Fields: fields,
+					IsHeaderRow: isHeaderRow, SelectWithColnames: selectWithColnames}
+				continue
+			}
+			items = make([]string, 0, len(fields))
 
 			if showRowNumber {
 				if parseHeaderRow2 {

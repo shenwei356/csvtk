@@ -663,3 +663,15 @@ func TestSplitBeforeRemoval(t *testing.T) {
 		t.Fatalf("prior results changed: %q, %v", b, err)
 	}
 }
+
+func TestSplitForceFirstDataError(t *testing.T) {
+	input := writeAccuracyInput(t, "in.csv", "k,v\nx,1,extra\n")
+	for _, mode := range [][]string{{"-f", "k"}, {"-c", "2"}, {"-n", "10"}} {
+		old := writeAccuracyInput(t, "old.csv", "previous")
+		args := []string{"split", "--force", "-o", filepath.Dir(old), input}
+		assertInputError(t, "wrong number of fields", append(args, mode...)...)
+		if data, _ := os.ReadFile(old); string(data) != "previous" {
+			t.Fatalf("%v removed previous output", mode)
+		}
+	}
+}
