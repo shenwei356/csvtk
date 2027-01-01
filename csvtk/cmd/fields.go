@@ -1,9 +1,44 @@
 package cmd
 
 import (
+	"encoding/csv"
 	"fmt"
+	"io"
 	"strings"
 )
+
+// fieldList decodes one CSV record, just like a StringSlice flag. Most
+// arguments contain no quotes and need no buffered CSV reader.
+func fieldList(spec string) []string {
+	if spec == "" {
+		return nil
+	}
+	if !strings.ContainsAny(spec, "\"\r\n") {
+		return strings.Split(spec, ",")
+	}
+	r := csv.NewReader(strings.NewReader(spec))
+	fields, err := r.Read()
+	if err != nil {
+		checkError(fmt.Errorf("invalid field list %q: %w", spec, err))
+	}
+	if _, err := r.Read(); err != io.EOF {
+		checkError(fmt.Errorf("expected one CSV record in field list %q", spec))
+	}
+	return fields
+}
+
+// Anchor flags historically accept a single literal name, including commas.
+// Also accept the same quoting as a one-element field list.
+func anchorName(spec string) string {
+	if !strings.HasPrefix(spec, `"`) {
+		return spec
+	}
+	fields := fieldList(spec)
+	if len(fields) != 1 || fields[0] == "" {
+		checkError(fmt.Errorf("expected one column name in %q", spec))
+	}
+	return fields[0]
+}
 
 // fieldSelection keeps one field argument independent of other selections.
 // In particular, exclusions apply to this selection alone, not to joined flags.
@@ -16,7 +51,12 @@ type fieldSelection struct {
 
 // newFieldSelection parses syntax before any input or output is opened.
 func newFieldSelection(spec string) fieldSelection {
-	numbers, names, exclude, _, rangeEnds := parseFields(strings.Split(spec, ","), true, false)
+	return fieldSelectionFromList(fieldList(spec))
+}
+
+// StringSlice flags have already decoded CSV quoting, including literal commas.
+func fieldSelectionFromList(fields []string) fieldSelection {
+	numbers, names, exclude, _, rangeEnds := parseFields(fields, true, false)
 	return fieldSelection{numbers: numbers, names: names, exclude: exclude, rangeEnds: rangeEnds}
 }
 

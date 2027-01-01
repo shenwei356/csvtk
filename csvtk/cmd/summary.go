@@ -65,6 +65,7 @@ Attention:
      in each group and column. With -i, skipped values do not count.
   8. min, max, argmin and argmax distinguish large integers that round to the
      same float64 value. Arithmetic and quantiles still use float64.
+  9. To sum a column named a,b, quote the entire operation, e.g., -f '"a,b:sum"'.
 
 Available operations:
  
@@ -157,7 +158,7 @@ Available operations:
 		dataSelections := make([]fieldSelection, len(fieldsStrsD))
 		needsHeader := len(groupSelection.names) > 0
 		for i, spec := range fieldsStrsD {
-			dataSelections[i] = newFieldSelection(spec)
+			dataSelections[i] = fieldSelectionFromList([]string{spec})
 			needsHeader = needsHeader || len(dataSelections[i].names) > 0
 		}
 

@@ -36,6 +36,9 @@ var renameCmd = &cobra.Command{
 	Short: "rename column names with new names",
 	Long: `rename column names with new names
 
+Both -f and -n use CSV quoting. For example, -f '"a,b"' -n '"x,y"' renames
+one column from a,b to x,y.
+
 `,
 	Run: func(cmd *cobra.Command, args []string) {
 		config := getConfigs(cmd)
@@ -49,11 +52,8 @@ var renameCmd = &cobra.Command{
 			checkError(fmt.Errorf("flag -H (--no-header-row) is not allowed for this command"))
 		}
 
-		fieldStr := getFlagString(cmd, "fields")
-		if fieldStr == "" {
-			checkError(fmt.Errorf("flag -f (--fields) needed"))
-		}
-		names := getFlagCommaSeparatedStrings(cmd, "names")
+		selectors := getFlagFields(cmd)
+		names := fieldList(getFlagString(cmd, "names"))
 
 		fuzzyFields := getFlagBool(cmd, "fuzzy-fields")
 
@@ -75,7 +75,7 @@ var renameCmd = &cobra.Command{
 
 			csvReader.Read(ReadOption{
 				SkipSelected: true,
-				FieldStr:     fieldStr,
+				FieldList:    selectors,
 				FuzzyFields:  fuzzyFields,
 
 				DoNotAllowDuplicatedColumnName: true,

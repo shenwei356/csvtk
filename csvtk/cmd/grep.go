@@ -64,10 +64,7 @@ Attention:
 		}
 		runtime.GOMAXPROCS(config.NumCPUs)
 
-		fieldStr := getFlagString(cmd, "fields")
-		if fieldStr == "" {
-			checkError(fmt.Errorf("flag -f (--fields) needed"))
-		}
+		selectors := getFlagFields(cmd)
 
 		patterns := getFlagStringSlice(cmd, "pattern")
 		patternFile := getFlagString(cmd, "pattern-file")
@@ -146,7 +143,7 @@ Attention:
 			}
 
 			csvReader.Read(ReadOption{
-				FieldStr:    fieldStr,
+				FieldList:   selectors,
 				FuzzyFields: fuzzyFields,
 			})
 

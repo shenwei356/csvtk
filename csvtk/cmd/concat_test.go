@@ -185,14 +185,14 @@ func TestConcatOriginalFileColumnCollision(t *testing.T) {
 	}
 }
 
-// TestConcatRejectsAmbiguousColumns prevents generated duplicate names from losing data.
-func TestConcatRejectsAmbiguousColumns(t *testing.T) {
-	input := writeAccuracyInput(t, "ambiguous.csv", "id,id,id_1\n1,2,3\n")
-	cmd := exec.Command(os.Args[0], "-test.run=^TestCLIAccuracyHelper$", "--", "concat", input, input)
-	cmd.Env = append(os.Environ(), "CSVTK_ACCURACY_HELPER=1")
-	out, err := cmd.CombinedOutput()
-	if err == nil || !strings.Contains(string(out), "ambiguous column name after duplicate-name normalization") {
-		t.Fatalf("expected an ambiguous-column error, got %v: %s", err, out)
+func TestConcatMatchesNameAndOccurrence(t *testing.T) {
+	a := writeAccuracyInput(t, "a.csv", "id,x,x,x_1\n1,a,b,c\n")
+	b := writeAccuracyInput(t, "b.csv", "id,x_1,x,x\n2,d,e,f\n")
+	c := writeAccuracyInput(t, "c.csv", "id,x,x\n3,g,h\n")
+	d := writeAccuracyInput(t, "d.csv", "id,x_1\n4,i\n")
+	out, _ := runAccuracyCLI(t, "concat", a, b, c, d)
+	if out != "id,x,x,x_1\n1,a,b,c\n2,e,f,d\n3,g,h,\n4,,,i\n" {
+		t.Fatal(out)
 	}
 }
 

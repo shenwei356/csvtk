@@ -12,6 +12,14 @@
     CSV output quotes records starting with the active comment marker.
 5. Within a field selection, use either column numbers or column names.
     Selecting columns by name overrides `-H` and emits a warning (unless `--quiet`).
+    Field lists use CSV quoting even when the input is TSV. In Bash, the outer
+    single quotes keep the inner double quotes intact for csvtk.
+    - `-f 'a,b'` selects two columns, `a` and `b`. Use `-f '"a,b"'` for one column named `a,b`.
+    - `-f '"a,b",c'` selects `a,b` and `c`. Use `-f '"-a,b"'` to exclude `a,b` where exclusions are supported.
+    - Double each embedded double quote. For example, `-f '"a""b,c"'` selects `a"b,c`.
+    - Quote the whole list item for `sort -k '"a,b:n"'` and `summary -f '"a,b:sum"'`.
+      In `filter -f '"a,b">0'`, the comparison follows the field list.
+    - In `filter2`, `mutate2` and `mutate3` expressions, use `${a,b}` to reference the column.
 6. The CSV parser requires all lines to have the same number of fields/columns.
     - Even lines containing only spaces will cause an error.
     Use `-I/--ignore-illegal-row` to skip these lines if necessary.
@@ -229,6 +237,10 @@ Attention:
      starts with "#", set flag "-C" to another uncommon symbol, e.g. '$'.
   5. Within a field selection, use either column numbers or column names.
      Selecting columns by name overrides "-H" and emits a warning (unless --quiet).
+     Field lists use CSV quoting even for TSV input. In a shell, -f '"a,b",c'
+     selects two columns named a,b and c. Double any embedded double quote.
+     For exclusions, include the minus sign inside the quotes, e.g., -f '"-a,b"'.
+     In filter2, mutate2 and mutate3 expressions, use ${a,b}.
      With "-F/--fuzzy-fields", only "*" is a wildcard. All other characters
      in the field pattern match literally. The wildcard also matches line breaks.
   6. The CSV parser requires all lines to have the same number of fields/columns.
@@ -648,8 +660,9 @@ of each input file. Standard input is labeled "-".
 If multiple input files are provided, the second and subsequent files will be
 concatenated to the first one by rows. Only columns matching those of the
 first file are kept.
-Rows are streamed after the column mapping is established. Ambiguous column
-names after duplicate-name normalization are reported as errors.
+Rows are streamed after the column mapping is established. Repeated names
+match by occurrence, so the second x matches the second x, never x_1.
+With -i, case is ignored when counting occurrences.
 
 Usage:
   csvtk concat [flags]
@@ -1391,6 +1404,7 @@ Examples:
   1. Single column
      csvtk cut -f 1
      csvtk cut -f colA
+     csvtk cut -f '"a,b"'     # one column named a,b
   2. Multiple columns (replicates allowed)
      csvtk cut -f 1,3,2,1
      csvtk cut -f colA,colB,colA
@@ -1780,6 +1794,7 @@ Numeric fields accept decimals, scientific notation, thousands separators
 and hex floats (0x1p4). Prefixes are case-insensitive. 010 means ten.
 The same formats apply to the comparison threshold. Comparisons distinguish
 large integers that round to the same finite float64 value.
+For a column named a,b, quote the name before the comparison, e.g., -f '"a,b">0'.
 
 Usage:
   csvtk filter [flags]
@@ -2820,6 +2835,11 @@ Attention:
      and c3 based on their original column positions. With -p or -s, later
      tables with headers contribute their column names even if the first table
      has no header.
+  5. With -P and -p or -s, original names take priority. If a generated
+     name is already taken, csvtk appends -2, -3, and so on.
+  6. Semicolons separate inputs only outside double quotes. For example,
+     -f '"a,b",x;"c;d",x' joins on a,b and x in the first file and c;d and x
+     in the second.
 
 Usage:
   csvtk join [flags]
@@ -4154,6 +4174,9 @@ $ csvtk rename -h
 
 rename column names with new names
 
+Both -f and -n use CSV quoting. For example, -f '"a,b"' -n '"x,y"' renames
+one column from a,b to x,y.
+
 Usage:
   csvtk rename [flags]
 
@@ -4329,6 +4352,8 @@ Special replacement symbols:
   {gnr}   Record number within a group,    defined by value(s) of field(s) via -g/--group
   {enr}   Enumeration numbering of groups, defined by value(s) of field(s) via -g/--group
   {rnr}   Running numbering of groups,     defined by value(s) of field(s) via -g/--group
+
+          For a group column named a,b, use -g '"a,b"'.
 
           Examples:
             group   {nr}   {gnr}   {enr}   {rnr}
@@ -4592,6 +4617,7 @@ sort by selected fields
 
 Field types:
   - Column name                  : -k name
+  - Column named a,b             : -k '"a,b:n"' (numeric)
   - Nth field                    : -k 1
   - field range:
      - All fields                : -k 1-
@@ -4936,7 +4962,8 @@ Notes:
   2. flag -s/--prefix-as-subdir can create subdirectories with prefixes of
      keys of length X, to avoid writing too many files in the output directory.
   3. Special characters in key values are percent-encoded in output file names.
-     Long encoded names use a hash.
+     Long encoded names use a hash. With -p "", an empty encoded key becomes
+     ~empty and a lone hyphen becomes ~dash.
   4. flag -n/--nlines splits the input into chunks of up to N records instead of
      splitting by key values. The header row, when present, is written to every chunk
      unless -U/--delete-header is set.
@@ -4952,6 +4979,9 @@ Notes:
      the first data record is checked before clearing existing results.
      Later input errors can leave partial output.
   9. The output prefix must be a filename prefix without path separators.
+ 10. To prevent groups or chunks from overwriting each other, csvtk rejects
+     dangling symlinks and symlinks to regular files. On Unix and Windows,
+     it also rejects regular output files with multiple hard links.
 
 Usage:
   csvtk split [flags]
@@ -5328,6 +5358,7 @@ Attention:
      in each group and column. With -i, skipped values do not count.
   8. min, max, argmin and argmax distinguish large integers that round to the
      same float64 value. Arithmetic and quantiles still use float64.
+  9. To sum a column named a,b, quote the entire operation, e.g., -f '"a,b:sum"'.
 
 Available operations:
 
@@ -5618,6 +5649,7 @@ convert the long format to a matrix
 The matrix header is always written. The -U/--delete-header flag is ignored.
 Labels are sorted in natural order. Ties use the original spelling, so S01
 comes before S1.
+For a column named a,b, use CSV quoting, e.g., -f '"a,b",col2,value'.
 
 Numeric fields accept decimals, scientific notation, thousands separators
 (1,000), Go digit separators (1_11), binary (0b101), octal (0o17), hex (0xFF)

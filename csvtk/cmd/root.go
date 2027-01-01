@@ -50,6 +50,10 @@ Attention:
      starts with "#", set flag "-C" to another uncommon symbol, e.g. '$'.
   5. Within a field selection, use either column numbers or column names.
      Selecting columns by name overrides "-H" and emits a warning (unless --quiet).
+     Field lists use CSV quoting even for TSV input. In a shell, -f '"a,b",c'
+     selects two columns named a,b and c. Double any embedded double quote.
+     For exclusions, include the minus sign inside the quotes, e.g., -f '"-a,b"'.
+     In filter2, mutate2 and mutate3 expressions, use ${a,b}.
      With "-F/--fuzzy-fields", only "*" is a wildcard. All other characters
      in the field pattern match literally. The wildcard also matches line breaks.
   6. The CSV parser requires all lines to have the same number of fields/columns.

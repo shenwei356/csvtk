@@ -68,3 +68,66 @@ func TestCompactMissingRange(t *testing.T) {
 		t.Fatalf("unexpected padding: %d fields, %v", len(fields), extra)
 	}
 }
+
+// Literal comma names must not silently select the two separate columns.
+func TestQuotedFieldLists(t *testing.T) {
+	input := writeAccuracyInput(t, "quoted.csv", "\"a,b\",a,b\n20,2,3\n10,4,5\n")
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"cut", "-f", `"a,b",b`}, "\"a,b\",b\n20,3\n10,5\n"},
+		{[]string{"summary", "-f", `"a,b:sum"`}, "\"a,b:sum\"\n30.00\n"},
+		{[]string{"sort", "-k", `"a,b:n"`}, "\"a,b\",a,b\n10,4,5\n20,2,3\n"},
+		{[]string{"long2matrix", "-f", `"a,b",a,b`}, ",2,4,10,20\n2,,,,\n4,,,,\n10,,5,,\n20,3,,,\n"},
+	} {
+		if out, _ := runAccuracyCLI(t, append(tc.args, input)...); out != tc.want {
+			t.Errorf("%v: %q", tc.args, out)
+		}
+	}
+	grouped := writeAccuracyInput(t, "groups.csv", "\"a,b\",a,b,v\nx,a,b,A\nx,c,d,B\n")
+	out, _ := runAccuracyCLI(t, "replace", "-f", "v", "-g", `"a,b"`, "-p", ".+", "-r", "{gnr}", grouped)
+	if out != "\"a,b\",a,b,v\nx,a,b,1\nx,c,d,2\n" {
+		t.Fatal(out)
+	}
+}
+
+// TestQuotedSelectors exercises the CSV reader and independent selectors on TSV.
+func TestQuotedSelectors(t *testing.T) {
+	in := writeAccuracyInput(t, "input.tsv", "a,b\tc,d\tv\nx\t1\tA\nx\t2\tB\n")
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"uniq", "-f", `"a,b"`}, "a,b\tc,d\tv\nx\t1\tA\n"},
+		{[]string{"grep", "-f", `"c,d"`, "-p", "2"}, "a,b\tc,d\tv\nx\t2\tB\n"},
+		{[]string{"filter", "-f", `"c,d">1`}, "a,b\tc,d\tv\nx\t2\tB\n"},
+		{[]string{"fold", "-f", `"a,b"`, "-v", `"c,d",v`, "-s", ";"}, "a,b\tc,d\tv\nx\t1;2\tA;B\n"},
+		{[]string{"summary", "-g", `"a,b"`, "-f", `"c,d:sum"`}, "a,b\tc,d:sum\nx\t3.00\n"},
+		{[]string{"replace", "-f", `"c,d"`, "-g", `"a,b"`, "-p", ".+", "-r", "n{gnr}"}, "a,b\tc,d\tv\nx\tn1\tA\nx\tn2\tB\n"},
+		{[]string{"rename", "-f", `"a,b",v`, "-n", `"x,y",z`}, "x,y\tc,d\tz\nx\t1\tA\nx\t2\tB\n"},
+		{[]string{"mutate", "-f", `"a,b"`, "--after", `"a,b"`, "-n", "copy"}, "a,b\tcopy\tc,d\tv\nx\tx\t1\tA\nx\tx\t2\tB\n"},
+	} {
+		t.Run(tc.args[0], func(t *testing.T) {
+			out, _ := runAccuracyCLI(t, append(tc.args, "-t", in)...)
+			if out != tc.want {
+				t.Fatalf("got %q, want %q", out, tc.want)
+			}
+		})
+	}
+}
+
+func TestFieldListQuoting(t *testing.T) {
+	input := writeAccuracyInput(t, "names.tsv", "\"a\"\"b,c\"\tv\n1\t2\n")
+	for _, tc := range []struct{ spec, pattern string }{
+		{`"a""b,c"`, "1"},
+		{`"a*,c"`, "1"},
+		{`"-a*,c"`, "2"},
+	} {
+		out, _ := runAccuracyCLI(t, "grep", "-t", "-U", "-F", "-f", tc.spec, "-p", tc.pattern, input)
+		if out != "1\t2\n" {
+			t.Errorf("%s: %q", tc.spec, out)
+		}
+	}
+	assertInputError(t, "invalid field list", "grep", "-t", "-f", `"a,b`, "-p", "1", input)
+}

@@ -31,6 +31,12 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// Keep occurrence numbers separate from literal names such as x_1.
+type concatColumn struct {
+	name       string
+	occurrence int
+}
+
 // concatCmd represents the concat command
 var concatCmd = &cobra.Command{
 	GroupID: "set",
@@ -47,8 +53,9 @@ of each input file. Standard input is labeled "-".
 If multiple input files are provided, the second and subsequent files will be
 concatenated to the first one by rows. Only columns matching those of the
 first file are kept.
-Rows are streamed after the column mapping is established. Ambiguous column
-names after duplicate-name normalization are reported as errors.
+Rows are streamed after the column mapping is established. Repeated names
+match by occurrence, so the second x matches the second x, never x_1.
+With -i, case is ignored when counting occurrences.
 
 `,
 	Run: func(cmd *cobra.Command, args []string) {
@@ -125,7 +132,7 @@ names after duplicate-name normalization are reported as errors.
 
 		// -----------------------------------------------------------------------------
 
-		var columns []string // Output column keys, fixed by the first nonempty input.
+		var columns []concatColumn // Output column keys, fixed by the first nonempty input.
 		var row []string
 		var rowNumber int
 		for _, file := range files {
@@ -148,18 +155,23 @@ names after duplicate-name normalization are reported as errors.
 				checkError(record.Err)
 				if firstRecord {
 					firstRecord = false
-					var header []string
-					if !config.NoHeaderRow {
-						header = record.All
-					}
-					names, originalNames := dataFrameColumns(config, file, header, len(record.All), ignoreCase)
-					positions := make(map[string]int, len(names))
-					for i, col := range names {
-						// A generated duplicate name must not silently shadow a real column.
-						if _, exists := positions[col]; exists {
-							checkError(fmt.Errorf("ambiguous column name after duplicate-name normalization (%s) in file: %s", col, file))
+					header := record.All
+					if config.NoHeaderRow {
+						header = make([]string, len(record.All))
+						for i := range header {
+							header[i] = strconv.Itoa(i + 1)
 						}
-						positions[col] = i
+					}
+					names := make([]concatColumn, len(header))
+					positions := make(map[concatColumn]int, len(header))
+					counts := make(map[string]int, len(header))
+					for i, name := range header {
+						if ignoreCase {
+							name = strings.ToLower(name)
+						}
+						counts[name]++
+						names[i] = concatColumn{name, counts[name]}
+						positions[names[i]] = i
 					}
 					if columns == nil {
 						columns = names
@@ -167,8 +179,7 @@ names after duplicate-name normalization are reported as errors.
 						if printLineNumber {
 							outHeader = append(outHeader, "row")
 						}
-						for _, col := range columns {
-							name := originalNames[col]
+						for _, name := range header {
 							if originalFile && !config.NoHeaderRow && strings.EqualFold(name, "original_file") {
 								checkError(fmt.Errorf("input already has an original_file column: %s", file))
 							}

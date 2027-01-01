@@ -53,12 +53,9 @@ and 0.135 becomes 0.14 with -n 2).
 
 		allFields := getFlagBool(cmd, "all-fields")
 
-		fieldStr := getFlagString(cmd, "fields")
-		if fieldStr == "" {
-			checkError(fmt.Errorf("flag -f (--fields) needed"))
-		}
+		selectors := getFlagFields(cmd)
 		if allFields {
-			fieldStr = "1-"
+			selectors = []string{"1-"}
 		}
 
 		fuzzyFields := getFlagBool(cmd, "fuzzy-fields")
@@ -82,7 +79,7 @@ and 0.135 becomes 0.14 with -n 2).
 			csvReader.Read(ReadOption{
 				SkipSelected: true,
 				UniqColumn:   true,
-				FieldStr:     fieldStr,
+				FieldList:    selectors,
 				FuzzyFields:  fuzzyFields,
 			})
 

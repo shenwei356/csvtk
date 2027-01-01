@@ -63,7 +63,8 @@ Key and value selectors are resolved independently; each must select one column.
 		na := getFlagString(cmd, "na")
 		separater := getFlagString(cmd, "separater")
 
-		keySelection := newFieldSelection(fieldKey)
+		keyFields := fieldList(fieldKey)
+		keySelection := fieldSelectionFromList(keyFields)
 		valueSelection := newFieldSelection(fieldValue)
 
 		writer := commandCSVWriter{config: config}
@@ -90,7 +91,7 @@ Key and value selectors are resolved independently; each must select one column.
 			}
 			csvReader.NoHeaderRow = false
 		}
-		csvReader.Read(ReadOption{SkipSelected: true, FieldStr: fieldKey, DoNotAllowDuplicatedColumnName: true})
+		csvReader.Read(ReadOption{SkipSelected: true, FieldList: keyFields, DoNotAllowDuplicatedColumnName: true})
 
 		var remaining []int // Zero-based positions shared by all rows.
 		var fields []int    // The independently resolved key and value columns.

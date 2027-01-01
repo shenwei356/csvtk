@@ -58,10 +58,7 @@ With -i/--ignore-case, keys keep the spelling of their first occurrence.
 		sortByKey := getFlagBool(cmd, "sort-by-key")
 		reverse := getFlagBool(cmd, "reverse")
 
-		fieldStr := getFlagString(cmd, "fields")
-		if fieldStr == "" {
-			checkError(fmt.Errorf("flag -f (--fields) needed"))
-		}
+		selectors := getFlagFields(cmd)
 
 		fuzzyFields := getFlagBool(cmd, "fuzzy-fields")
 		ignoreCase := getFlagBool(cmd, "ignore-case")
@@ -92,7 +89,7 @@ With -i/--ignore-case, keys keep the spelling of their first occurrence.
 		}
 
 		csvReader.Read(ReadOption{
-			FieldStr:    fieldStr,
+			FieldList:   selectors,
 			FuzzyFields: fuzzyFields,
 
 			DoNotAllowDuplicatedColumnName: true,

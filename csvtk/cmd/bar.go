@@ -57,7 +57,7 @@ Notes:
 `,
 	Run: func(cmd *cobra.Command, args []string) {
 		config := getConfigs(cmd)
-		plotConfig := getPlotConfigs(cmd)
+		plotConfig := getPlotConfigs(cmd, "data-field-x", "data-field-y")
 		// Bars start at zero, which cannot be represented on a logarithmic axis.
 		if plotConfig.scaleLnX || plotConfig.scaleLnY {
 			checkError(fmt.Errorf("plot bar does not support logarithmic axes"))
@@ -75,20 +75,6 @@ Notes:
 			checkError(fmt.Errorf("unsupported color index"))
 		}
 
-		dataFieldXStr := getFlagString(cmd, "data-field-x")
-		checkError(validatePlotField(dataFieldXStr, "data-field-x"))
-
-		dataFieldYStr := getFlagString(cmd, "data-field-y")
-		checkError(validatePlotField(dataFieldYStr, "data-field-y"))
-
-		groupFieldStr := getFlagString(cmd, "group-field")
-		if len(groupFieldStr) > 0 {
-			checkError(validatePlotField(groupFieldStr, "group-field"))
-			plotConfig.fieldStr = dataFieldXStr + "," + dataFieldYStr + "," + groupFieldStr
-		} else {
-			plotConfig.fieldStr = dataFieldXStr + "," + dataFieldYStr
-		}
-
 		horizontal := getFlagBool(cmd, "horizontal")
 		skipNA := getFlagBool(cmd, "skip-na")
 		naValues := getFlagStringSlice(cmd, "na-values")
@@ -101,7 +87,7 @@ Notes:
 		}
 
 		file := files[0]
-		headerRow, fields, data, _, _, err := parseCSVfile(cmd, config, file, plotConfig.fieldStr, false, true, false)
+		headerRow, fields, data, _, _, err := parseCSVColumns(config, file, ReadOption{FieldList: plotConfig.fields}, true, false)
 
 		if err != nil {
 			// if err == xopen.ErrNoContent {
@@ -157,7 +143,7 @@ Notes:
 			}
 
 			position := len(xValues)
-			if groupFieldStr == "" {
+			if !plotConfig.grouped {
 				xValues = append(xValues, d[0])
 			} else {
 				if position, ok = categoryIndex[d[0]]; !ok {

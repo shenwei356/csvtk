@@ -97,18 +97,15 @@ func init() {
 
 }
 
-func getPlotConfigs(cmd *cobra.Command) *plotConfigs {
+func getPlotConfigs(cmd *cobra.Command, axes ...string) *plotConfigs {
 	config := new(plotConfigs)
 
-	config.dataFieldStr = getFlagString(cmd, "data-field")
-	checkError(validatePlotField(config.dataFieldStr, "data-field"))
-
-	config.groupFieldStr = getFlagString(cmd, "group-field")
-	if len(config.groupFieldStr) > 0 {
-		checkError(validatePlotField(config.groupFieldStr, "group-field"))
-		config.fieldStr = config.dataFieldStr + "," + config.groupFieldStr
-	} else {
-		config.fieldStr = config.dataFieldStr
+	for _, flag := range axes {
+		config.fields = append(config.fields, plotField(getFlagString(cmd, flag), flag))
+	}
+	if group := getFlagString(cmd, "group-field"); group != "" {
+		config.fields = append(config.fields, plotField(group, "group-field"))
+		config.grouped = true
 	}
 
 	config.title = getFlagString(cmd, "title")
@@ -181,30 +178,32 @@ func getPlotConfigs(cmd *cobra.Command) *plotConfigs {
 }
 
 type plotConfigs struct {
-	dataFieldStr, groupFieldStr, fieldStr string
-	title, xlab, ylab                     string
-	titleSize, labelSize, tickLabelSize   vg.Length
-	width, height, axisWidth, tickWidth   vg.Length
-	hideXlabs, hideYlabs                  bool
-	scale                                 float64
-	scaleLnX, scaleLnY                    bool
-	xmin, xmax, ymin, ymax                float64
-	xminStr, xmaxStr, yminStr, ymaxStr    string
-	format                                string
+	fields                              []string
+	grouped                             bool
+	title, xlab, ylab                   string
+	titleSize, labelSize, tickLabelSize vg.Length
+	width, height, axisWidth, tickWidth vg.Length
+	hideXlabs, hideYlabs                bool
+	scale                               float64
+	scaleLnX, scaleLnY                  bool
+	xmin, xmax, ymin, ymax              float64
+	xminStr, xmaxStr, yminStr, ymaxStr  string
+	format                              string
 }
 
-// validatePlotField rejects selections that would shift data and group positions.
-func validatePlotField(spec, flag string) error {
-	if spec == "" {
-		return fmt.Errorf("flag --%s needs a column index or name", flag)
+// Each axis and group must occupy exactly one position after CSV decoding.
+func plotField(spec, flag string) string {
+	fields := fieldList(spec)
+	if len(fields) == 0 || fields[0] == "" {
+		checkError(fmt.Errorf("flag --%s needs a column index or name", flag))
 	}
-	if strings.Contains(spec, ",") || reIntegerRange.MatchString(spec) {
-		return fmt.Errorf("only one field allowed for flag --%s", flag)
+	if len(fields) != 1 || reIntegerRange.MatchString(fields[0]) {
+		checkError(fmt.Errorf("only one field allowed for flag --%s", flag))
 	}
-	if spec[0] == '-' {
-		return fmt.Errorf("unselect not allowed for flag --%s", flag)
+	if fields[0][0] == '-' {
+		checkError(fmt.Errorf("unselect not allowed for flag --%s", flag))
 	}
-	return nil
+	return fields[0]
 }
 
 // preparePlotAxes validates ranges before an output file is opened.

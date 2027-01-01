@@ -54,7 +54,7 @@ Notes:
 `,
 	Run: func(cmd *cobra.Command, args []string) {
 		config := getConfigs(cmd)
-		plotConfig := getPlotConfigs(cmd)
+		plotConfig := getPlotConfigs(cmd, "data-field")
 
 		files := getFileListFromArgsAndFile(cmd, args, true, "infile-list", true)
 		if len(files) > 1 {
@@ -81,7 +81,7 @@ Notes:
 		}
 
 		file := files[0]
-		headerRow, fields, data, _, _, err := parseCSVfile(cmd, config, file, plotConfig.fieldStr, false, true, false)
+		headerRow, fields, data, _, _, err := parseCSVColumns(config, file, ReadOption{FieldList: plotConfig.fields}, true, false)
 
 		if err != nil {
 			// if err == xopen.ErrNoContent {

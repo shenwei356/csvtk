@@ -307,6 +307,7 @@ See the [usage guide](https://bioinf.shenwei.me/csvtk/usage/) and
 
     - By index: `csvtk cut -f 1,2`
     - By names: `csvtk cut -f first_name,username`
+    - Names containing commas: `csvtk cut -f '"a,b",c'` selects the columns `a,b` and `c`, including in TSV files with `-t`.
     - **Unselect**: `csvtk cut -f -1,-2` or `csvtk cut -f -first_name`
     - **Fuzzy fields**: `csvtk cut -F -f "*_name,username"`
     - Field ranges: `csvtk cut -f 2-4` for columns 2, 3, and 4 or `csvtk cut -f -3--1` for discarding columns 1, 2, and 3

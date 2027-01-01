@@ -57,7 +57,7 @@ Notes:
 `,
 	Run: func(cmd *cobra.Command, args []string) {
 		config := getConfigs(cmd)
-		plotConfig := getPlotConfigs(cmd)
+		plotConfig := getPlotConfigs(cmd, "data-field")
 
 		lineWidth := vg.Points(getFlagPositiveFloat64(cmd, "line-width") * plotConfig.scale)
 
@@ -78,7 +78,7 @@ Notes:
 		}
 
 		file := files[0]
-		headerRow, fields, data, _, _, err := parseCSVfile(cmd, config, file, plotConfig.fieldStr, false, true, false)
+		headerRow, fields, data, _, _, err := parseCSVColumns(config, file, ReadOption{FieldList: plotConfig.fields}, true, false)
 
 		if err != nil {
 			// if err == xopen.ErrNoContent {
@@ -90,14 +90,14 @@ Notes:
 
 		// =======================================
 
-		if plotConfig.groupFieldStr != "" {
+		if plotConfig.grouped {
 			log.Warning("flag -g (--group-field) ignored for command hist")
 		}
 		if plotConfig.ylab == "" {
 			plotConfig.ylab = "Count"
 		}
 
-		if plotConfig.xlab == "" && plotConfig.groupFieldStr == "" && len(headerRow) > 0 {
+		if plotConfig.xlab == "" && !plotConfig.grouped && len(headerRow) > 0 {
 			plotConfig.xlab = headerRow[0]
 		}
 

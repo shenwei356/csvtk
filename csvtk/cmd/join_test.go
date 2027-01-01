@@ -296,3 +296,28 @@ func TestJoinOnlyDuplicatesIncludesKey(t *testing.T) {
 		}
 	}
 }
+
+func TestJoinReservesOriginalNames(t *testing.T) {
+	left := writeAccuracyInput(t, "left.csv", "id,x\n1,a\n")
+	right := writeAccuracyInput(t, "right.csv", "id,x,x-B,right.csv-x,x\n1,b,c,d,e\n")
+	for _, tc := range []struct{ flag, want string }{
+		{"-p", "id,x,right.csv-x-2,x-B,right.csv-x,right.csv-x-3"},
+		{"--suffix=A,B", "id,x,x-B-2,x-B,right.csv-x,x-B-3"},
+	} {
+		out, _ := runAccuracyCLI(t, "join", "-P", tc.flag, left, right)
+		if out != tc.want+"\n1,a,b,c,d,e\n" {
+			t.Fatalf("%s: %q", tc.flag, out)
+		}
+	}
+}
+
+func TestJoinQuotedKeySets(t *testing.T) {
+	left := writeAccuracyInput(t, "left.tsv", "a,b\tx\tleft\n1\tA\tL\n")
+	right := writeAccuracyInput(t, "right.tsv", "c;d\tx\tright\n1\tA\tR\n")
+	for _, mode := range [][]string{nil, {"-O"}} {
+		out, _ := runAccuracyCLI(t, append([]string{"join", "-t", "-f", `"a,b",x;"c;d",x`, left, right}, mode...)...)
+		if out != "a,b\tx\tleft\tright\n1\tA\tL\tR\n" {
+			t.Fatal(out)
+		}
+	}
+}

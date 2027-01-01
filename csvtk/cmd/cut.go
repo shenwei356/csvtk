@@ -23,7 +23,6 @@ package cmd
 import (
 	"fmt"
 	"runtime"
-	"strings"
 
 	"github.com/shenwei356/xopen"
 	"github.com/spf13/cobra"
@@ -42,6 +41,7 @@ Examples:
   1. Single column
      csvtk cut -f 1
      csvtk cut -f colA
+     csvtk cut -f '"a,b"'     # one column named a,b
   2. Multiple columns (replicates allowed)
      csvtk cut -f 1,3,2,1
      csvtk cut -f colA,colB,colA
@@ -70,7 +70,6 @@ Examples:
 		if len(fieldStrs) == 0 {
 			checkError(fmt.Errorf("flag -f (--fields) needed"))
 		}
-		fieldStr := strings.Join(fieldStrs, ",")
 
 		uniqColumn := getFlagBool(cmd, "uniq-column")
 
@@ -99,7 +98,7 @@ Examples:
 		}
 
 		csvReader.Read(ReadOption{
-			FieldStr:           fieldStr,
+			FieldList:          fieldStrs,
 			FuzzyFields:        fuzzyFields,
 			IgnoreFieldCase:    ignoreCase,
 			UniqColumn:         uniqColumn && fuzzyFields && !reIntegers.MatchString(fieldStrs[0]),

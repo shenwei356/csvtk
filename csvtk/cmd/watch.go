@@ -68,6 +68,7 @@ Notes:
 		if printField == "" {
 			checkError(fmt.Errorf("flag -f (--field) needed"))
 		}
+		selectors := fieldList(printField)
 		printPdf := getFlagString(cmd, "image")
 		printFreq := getFlagInt(cmd, "print-freq")
 		if printFreq != -1 && printFreq <= 0 {
@@ -137,7 +138,7 @@ Notes:
 			csvReader.Read(ReadOption{
 				SkipSelected: true,
 				ExactFields:  1,
-				FieldStr:     printField,
+				FieldList:    selectors,
 
 				DoNotAllowDuplicatedColumnName: true,
 			})

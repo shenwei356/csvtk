@@ -80,10 +80,7 @@ Example:
 		}
 		runtime.GOMAXPROCS(config.NumCPUs)
 
-		fieldStr := getFlagString(cmd, "fields")
-		if fieldStr == "" {
-			checkError(fmt.Errorf("flag -f (--fields) needed"))
-		}
+		selectors := getFlagFields(cmd)
 
 		separater := getFlagString(cmd, "separater")
 		if separater == "" {
@@ -107,7 +104,7 @@ Example:
 			}
 
 			csvReader.Read(ReadOption{
-				FieldStr: fieldStr,
+				FieldList: selectors,
 
 				DoNotAllowDuplicatedColumnName: true,
 			})

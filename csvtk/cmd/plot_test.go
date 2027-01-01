@@ -119,3 +119,17 @@ func TestUnsupportedImagePreservesOutput(t *testing.T) {
 		}
 	}
 }
+
+func TestPlotQuotedSelectors(t *testing.T) {
+	input := writeAccuracyInput(t, "data.tsv", "a,b\tc,d\te,f\n1\t2\tg\n2\t3\tg\n")
+	for _, args := range [][]string{
+		{"hist", "-f", `"a,b"`, "-g", `"e,f"`},
+		{"line", "-x", `"a,b"`, "-y", `"c,d"`, "-g", `"e,f"`},
+	} {
+		out, _ := runAccuracyCLI(t, append(append([]string{"plot", "-t"}, args...), "--format", "svg", input)...)
+		if !strings.Contains(out, "<svg") {
+			t.Fatalf("%v: missing SVG", args)
+		}
+	}
+	assertInputError(t, "only one field", "plot", "hist", "-t", "-f", `"a,b","c,d"`, input)
+}

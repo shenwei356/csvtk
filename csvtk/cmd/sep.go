@@ -90,10 +90,7 @@ Flag -i/--ignore-case applies to both literal and regular-expression separators.
 			checkError(fmt.Errorf("flag --drop and --merge could not be used at the same time"))
 		}
 
-		fieldStr := getFlagString(cmd, "fields")
-		if fieldStr == "" {
-			checkError(fmt.Errorf("flag -f (--fields) needed"))
-		}
+		selectors := getFlagFields(cmd)
 
 		writer := commandCSVWriter{config: config}
 		defer writer.close()
@@ -114,7 +111,7 @@ Flag -i/--ignore-case applies to both literal and regular-expression separators.
 			csvReader.Read(ReadOption{
 				SkipSelected: true,
 				ExactFields:  1,
-				FieldStr:     fieldStr,
+				FieldList:    selectors,
 				FuzzyFields:  false,
 
 				DoNotAllowDuplicatedColumnName: true,

@@ -3,6 +3,7 @@
     - `csvtk`:
         - **add `-Y/--keep-blank-lines`** to read blank lines as empty records after detecting a single input column. [#238](https://github.com/shenwei356/csvtk/issues/238)
         - **write empty single-column CSV/TSV records as `""`** so readers keep them. Contributed by @rawsun007. [#238](https://github.com/shenwei356/csvtk/issues/238), [#386](https://github.com/shenwei356/csvtk/pull/386)
+        - support **CSV quoting in field lists** across commands, including TSV input. For example, `-f '"a,b",c'` selects two columns named `a,b` and `c`.
         - **only `*` is a wildcard with `-F/--fuzzy-fields`**. It also matches line breaks. Replace patterns like `-f "sample[12]"` with `-f sample1,sample2`. Contributed by @baimocn. [#395](https://github.com/shenwei356/csvtk/pull/395)
         - accept single Unicode characters for delimiters (`-d`, `-D`) and comment markers (`-C`). Contributed by @monlex13. [#396](https://github.com/shenwei356/csvtk/pull/396)
         - reject invalid delimiters and comment markers, including malformed UTF-8, before opening output files.
@@ -32,6 +33,8 @@
         - reject directory components and overly long output prefixes before clearing existing results.
         - preserve existing results when the input contains no CSV records, including comment-only files.
         - preserve existing results with `--force` if the first data record is malformed.
+        - reject dangling symlinks, symlinks to regular files and, on Unix and Windows, regular output files with multiple hard links to prevent groups or chunks from overwriting each other.
+        - use `~empty` and `~dash` for empty and single-hyphen encoded keys with `-p ""`, avoiding hidden files, directory errors and output sent to stdout.
     - `csvtk comb/fix-quotes/space2tab/split`:
         - skip empty input files.
     - `csvtk comb/fix`:
@@ -47,11 +50,14 @@
         - honor `-U` when column names override `-H`.
     - `csvtk concat`:
         - fix missing values with `-i` when duplicate column names differ in case across files.
+        - match repeated names by occurrence so a second `x` never matches a literal `x_1`.
     - `csvtk concat/watch`:
         - report rows skipped with `-I` or `-E` even for a single input file.
     - `csvtk join`:
+        - keep semicolons inside quoted key names when splitting `-f` into per-file field lists.
         - reject nonempty tables with no matching key columns instead of silently skipping them.
         - disambiguate columns that share a key column name when using `-P` with `-p` or `-s`.
+        - preserve original column names when `-P` generates a conflicting prefix or suffix, adding `-2`, `-3`, etc. to the generated name.
         - append new outer-join keys in order of first appearance and preserve their spelling with `-i`. Contributed by @Claniel. [#379](https://github.com/shenwei356/csvtk/pull/379)
         - generate column names such as `c2` for headerless files joined to a table with headers using `-H`.
         - keep column names from later tables with `-p` or `-s` when the first table has no header, including columns from header-only tables.
@@ -75,6 +81,7 @@
         - remove the unused `--verbose` flag.
     - `csvtk rename`:
         - reject headerless input requested through `CSVTK_H`, just as with `-H`.
+        - accept CSV-quoted new names containing commas with `-n`.
     - `csvtk comma/fmtdate/rename2/replace/round`:
         - process each column once when selectors overlap.
     - `csvtk replace/rename2`:

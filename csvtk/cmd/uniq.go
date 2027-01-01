@@ -57,10 +57,7 @@ For this command, -d means --repeated; use --delimiter to set the input delimite
 
 		runtime.GOMAXPROCS(config.NumCPUs)
 
-		fieldStr := getFlagString(cmd, "fields")
-		if fieldStr == "" {
-			checkError(fmt.Errorf("flag -f (--fields) needed"))
-		}
+		selectors := getFlagFields(cmd)
 
 		fuzzyFields := getFlagBool(cmd, "fuzzy-fields")
 		ignoreCase := getFlagBool(cmd, "ignore-case")
@@ -95,7 +92,7 @@ For this command, -d means --repeated; use --delimiter to set the input delimite
 		}
 
 		csvReader.Read(ReadOption{
-			FieldStr:    fieldStr,
+			FieldList:   selectors,
 			FuzzyFields: fuzzyFields,
 
 			DoNotAllowDuplicatedColumnName: true,

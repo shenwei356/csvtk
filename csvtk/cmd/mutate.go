@@ -45,8 +45,8 @@ columns. If the anchor column is removed, the new column takes its place.
 	Run: func(cmd *cobra.Command, args []string) {
 		config := getConfigs(cmd)
 		at := getFlagNonNegativeInt(cmd, "at")
-		after := getFlagString(cmd, "after")
-		before := getFlagString(cmd, "before")
+		after := anchorName(getFlagString(cmd, "after"))
+		before := anchorName(getFlagString(cmd, "before"))
 		if config.NoHeaderRow {
 			if after != "" {
 				checkError(fmt.Errorf("the flag --after is not allowed with -H/--no-header-row"))
@@ -89,10 +89,7 @@ columns. If the anchor column is removed, the new column takes its place.
 
 		remove := getFlagBool(cmd, "remove")
 
-		fieldStr := getFlagString(cmd, "fields")
-		if fieldStr == "" {
-			checkError(fmt.Errorf("flag -f (--fields) needed"))
-		}
+		selectors := getFlagFields(cmd)
 
 		writer := commandCSVWriter{config: config}
 		defer writer.close()
@@ -113,7 +110,7 @@ columns. If the anchor column is removed, the new column takes its place.
 			csvReader.Read(ReadOption{
 				SkipSelected: true,
 				ExactFields:  1,
-				FieldStr:     fieldStr,
+				FieldList:    selectors,
 
 				DoNotAllowDuplicatedColumnName: true,
 			})

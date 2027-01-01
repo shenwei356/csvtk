@@ -41,6 +41,7 @@ var filterCmd = &cobra.Command{
 ` + numericFieldHelp + `
 The same formats apply to the comparison threshold. Comparisons distinguish
 large integers that round to the same finite float64 value.
+For a column named a,b, quote the name before the comparison, e.g., -f '"a,b">0'.
 
 `,
 	Run: func(cmd *cobra.Command, args []string) {
@@ -65,6 +66,7 @@ large integers that round to the same finite float64 value.
 		}
 		items := reFilter.FindAllStringSubmatch(filterStr, 1)
 		fieldStr, expression := items[0][1], items[0][2]
+		selectors := fieldList(fieldStr)
 		switch expression {
 		case ">":
 		case "<":
@@ -101,7 +103,7 @@ large integers that round to the same finite float64 value.
 			}
 
 			csvReader.Read(ReadOption{
-				FieldStr:      fieldStr,
+				FieldList:     selectors,
 				FuzzyFields:   fuzzyFields,
 				ShowRowNumber: showRowNumber,
 
@@ -222,4 +224,4 @@ func init() {
 	filterCmd.Flags().BoolP("line-number", "n", false, `print the line number as the first column ("n")`)
 }
 
-var reFilter = regexp.MustCompile(`^(.+?)([!<=>]+)([+\-0-9a-fA-FoOxXpP_.,]+)$`)
+var reFilter = regexp.MustCompile(`(?s)^(.+?)([!<=>]+)([+\-0-9a-fA-FoOxXpP_.,]+)$`)

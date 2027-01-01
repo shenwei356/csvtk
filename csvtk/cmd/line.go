@@ -56,7 +56,7 @@ Notes:
 `,
 	Run: func(cmd *cobra.Command, args []string) {
 		config := getConfigs(cmd)
-		plotConfig := getPlotConfigs(cmd)
+		plotConfig := getPlotConfigs(cmd, "data-field-x", "data-field-y")
 
 		files := getFileListFromArgsAndFile(cmd, args, true, "infile-list", true)
 		if len(files) > 1 {
@@ -70,20 +70,6 @@ Notes:
 		colorIndex := getFlagPositiveInt(cmd, "color-index")
 		if colorIndex > 7 {
 			checkError(fmt.Errorf("unsupported color index"))
-		}
-
-		dataFieldXStr := getFlagString(cmd, "data-field-x")
-		checkError(validatePlotField(dataFieldXStr, "data-field-x"))
-
-		dataFieldYStr := getFlagString(cmd, "data-field-y")
-		checkError(validatePlotField(dataFieldYStr, "data-field-y"))
-
-		groupFieldStr := getFlagString(cmd, "group-field")
-		if len(groupFieldStr) > 0 {
-			checkError(validatePlotField(groupFieldStr, "group-field"))
-			plotConfig.fieldStr = dataFieldXStr + "," + dataFieldYStr + "," + groupFieldStr
-		} else {
-			plotConfig.fieldStr = dataFieldXStr + "," + dataFieldYStr
 		}
 
 		skipNA := getFlagBool(cmd, "skip-na")
@@ -102,7 +88,7 @@ Notes:
 		}
 
 		file := files[0]
-		headerRow, fields, data, _, _, err := parseCSVfile(cmd, config, file, plotConfig.fieldStr, false, true, false)
+		headerRow, fields, data, _, _, err := parseCSVColumns(config, file, ReadOption{FieldList: plotConfig.fields}, true, false)
 
 		if err != nil {
 			// if err == xopen.ErrNoContent {

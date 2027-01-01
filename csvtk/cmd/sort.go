@@ -44,6 +44,7 @@ var sortCmd = &cobra.Command{
 
 Field types:
   - Column name                  : -k name
+  - Column named a,b             : -k '"a,b:n"' (numeric)
   - Nth field                    : -k 1
   - field range:
      - All fields                : -k 1-
@@ -189,10 +190,10 @@ to the same finite value are compared exactly before trying the next key.
 					checkError(fmt.Errorf("multiple exclusions require the same sort type and cannot use custom levels"))
 				}
 			}
-			selections = append(selections, newFieldSelection(strings.Join(fieldsStrs, ",")))
+			selections = append(selections, fieldSelectionFromList(fieldsStrs))
 		} else {
 			for _, spec := range fieldsStrs {
-				selection := newFieldSelection(spec)
+				selection := fieldSelectionFromList([]string{spec})
 				if selection.exclude {
 					checkError(fmt.Errorf("cannot mix positive and negative sort keys"))
 				}

@@ -24,7 +24,6 @@ import (
 	"fmt"
 	"math"
 	"runtime"
-	"strings"
 
 	"github.com/shenwei356/xopen"
 	"github.com/spf13/cobra"
@@ -41,6 +40,7 @@ var long2matrix = &cobra.Command{
 The matrix header is always written. The -U/--delete-header flag is ignored.
 Labels are sorted in natural order. Ties use the original spelling, so S01
 comes before S1.
+For a column named a,b, use CSV quoting, e.g., -f '"a,b",col2,value'.
 
 ` + numericFieldHelp + `
 
@@ -72,7 +72,6 @@ Output: a matrix with the same column and row names. E.g.,
 		if len(fieldStrs) == 0 {
 			checkError(fmt.Errorf("flag -f (--fields) needed"))
 		}
-		fieldStr := strings.Join(fieldStrs, ",")
 
 		minValue := getFlagFloat64(cmd, "min-value")
 		maxValue := getFlagFloat64(cmd, "max-value")
@@ -89,8 +88,7 @@ Output: a matrix with the same column and row names. E.g.,
 		defer writer.close()
 
 		file := files[0]
-		_, _, data, _, _, err := parseCSVfile(cmd, config,
-			file, fieldStr, false, true, false)
+		_, _, data, _, _, err := parseCSVColumns(config, file, ReadOption{FieldList: fieldStrs}, true, false)
 		if err != nil {
 			if err == xopen.ErrNoContent {
 				if config.Verbose {

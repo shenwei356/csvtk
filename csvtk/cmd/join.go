@@ -51,6 +51,11 @@ Attention:
      and c3 based on their original column positions. With -p or -s, later
      tables with headers contribute their column names even if the first table
      has no header.
+  5. With -P and -p or -s, original names take priority. If a generated
+     name is already taken, csvtk appends -2, -3, and so on.
+  6. Semicolons separate inputs only outside double quotes. For example,
+     -f '"a,b",x;"c;d",x' joins on a,b and x in the first file and c;d and x
+     in the second.
 
 `,
 	Run: func(cmd *cobra.Command, args []string) {
@@ -60,11 +65,11 @@ Attention:
 			checkError(fmt.Errorf("two or more files needed"))
 		}
 		runtime.GOMAXPROCS(config.NumCPUs)
-		allFields := getFlagSemicolonSeparatedStrings(cmd, "fields")
+		allFields := joinFieldLists(getFlagString(cmd, "fields"))
 		if len(allFields) == 0 {
 			checkError(fmt.Errorf("flag -f (--fields) needed"))
 		} else if len(allFields) == 1 {
-			s := make([]string, len(files))
+			s := make([][]string, len(files))
 			for i := range files {
 				s[i] = allFields[0]
 			}
@@ -114,15 +119,7 @@ Attention:
 		defer writer.close()
 
 		var HeaderRow []string
-		var newColname string
-		var prefixedHeaderRow []string
-		if filenameAsPrefix {
-			prefixedHeaderRow = make([]string, 0, 128)
-		}
-		var suffixedHeaderRow []string
-		if addSuffix {
-			suffixedHeaderRow = make([]string, 0, 128)
-		}
+		var decorated []string
 		var Data [][]string
 		var Fields []int
 		firstFile := true
@@ -148,7 +145,7 @@ Attention:
 					continue
 				}
 				checkError(err)
-				reader.Read(ReadOption{FieldStr: allFields[i], FuzzyFields: fuzzyFields, DoNotAllowDuplicatedColumnName: true})
+				reader.Read(ReadOption{FieldList: allFields[i], FuzzyFields: fuzzyFields, DoNotAllowDuplicatedColumnName: true})
 				first := true
 				for record := range reader.Ch {
 					checkError(record.Err)
@@ -181,12 +178,9 @@ Attention:
 			}
 		}
 
-		var f int
 		var ok bool
-		mColnames := make(map[string]interface{}, 8)
 		for i, file := range files {
-			_, fields, _, headerRow, data, err := parseCSVfile(cmd, config,
-				file, allFields[i], fuzzyFields, false, true)
+			_, fields, _, headerRow, data, err := parseCSVColumns(config, file, ReadOption{FieldList: allFields[i], FuzzyFields: fuzzyFields}, false, true)
 
 			if err != nil {
 				if err == xopen.ErrNoContent {
@@ -212,137 +206,58 @@ Attention:
 			if len(data) > 0 {
 				nCols = len(data[0])
 			}
+			if !firstFile && len(fields) != len(Fields) {
+				checkError(fmt.Errorf("number of join key fields differs between files: %d and %d", len(Fields), len(fields)))
+			}
+			fieldsMap := make(map[int]struct{}, len(fields))
+			for _, f := range fields {
+				fieldsMap[f] = struct{}{}
+			}
+
+			// Keep raw and decorated names aligned so later inputs can reserve
+			// their original names before any duplicate is renamed.
+			leftCols := len(HeaderRow)
+			if len(Data) > 0 {
+				leftCols = len(Data[0])
+			}
+			if (firstFile && len(headerRow) > 0) || withHeaderRow || filenameAsPrefix || addSuffix {
+				base := filepath.Base(file)
+				if filenameAsPrefix && trimeExtention {
+					base, _, _ = filepathTrimExtension2(base, nil)
+				}
+				keyIndex := 0
+				for j := range nCols {
+					_, isKey := fieldsMap[j+1]
+					if isKey {
+						if !firstFile {
+							continue
+						}
+						keyIndex++
+					}
+					var name string
+					switch {
+					case len(headerRow) > 0:
+						name = headerRow[j]
+					case isKey:
+						name = fmt.Sprintf("key%d", keyIndex)
+					default:
+						name = fmt.Sprintf("c%d", j+1)
+					}
+					HeaderRow = append(HeaderRow, name)
+					if filenameAsPrefix || addSuffix {
+						switch {
+						case isKey:
+						case filenameAsPrefix:
+							name = base + "-" + name
+						default:
+							name += "-" + suffixes[i]
+						}
+						decorated = append(decorated, name)
+					}
+				}
+			}
 			if firstFile {
-				HeaderRow, Data, Fields = headerRow, data, fields
-				// Key names stay unmodified, even when a non-key column precedes them.
-				if onlyDuplicates && (filenameAsPrefix || addSuffix) {
-					for i, col := range fields {
-						if len(headerRow) == 0 {
-							mColnames[fmt.Sprintf("key%d", i+1)] = struct{}{}
-						} else {
-							mColnames[headerRow[col-1]] = struct{}{}
-						}
-					}
-				}
-				if filenameAsPrefix {
-					fieldsMap1 := make(map[int]interface{}, len(fields))
-					for _, f = range fields {
-						fieldsMap1[f] = struct{}{}
-					}
-
-					if len(headerRow) == 0 { // no header row, we still create column names with the file name
-						if len(Data) > 0 {
-							iKey := 1
-							var Colname string
-							for f = range Data[0] {
-								if _, ok = fieldsMap1[f+1]; ok { //  the  field  of keys
-									prefixedHeaderRow = append(prefixedHeaderRow, fmt.Sprintf("key%d", iKey))
-									iKey++
-									continue
-								}
-								fbase := filepath.Base(file)
-								if trimeExtention {
-									fbase, _, _ = filepathTrimExtension2(fbase, nil)
-								}
-
-								Colname = fmt.Sprintf("c%d", f+1)
-								if onlyDuplicates {
-									if _, ok = mColnames[Colname]; ok {
-										newColname = fmt.Sprintf("%s-%s", fbase, Colname)
-									} else {
-										newColname = Colname
-										mColnames[Colname] = struct{}{}
-									}
-								} else {
-									newColname = fmt.Sprintf("%s-%s", fbase, Colname)
-								}
-
-								prefixedHeaderRow = append(prefixedHeaderRow, newColname)
-							}
-						}
-					} else {
-						var Colname string
-						for f, Colname = range headerRow {
-							if _, ok = fieldsMap1[f+1]; ok { //  the  field  of keys
-								prefixedHeaderRow = append(prefixedHeaderRow, Colname)
-								continue
-							}
-							fbase := filepath.Base(file)
-							if trimeExtention {
-								fbase, _, _ = filepathTrimExtension2(fbase, nil)
-							}
-
-							if onlyDuplicates {
-								if _, ok = mColnames[Colname]; ok {
-									newColname = fmt.Sprintf("%s-%s", fbase, Colname)
-								} else {
-									newColname = Colname
-									mColnames[Colname] = struct{}{}
-								}
-							} else {
-								newColname = fmt.Sprintf("%s-%s", fbase, Colname)
-							}
-
-							prefixedHeaderRow = append(prefixedHeaderRow, newColname)
-						}
-					}
-				}
-				if addSuffix {
-					fieldsMap1 := make(map[int]interface{}, len(fields))
-					for _, f = range fields {
-						fieldsMap1[f] = struct{}{}
-					}
-
-					if len(headerRow) == 0 { // no header row, we still create column names with the file name
-						if len(Data) > 0 {
-							iKey := 1
-							var Colname string
-							for f = range Data[0] {
-								if _, ok = fieldsMap1[f+1]; ok { //  the  field  of keys
-									suffixedHeaderRow = append(suffixedHeaderRow, fmt.Sprintf("key%d", iKey))
-									iKey++
-									continue
-								}
-
-								Colname = fmt.Sprintf("c%d", f+1)
-								if onlyDuplicates {
-									if _, ok = mColnames[Colname]; ok {
-										newColname = fmt.Sprintf("%s-%s", Colname, suffixes[i])
-									} else {
-										newColname = Colname
-										mColnames[Colname] = struct{}{}
-									}
-								} else {
-									newColname = fmt.Sprintf("%s-%s", Colname, suffixes[i])
-								}
-
-								suffixedHeaderRow = append(suffixedHeaderRow, newColname)
-							}
-						}
-					} else {
-						var Colname string
-						for f, Colname = range headerRow {
-							if _, ok = fieldsMap1[f+1]; ok { //  the  field  of keys
-								suffixedHeaderRow = append(suffixedHeaderRow, Colname)
-								continue
-							}
-
-							if onlyDuplicates {
-								if _, ok = mColnames[Colname]; ok {
-									newColname = fmt.Sprintf("%s-%s", Colname, suffixes[i])
-								} else {
-									newColname = Colname
-									mColnames[Colname] = struct{}{}
-								}
-							} else {
-								newColname = fmt.Sprintf("%s-%s", Colname, suffixes[i])
-							}
-
-							suffixedHeaderRow = append(suffixedHeaderRow, newColname)
-						}
-					}
-				}
-
+				Data, Fields = data, fields
 				firstFile = false
 				if len(HeaderRow) > 0 {
 					withHeaderRow = true
@@ -382,15 +297,6 @@ Attention:
 				continue
 			}
 
-			if len(fields) != len(Fields) {
-				checkError(fmt.Errorf("number of join key fields differs between files: %d and %d", len(Fields), len(fields)))
-			}
-
-			// fieldsMap
-			fieldsMap := make(map[int]struct{}, len(fields))
-			for _, f := range fields {
-				fieldsMap[f] = struct{}{}
-			}
 			// csv to map
 			keysMaps := make(map[string][][]string)
 			items = make([]string, len(fields))
@@ -408,63 +314,7 @@ Attention:
 				keysMaps[key] = append(keysMaps[key], record)
 			}
 
-			leftCols := len(HeaderRow)
-			if len(Data) > 0 {
-				leftCols = len(Data[0])
-			}
 			Data2 := [][]string{}
-			var colname string
-			if withHeaderRow || filenameAsPrefix || addSuffix {
-				// Preserve the first data row of headerless inputs selected by index.
-				if len(headerRow) == 0 {
-					headerRow = make([]string, nCols)
-					for j := range headerRow {
-						headerRow[j] = fmt.Sprintf("c%d", j+1)
-					}
-				}
-				newHeaderRow := HeaderRow
-				for f, colname = range headerRow {
-					if _, ok = fieldsMap[f+1]; !ok {
-						newHeaderRow = append(newHeaderRow, colname)
-
-						if filenameAsPrefix {
-							fbase := filepath.Base(file)
-							if trimeExtention {
-								fbase, _, _ = filepathTrimExtension2(fbase, nil)
-							}
-
-							if onlyDuplicates {
-								if _, ok = mColnames[colname]; ok {
-									newColname = fmt.Sprintf("%s-%s", fbase, colname)
-								} else {
-									newColname = colname
-									mColnames[colname] = struct{}{}
-								}
-							} else {
-								newColname = fmt.Sprintf("%s-%s", fbase, colname)
-							}
-
-							prefixedHeaderRow = append(prefixedHeaderRow, newColname)
-						} else if addSuffix {
-							if onlyDuplicates {
-								if _, ok = mColnames[colname]; ok {
-									newColname = fmt.Sprintf("%s-%s", colname, suffixes[i])
-								} else {
-									newColname = colname
-									mColnames[colname] = struct{}{}
-								}
-							} else {
-								newColname = fmt.Sprintf("%s-%s", colname, suffixes[i])
-							}
-
-							suffixedHeaderRow = append(suffixedHeaderRow, newColname)
-						}
-
-					}
-				}
-				HeaderRow = newHeaderRow
-			}
-
 			items = make([]string, len(Fields))
 			var records [][]string
 			var record2 []string
@@ -526,20 +376,14 @@ Attention:
 			Data = Data2
 		}
 
-		if !config.NoOutHeader {
-			if withHeaderRow {
-				if filenameAsPrefix {
-					checkError(writer.Write(prefixedHeaderRow))
-				} else if addSuffix {
-					checkError(writer.Write(suffixedHeaderRow))
-				} else {
-					checkError(writer.Write(HeaderRow))
+		if !config.NoOutHeader && withHeaderRow {
+			if len(decorated) > 0 {
+				if onlyDuplicates {
+					resolveJoinDuplicates(HeaderRow, decorated, Fields)
 				}
-			} else if filenameAsPrefix {
-				checkError(writer.Write(prefixedHeaderRow))
-			} else if addSuffix {
-				checkError(writer.Write(suffixedHeaderRow))
+				HeaderRow = decorated
 			}
+			checkError(writer.Write(HeaderRow))
 		}
 		for _, record := range Data {
 			checkError(writer.Write(record))
@@ -576,4 +420,58 @@ func validateJoinKeyFields(fields []int) error {
 		seen[field] = struct{}{}
 	}
 	return nil
+}
+
+// resolveJoinDuplicates preserves key names and the first occurrence of each
+// other name. Reserve even later originals before assigning generated names.
+func resolveJoinDuplicates(raw, decorated []string, keys []int) {
+	owners := make(map[string]int, len(raw))
+	for _, field := range keys {
+		owners[raw[field-1]] = field - 1
+	}
+	for i, name := range raw {
+		if _, exists := owners[name]; !exists {
+			owners[name] = i
+		}
+	}
+	next := make(map[string]int)
+	for i, name := range raw {
+		if owners[name] == i || decorated[i] == name {
+			decorated[i] = name
+			continue
+		}
+		base := decorated[i]
+		for n := max(2, next[base]); ; n++ {
+			if _, exists := owners[decorated[i]]; !exists {
+				break
+			}
+			decorated[i] = fmt.Sprintf("%s-%d", base, n)
+			next[base] = n + 1
+		}
+		owners[decorated[i]] = i
+	}
+}
+
+// Only unquoted semicolons separate inputs. Doubled quotes toggle twice,
+// leaving the enclosing quote state unchanged. fieldList validates each set.
+func joinFieldLists(spec string) [][]string {
+	var sets [][]string
+	start, quoted := 0, false
+	for i, c := range spec {
+		switch c {
+		case '"':
+			quoted = !quoted
+		case ';':
+			if !quoted {
+				if start < i {
+					sets = append(sets, fieldList(spec[start:i]))
+				}
+				start = i + 1
+			}
+		}
+	}
+	if start < len(spec) {
+		sets = append(sets, fieldList(spec[start:]))
+	}
+	return sets
 }

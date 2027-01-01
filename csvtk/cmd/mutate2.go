@@ -92,8 +92,8 @@ References elsewhere still use numeric conversion unless -s is set.
 		config := getConfigs(cmd)
 		decimalWidth := getDecimalWidth(cmd)
 		at := getFlagNonNegativeInt(cmd, "at")
-		after := getFlagString(cmd, "after")
-		before := getFlagString(cmd, "before")
+		after := anchorName(getFlagString(cmd, "after"))
+		before := anchorName(getFlagString(cmd, "before"))
 		if config.NoHeaderRow {
 			if after != "" {
 				checkError(fmt.Errorf("the flag --after is not allowed with -H/--no-header-row"))

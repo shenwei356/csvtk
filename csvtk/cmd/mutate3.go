@@ -104,8 +104,8 @@ Custom functions:
 		opts := mutate3Opts{}
 		opts.DecimalWidth = getDecimalWidth(cmd)
 		opts.At = getFlagNonNegativeInt(cmd, "at")
-		opts.After = getFlagString(cmd, "after")
-		opts.Before = getFlagString(cmd, "before")
+		opts.After = anchorName(getFlagString(cmd, "after"))
+		opts.Before = anchorName(getFlagString(cmd, "before"))
 		if config.NoHeaderRow {
 			if opts.After != "" {
 				checkError(fmt.Errorf("the flag --after is not allowed with -H/--no-header-row"))

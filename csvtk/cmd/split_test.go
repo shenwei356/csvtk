@@ -675,3 +675,46 @@ func TestSplitForceFirstDataError(t *testing.T) {
 		}
 	}
 }
+
+func TestSplitLinkedOutputs(t *testing.T) {
+	for _, kind := range []string{"hardlink", "symlink"} {
+		t.Run(kind, func(t *testing.T) {
+			dir := t.TempDir()
+			a := filepath.Join(dir, "stdin-a.csv")
+			if err := os.WriteFile(a, []byte("old\n"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			link := os.Link
+			if kind == "symlink" {
+				link = os.Symlink
+			}
+			if err := link(a, filepath.Join(dir, "stdin-b.csv")); err != nil {
+				t.Skip(err)
+			}
+			cmd := exec.Command(os.Args[0], "-test.run=^TestCLIAccuracyHelper$", "--", "split", "-b", "1")
+			cmd.Dir = dir
+			cmd.Env = append(os.Environ(), "CSVTK_ACCURACY_HELPER=1")
+			cmd.Stdin = strings.NewReader("id,v\na,1\nb,2\n")
+			out, err := cmd.CombinedOutput()
+			if err == nil || !strings.Contains(string(out), "linked output") {
+				t.Fatalf("expected linked output error, got %v: %s", err, out)
+			}
+		})
+	}
+}
+
+func TestSplitWithoutPrefixSpecialKeys(t *testing.T) {
+	for _, tc := range []struct{ fields, name, row string }{
+		{"1", "~empty", ",x,1"},
+		{"1,2", "~dash", ",,1"},
+		{"1", "%7Eempty", "~empty,x,1"},
+	} {
+		input := writeAccuracyInput(t, "data", "a,b,c\n"+tc.row+"\n")
+		dir := t.TempDir()
+		out, _ := runAccuracyCLI(t, "split", "-p", "", "-f", tc.fields, "-o", dir, input)
+		data, err := os.ReadFile(filepath.Join(dir, tc.name))
+		if err != nil || out != "" || string(data) != "a,b,c\n"+tc.row+"\n" {
+			t.Errorf("%s: stdout %q, file %q, %v", tc.name, out, data, err)
+		}
+	}
+}

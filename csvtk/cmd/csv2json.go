@@ -89,8 +89,8 @@ Notes:
 			SEP = " "
 		}
 
-		fieldStr := getFlagString(cmd, "key")
-		keyed := fieldStr != ""
+		selectors := fieldList(getFlagString(cmd, "key"))
+		keyed := len(selectors) > 0
 		expectedFields := 0
 		if keyed {
 			expectedFields = 1
@@ -128,7 +128,7 @@ Notes:
 
 		csvReader.Read(ReadOption{
 			SkipSelected:                   true,
-			FieldStr:                       fieldStr,
+			FieldList:                      selectors,
 			ExactFields:                    expectedFields,
 			DoNotAllowDuplicatedColumnName: keyed,
 		})

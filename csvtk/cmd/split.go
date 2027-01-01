@@ -49,7 +49,8 @@ Notes:
   2. flag -s/--prefix-as-subdir can create subdirectories with prefixes of
      keys of length X, to avoid writing too many files in the output directory.
   3. Special characters in key values are percent-encoded in output file names.
-     Long encoded names use a hash.
+     Long encoded names use a hash. With -p "", an empty encoded key becomes
+     ~empty and a lone hyphen becomes ~dash.
   4. flag -n/--nlines splits the input into chunks of up to N records instead of
      splitting by key values. The header row, when present, is written to every chunk
      unless -U/--delete-header is set.
@@ -65,6 +66,9 @@ Notes:
      the first data record is checked before clearing existing results.
      Later input errors can leave partial output.
   9. The output prefix must be a filename prefix without path separators.
+ 10. To prevent groups or chunks from overwriting each other, csvtk rejects
+     dangling symlinks and symlinks to regular files. On Unix and Windows,
+     it also rejects regular output files with multiple hard links.
 
 `,
 	Run: func(cmd *cobra.Command, args []string) {
@@ -84,8 +88,8 @@ Notes:
 			checkError(fmt.Errorf("value of flag --nchunks should be greater than 0"))
 		}
 
-		fieldStr := getFlagString(cmd, "fields")
-		if nlines == 0 && nchunks == 0 && fieldStr == "" {
+		selectors := fieldList(getFlagString(cmd, "fields"))
+		if nlines == 0 && nchunks == 0 && len(selectors) == 0 {
 			checkError(fmt.Errorf("flag -f (--fields) needed"))
 		}
 
@@ -199,7 +203,7 @@ Notes:
 			csvReader.Read(ReadOption{FieldStr: "1-", SkipSelected: true})
 		} else {
 			csvReader.Read(ReadOption{
-				FieldStr:    fieldStr,
+				FieldList:   selectors,
 				FuzzyFields: fuzzyFields,
 
 				DoNotAllowDuplicatedColumnName: true,
@@ -240,15 +244,31 @@ Notes:
 		// Check each final filename too: a prefix or an existing link can alias
 		// an input even when the output directory itself is safe.
 		checkOutputPath := func(path string) string {
-			info, err := os.Stat(path)
+			info, err := os.Lstat(path)
 			if os.IsNotExist(err) {
 				return path
 			}
 			checkError(err)
+			// Check even dangling links before opening an output with truncation.
+			symlink := info.Mode()&os.ModeSymlink != 0
+			if symlink {
+				target, err := os.Stat(path)
+				if err != nil {
+					checkError(fmt.Errorf("cannot resolve linked output file %s: %w", path, err))
+				}
+				info = target
+			}
+			// Keep device and pipe destinations usable, including via symlinks.
+			if !info.Mode().IsRegular() {
+				return path
+			}
 			for input, inputInfo := range protectedInputs {
-				if info.Mode().IsRegular() && os.SameFile(inputInfo, info) {
+				if os.SameFile(inputInfo, info) {
 					checkError(fmt.Errorf("input %q and output %q are the same file; use a different output file", input, path))
 				}
+			}
+			if symlink || splitHasHardlinks(path, info) {
+				checkError(fmt.Errorf("refusing to write linked output file: %s", path))
 			}
 			return path
 		}
@@ -300,6 +320,16 @@ Notes:
 			key = encodeFields(record.Selected, ignoreCase)
 			if _, exists := groupFilenames[key]; !exists {
 				base := encodeFilenameFields(record.Selected, ignoreCase)
+				// Avoid hidden files, the directory itself, and the stdout sentinel.
+				// Literal tildes in the input are already percent-encoded.
+				if outFilePrefix == "" {
+					switch base {
+					case "":
+						base = "~empty"
+					case "-":
+						base = "~dash"
+					}
+				}
 				if len(base) > maxKeyLength {
 					base = fmt.Sprintf("~%x", sha256.Sum256([]byte(key)))
 					if len(base) > maxKeyLength {

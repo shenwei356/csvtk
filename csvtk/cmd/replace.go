@@ -60,6 +60,8 @@ Special replacement symbols:
   {enr}   Enumeration numbering of groups, defined by value(s) of field(s) via -g/--group
   {rnr}   Running numbering of groups,     defined by value(s) of field(s) via -g/--group
 
+          For a group column named a,b, use -g '"a,b"'.
+
           Examples:
             group   {nr}   {gnr}   {enr}   {rnr}
             A        1       1       1       1
@@ -142,16 +144,13 @@ An out-of-range number causes an error when a matching field needs it.
 			}
 		}
 
-		fieldStr := getFlagString(cmd, "fields")
-		if fieldStr == "" {
-			checkError(fmt.Errorf("flag -f (--fields) needed"))
-		}
+		selectors := getFlagFields(cmd)
 		groups := getFlagStringSlice(cmd, "group")
 		setGroup := len(groups) > 0
-		targetSelection := newFieldSelection(fieldStr)
+		targetSelection := fieldSelectionFromList(selectors)
 		var groupSelection fieldSelection
 		if setGroup {
-			groupSelection = newFieldSelection(strings.Join(groups, ","))
+			groupSelection = fieldSelectionFromList(groups)
 		}
 
 		if reGNR.MatchString(replacement) || reENR.MatchString(replacement) || reRNR.MatchString(replacement) {
@@ -193,7 +192,7 @@ An out-of-range number causes an error when a matching field needs it.
 				csvReader.NoHeaderRow = false
 			}
 			csvReader.Read(ReadOption{
-				FieldStr: fieldStr, FuzzyFields: fuzzyFields, DoNotAllowDuplicatedColumnName: true,
+				FieldList: selectors, FuzzyFields: fuzzyFields, DoNotAllowDuplicatedColumnName: true,
 				SkipSelected: true, UniqColumn: true,
 			})
 

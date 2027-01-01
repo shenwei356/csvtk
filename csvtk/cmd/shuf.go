@@ -55,8 +55,7 @@ var shufCmd = &cobra.Command{
 		defer writer.close()
 
 		file := files[0]
-		_, _, _, headerRow, data, err := parseCSVfile(cmd, config,
-			file, "1-", false, false, true)
+		_, _, _, headerRow, data, err := parseCSVColumns(config, file, ReadOption{FieldStr: "1-"}, false, true)
 		if err != nil {
 			if err == xopen.ErrNoContent {
 				if config.Verbose {

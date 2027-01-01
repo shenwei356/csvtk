@@ -376,12 +376,6 @@ func getFlagCommaSeparatedStrings(cmd *cobra.Command, flag string) []string {
 	return stringutil.Split(value, ",")
 }
 
-func getFlagSemicolonSeparatedStrings(cmd *cobra.Command, flag string) []string {
-	value, err := cmd.Flags().GetString(flag)
-	checkError(err)
-	return stringutil.Split(value, ";")
-}
-
 func getFlagCommaSeparatedInts(cmd *cobra.Command, flag string) []int {
 	filedsStrList := getFlagCommaSeparatedStrings(cmd, flag)
 	fields := make([]int, len(filedsStrList))
@@ -653,7 +647,6 @@ func NewCSVWriterChanByConfig(config Config) (chan []string, error) {
 	return ch, nil
 }
 
-var reFields = regexp.MustCompile(`([^,]+)(,[^,]+)*,?`)
 var reDigitals = regexp.MustCompile(`^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$`)
 
 // reDigitalsComma requires at least one group of three digits after a comma.
@@ -666,16 +659,13 @@ var reIntegerRange = regexp.MustCompile(`^([\-\d]+?)\-([\-\d]*?)$`)
 var reIntegerRange2 = regexp.MustCompile(`^(\d+)\-(\d+)$`)
 var reIntegerRangeOnlyStart = regexp.MustCompile(`^(\d+)\-$`)
 
-func getFlagFields(cmd *cobra.Command, flag string) string {
-	fieldsStr, err := cmd.Flags().GetString(flag)
-	checkError(err)
-	if fieldsStr == "" {
-		checkError(fmt.Errorf("flag --%s needed", flag))
+// Parse once before opening any inputs, even for commands that read many files.
+func getFlagFields(cmd *cobra.Command) []string {
+	fields := fieldList(getFlagString(cmd, "fields"))
+	if len(fields) == 0 {
+		checkError(fmt.Errorf("flag -f (--fields) needed"))
 	}
-	if !reFields.MatchString(fieldsStr) {
-		checkError(fmt.Errorf("invalid value of flag %s", flag))
-	}
-	return fieldsStr
+	return fields
 }
 
 func nth(i int) string {
@@ -720,65 +710,16 @@ func readCSV(config Config, file string) ([]string, [][]string, *CSVReader, erro
 	return headerRow, data, csvReader, nil
 }
 
-// dataFrameColumns derives the column keys used to align concat inputs without
-// loading their rows. Original names are retained for the output header.
-func dataFrameColumns(config Config, file string, headerRow []string, width int, ignoreCase bool) ([]string, map[string]string) {
-	var colnames []string
-
-	// in case that col names are not unique in headerRow
-	colname2headerRow := make(map[string]string, len(headerRow))
-
-	var newName string
-	if len(headerRow) > 0 {
-		// in case that col names are not unique in headerRow
-		colnames = make([]string, len(headerRow))
-		colnamesCount := make(map[string]int, len(headerRow))
-		for i, col := range headerRow {
-			key := col
-			if ignoreCase {
-				key = strings.ToLower(col)
-			}
-			newName = key
-			if count := colnamesCount[key]; count > 0 {
-				if config.Verbose {
-					log.Warningf(`duplicated colname (%s) in file: %s. this may bring incorrect result`, col, file)
-				}
-
-				newName = fmt.Sprintf("%s_%d", key, count)
-			}
-			colnamesCount[key]++
-			colname2headerRow[newName] = col
-			colnames[i] = newName
-		}
-	} else {
-		if width > 0 {
-			colnames = make([]string, width)
-			for i := 0; i < width; i++ {
-				newName = fmt.Sprintf("%d", i+1)
-				colname2headerRow[newName] = newName
-				colnames[i] = newName
-			}
-		}
-	}
-
-	return colnames, colname2headerRow
-}
-
-func parseCSVfile(cmd *cobra.Command, config Config, file string,
-	fieldStr string, fuzzyFields bool, returnSelectedData, returnAllData bool) ([]string, []int, [][]string, []string, [][]string, error) {
-
+// parseCSVColumns accepts both raw field specifications and pre-parsed lists.
+func parseCSVColumns(config Config, file string, opt ReadOption, returnSelectedData, returnAllData bool) ([]string, []int, [][]string, []string, [][]string, error) {
 	csvReader, err := newCSVReaderByConfig(config, file)
 	if err != nil {
 		return nil, nil, nil, nil, nil, err
 	}
 
-	csvReader.Read(ReadOption{
-		SkipSelected: !returnSelectedData,
-		FieldStr:     fieldStr,
-		FuzzyFields:  fuzzyFields,
-
-		DoNotAllowDuplicatedColumnName: true,
-	})
+	opt.SkipSelected = !returnSelectedData
+	opt.DoNotAllowDuplicatedColumnName = true
+	csvReader.Read(opt)
 
 	var fields []int
 	var HeaderRow []string

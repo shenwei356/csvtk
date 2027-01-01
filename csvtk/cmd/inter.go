@@ -21,7 +21,6 @@
 package cmd
 
 import (
-	"fmt"
 	"runtime"
 	"slices"
 
@@ -57,10 +56,7 @@ Attention:
 		files := getFileListFromArgsAndFile(cmd, args, true, "infile-list", true)
 		runtime.GOMAXPROCS(config.NumCPUs)
 
-		fieldStr := getFlagString(cmd, "fields")
-		if fieldStr == "" {
-			checkError(fmt.Errorf("flag -f (--fields) needed"))
-		}
+		selectors := getFlagFields(cmd)
 
 		ignoreCase := getFlagBool(cmd, "ignore-case")
 
@@ -87,7 +83,7 @@ Attention:
 			}
 
 			csvReader.Read(ReadOption{
-				FieldStr:    fieldStr,
+				FieldList:   selectors,
 				FuzzyFields: fuzzyFields,
 
 				DoNotAllowDuplicatedColumnName: true,

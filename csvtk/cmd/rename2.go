@@ -116,10 +116,7 @@ An out-of-range number causes an error when a matching field needs it.
 			}
 		}
 
-		fieldStr := getFlagString(cmd, "fields")
-		if fieldStr == "" {
-			checkError(fmt.Errorf("flag -f (--fields) needed"))
-		}
+		selectors := getFlagFields(cmd)
 
 		fuzzyFields := getFlagBool(cmd, "fuzzy-fields")
 
@@ -142,7 +139,7 @@ An out-of-range number causes an error when a matching field needs it.
 			csvReader.Read(ReadOption{
 				SkipSelected: true,
 				UniqColumn:   true,
-				FieldStr:     fieldStr,
+				FieldList:    selectors,
 				FuzzyFields:  fuzzyFields,
 			})
 

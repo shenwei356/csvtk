@@ -190,10 +190,11 @@ func (csvReader *CSVReader) Read(opt ReadOption) {
 			if spec == "" {
 				spec = "1-"
 			}
-			if sep == "" {
-				sep = ","
+			if sep == "" || sep == "," {
+				selectors = fieldList(spec)
+			} else {
+				selectors = strings.Split(spec, sep)
 			}
-			selectors = strings.Split(spec, sep)
 		}
 		fuzzyFields := opt.FuzzyFields
 		ignoreFieldCase := opt.IgnoreFieldCase

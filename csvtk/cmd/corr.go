@@ -54,7 +54,7 @@ forwarded to stdout and correlations are written to stderr.`,
 		}
 		runtime.GOMAXPROCS(config.NumCPUs)
 
-		printField := getFlagString(cmd, "fields")
+		selectors := fieldList(getFlagString(cmd, "fields"))
 		printIgnore := getFlagBool(cmd, "ignore_nan")
 		printPass := getFlagBool(cmd, "pass")
 		printLog := getFlagBool(cmd, "log")
@@ -83,7 +83,7 @@ forwarded to stdout and correlations are written to stderr.`,
 
 		csvReader.Read(ReadOption{
 			SkipSelected: true,
-			FieldStr:     printField,
+			FieldList:    selectors,
 
 			DoNotAllowDuplicatedColumnName: true,
 		})
