@@ -2514,9 +2514,9 @@ Attention:
      or giving comma-separated values (CSV format).
      Therefore, please use double quotation marks for patterns containing
      commas, e.g., -p '"A{2,}"'
-  3. For overlapping regular expressions, the first match wins in -p order,
-     followed by -P file order. With --delete-matched, only that pattern is
-     removed. Identical patterns are counted once.
+  3. Try regular expressions across all selected columns in -p order, then
+     in -P file order. With --delete-matched, remove only the first pattern
+     that matches. Identical patterns are counted once.
 
 Usage:
   csvtk grep [flags]
@@ -2733,6 +2733,7 @@ join files by selected fields (inner, left and outer join).
 
 The default is an inner join. Use --left-join or --outer-join to keep
 unmatched rows. A header-only input contributes columns and zero rows.
+All join modes accept streams. Only one input may come from stdin.
 
 Use one key list for all inputs, or separate per-file lists with semicolons.
 For example, -f '"a,b",x;"c;d",x' joins on a,b and x in the first file and
@@ -3809,27 +3810,27 @@ Usage:
   csvtk pretty [flags]
 
 Flags:
-  -m, --align-center strings    align center for selected columns (field index/range or column name,
-                                type "csvtk pretty -h" for examples)
-  -r, --align-right strings     align right for selected columns (field index/range or column name, type
-                                "csvtk pretty -h" for examples)
-  -n, --buf-rows int            the number of rows to determine the min and max widths (0 for all rows)
-                                (default 1024)
-      --clip                    clip longer cells instead of wrapping
-      --clip-mark string        clip mark (default "...")
-      --flatten                 replace line breaks in headers and data cells with spaces
-  -h, --help                    help for pretty
-  -W, --max-width strings       max width, multiple values (max widths for each column, 0 for no limit)
-                                should be separated by commas. E.g., -W 40,20,0 limits the max widths of
-                                1st and 2nd columns
-  -w, --min-width strings       min width, multiple values (min widths for each column, 0 for no limit)
-                                should be separated by commas. E.g., -w 0,10,10 limits the min widths of
-                                2nd and 3rd columns
-  -s, --separator string        field/column separator (default "   ")
-  -S, --style string            output style. available values: default, plain, simple, 3line, grid,
-                                light, round, regular, bold, double. check
-                                https://github.com/shenwei356/stable
-  -x, --wrap-delimiter string   delimiter for wrapping cells (one Unicode character) (default " ")
+  -m, --align-center stringArray   align center for selected columns (field index/range or column name,
+                                   type "csvtk pretty -h" for examples)
+  -r, --align-right stringArray    align right for selected columns (field index/range or column name,
+                                   type "csvtk pretty -h" for examples)
+  -n, --buf-rows int               the number of rows to determine the min and max widths (0 for all
+                                   rows) (default 1024)
+      --clip                       clip longer cells instead of wrapping
+      --clip-mark string           clip mark (default "...")
+      --flatten                    replace line breaks in headers and data cells with spaces
+  -h, --help                       help for pretty
+  -W, --max-width strings          max width, multiple values (max widths for each column, 0 for no
+                                   limit) should be separated by commas. E.g., -W 40,20,0 limits the max
+                                   widths of 1st and 2nd columns
+  -w, --min-width strings          min width, multiple values (min widths for each column, 0 for no
+                                   limit) should be separated by commas. E.g., -w 0,10,10 limits the min
+                                   widths of 2nd and 3rd columns
+  -s, --separator string           field/column separator (default "   ")
+  -S, --style string               output style. available values: default, plain, simple, 3line, grid,
+                                   light, round, regular, bold, double. check
+                                   https://github.com/shenwei356/stable
+  -x, --wrap-delimiter string      delimiter for wrapping cells (one Unicode character) (default " ")
 ```
 
 Examples:
@@ -4226,7 +4227,7 @@ Flags:
   -f, --fields string                       select only these fields. e.g., -f 1,2 or -f columnA,columnB
                                             (default "1")
   -F, --fuzzy-fields                        use fuzzy fields, e.g., -F -f "*name" or -F -f "id123*"
-  -g, --group strings                       select field(s) for group-specific record numbering,
+  -g, --group stringArray                   select field(s) for group-specific record numbering,
                                             including {gnr}, {enr}, {rnr}. At least one group field must
                                             match. Ranges and exclusions are independent of -f/--fields
   -h, --help                                help for replace
@@ -4997,8 +4998,9 @@ group unless -E is set. Control characters in sheet names become underscores.
 Duplicate sheet names get numeric suffixes.
 
 The source sheet is kept and its formatting is copied. Notes move with their
-cells. Use -U to omit headers from generated sheets. Formulas may link to the
-original calculation when they depend on removed rows or the source sheet.
+cells, including those after the last value. Use -U to omit headers from
+generated sheets. Formulas that depend on removed rows or the source sheet
+may link to the original calculation.
 Merged cells and multi-row headers have limited support.
 
 Usage:
@@ -5175,7 +5177,8 @@ and hex floats (0x1p4). Leading zeros alone are decimal.
 Use -g for grouping columns and -f for data columns and operations.
 Select different columns for grouping and data. The default operation is count.
 For example, -f 2-5:sum sums columns 2 through 5, and -f '"a,b:sum"' sums
-the column named a,b.
+the column named a,b. The last colon separates the column from the
+operation, so -f x:y:sum sums the column named x:y.
 
 Most common numeric operations (including sum, mean and prod) use constant
 space per group and column. Quantiles and collapse may retain all values.

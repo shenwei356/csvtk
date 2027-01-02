@@ -51,9 +51,9 @@ Attention:
      or giving comma-separated values (CSV format).
      Therefore, please use double quotation marks for patterns containing
      commas, e.g., -p '"A{2,}"'
-  3. For overlapping regular expressions, the first match wins in -p order,
-     followed by -P file order. With --delete-matched, only that pattern is
-     removed. Identical patterns are counted once.
+  3. Try regular expressions across all selected columns in -p order, then
+     in -P file order. With --delete-matched, remove only the first pattern
+     that matches. Identical patterns are counted once.
 
 `,
 	Run: func(cmd *cobra.Command, args []string) {
@@ -151,7 +151,7 @@ Attention:
 			var ok bool
 
 			var target string
-			var hitOne, hit bool
+			var hit bool
 			var reHit *regexp.Regexp
 			var hitPattern string
 			var i, j int
@@ -185,15 +185,15 @@ Attention:
 				// }
 
 				hit = false
-				for i, target = range record.Selected {
-					hitOne = false
-					if useRegexp {
-						for index, re := range regexps {
+				if useRegexp {
+					// A pattern wins across all selected columns before
+					// the next pattern is considered.
+				matchPattern:
+					for index, re := range regexps {
+						for _, target = range record.Selected {
 							if re.MatchString(target) {
-								hitOne = true
-								reHit = re
+								hit, reHit = true, re
 								if deleteMatched && !invert {
-									// Ordered input often matches the first remaining pattern.
 									if index == 0 {
 										regexps[0] = nil
 										regexps = regexps[1:]
@@ -201,40 +201,30 @@ Attention:
 										regexps = slices.Delete(regexps, index, index+1)
 									}
 								}
-								break
+								break matchPattern
 							}
 						}
-					} else {
+					}
+				} else {
+					for _, target = range record.Selected {
 						k = target
 						if ignoreCase {
 							k = strings.ToLower(k)
 						}
 						if _, ok = patternsMap[k]; ok {
-							hitOne = true
-							hitPattern = target
+							hit, hitPattern = true, target
 							if deleteMatched && !invert {
 								delete(patternsMap, k)
 							}
+							break
 						}
 					}
-
-					if hitOne {
-						hit = true
-						break
-					}
+				}
+				if hit == invert {
+					continue
 				}
 
-				if invert {
-					if hit {
-						continue
-					}
-				} else {
-					if !hit {
-						continue
-					}
-				}
-
-				if !noHighlight && hitOne {
+				if !noHighlight && hit {
 					for _, i = range record.Fields {
 						i--
 						c = record.All[i]

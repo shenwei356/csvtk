@@ -55,8 +55,9 @@ group unless -E is set. Control characters in sheet names become underscores.
 Duplicate sheet names get numeric suffixes.
 
 The source sheet is kept and its formatting is copied. Notes move with their
-cells. Use -U to omit headers from generated sheets. Formulas may link to the
-original calculation when they depend on removed rows or the source sheet.
+cells, including those after the last value. Use -U to omit headers from
+generated sheets. Formulas that depend on removed rows or the source sheet
+may link to the original calculation.
 Merged cells and multi-row headers have limited support.
 
 `,
@@ -166,11 +167,24 @@ Merged cells and multi-row headers have limited support.
 		}
 		// Include explicit trailing empty records in both grouping and row removal.
 		metadata := xlsxSheetMetadata{collectDates: !rawValues || len(selection.names) > 0, formulas: make(map[int][]xlsxFormulaCell)}
+		notes, err := readSplitXLSXNotes(xlsx, sheetName, inputInfo)
+		checkWorkbook(err)
+		var noteHeight int
+		if notes != nil {
+			var width int
+			width, noteHeight, err = notes.bounds(xlsx)
+			checkWorkbook(err)
+			metadata.textWidth, metadata.textHeight = width, noteHeight
+		}
 		rows, nFields, err := readSheetRows(xlsx, sheetName, inputInfo, rawValues, &metadata)
 		if err == nil && !rawValues {
 			err = formatXLSXISODates(xlsx, sheetName, rows, 0, metadata.dates)
 		}
 		checkWorkbook(err)
+		// Some writers store a note without a corresponding worksheet row.
+		if noteHeight > len(rows) {
+			rows = append(rows, make([][]string, noteHeight-len(rows))...)
+		}
 		// Keep original row indexes for copying, including when -E skips the
 		// rows before the first nonempty header.
 		first := 0
@@ -250,7 +264,7 @@ Merged cells and multi-row headers have limited support.
 		// when a plain table can be rebuilt directly in source row order.
 		var panes excelize.Panes
 		plain := false
-		if len(keysList) > 1 {
+		if notes == nil && len(keysList) > 1 {
 			hasPane := false
 			if plainSharedStrings(xlsx) {
 				hasPane, plain = scanWorksheetXML(xlsx, sheetName, inputInfo, plainWorksheet)
@@ -260,12 +274,9 @@ Merged cells and multi-row headers have limited support.
 				checkWorkbook(err)
 			}
 		}
-		var notes *splitXLSXNotes
 		if !plain && len(keysList) > 0 {
 			// CopySheet expects a view even though a worksheet may omit it.
 			_, err := xlsx.GetSheetView(sheetName, 0)
-			checkWorkbook(err)
-			notes, err = readSplitXLSXNotes(xlsx, sheetName, inputInfo)
 			checkWorkbook(err)
 		}
 		var links []splitXLSXFormulaLink

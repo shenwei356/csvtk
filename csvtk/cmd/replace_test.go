@@ -204,3 +204,13 @@ func TestReplaceNumberWidth(t *testing.T) {
 		}
 	}
 }
+
+func TestReplaceGroupFlagCSVRecords(t *testing.T) {
+	input := writeAccuracyInput(t, "input.csv", "group,\"la\nbel\",value\nA,x,orig\nA,y,orig\nA,x,orig\n")
+	args := []string{"replace", "-f", "3", "-p", "orig", "-r", "{gnr}"}
+	assertInputError(t, "expected one CSV record", append(append([]string{}, args...), "-g", "group\nvalue", input)...)
+	got, _ := runAccuracyCLI(t, append(args, "-g", "group", "-g", "\"la\nbel\"", input)...)
+	if got != "group,\"la\nbel\",value\nA,x,1\nA,y,1\nA,x,2\n" {
+		t.Fatal(got)
+	}
+}

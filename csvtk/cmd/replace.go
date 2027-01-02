@@ -145,7 +145,7 @@ An out-of-range number causes an error when a matching field needs it.
 		}
 
 		selectors := getFlagFields(cmd)
-		groups := getFlagStringSlice(cmd, "group")
+		groups := expandFieldStrSlice(getFlagStringArray(cmd, "group"))
 		setGroup := len(groups) > 0
 		targetSelection := fieldSelectionFromList(selectors)
 		var groupSelection fieldSelection
@@ -365,7 +365,7 @@ An out-of-range number causes an error when a matching field needs it.
 func init() {
 	RootCmd.AddCommand(replaceCmd)
 	replaceCmd.Flags().StringP("fields", "f", "1", `select only these fields. e.g., -f 1,2 or -f columnA,columnB`)
-	replaceCmd.Flags().StringSliceP("group", "g", []string{}, `select field(s) for group-specific record numbering, including {gnr}, {enr}, {rnr}. At least one group field must match. Ranges and exclusions are independent of -f/--fields`)
+	replaceCmd.Flags().StringArrayP("group", "g", []string{}, `select field(s) for group-specific record numbering, including {gnr}, {enr}, {rnr}. At least one group field must match. Ranges and exclusions are independent of -f/--fields`)
 	replaceCmd.Flags().BoolP("fuzzy-fields", "F", false, `use fuzzy fields, e.g., -F -f "*name" or -F -f "id123*"`)
 	replaceCmd.Flags().StringP("pattern", "p", ".*", "search regular expression")
 	replaceCmd.Flags().StringP("replacement", "r", "",

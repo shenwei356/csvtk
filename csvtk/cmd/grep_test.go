@@ -20,3 +20,13 @@ func TestGrepOverlappingPatterns(t *testing.T) {
 		}
 	}
 }
+
+func TestGrepPatternOrderAcrossFields(t *testing.T) {
+	input := writeAccuracyInput(t, "input.csv", "a,b\nbar,foo\nbar,z\n")
+	for _, fields := range []string{"1,2", "2,1"} {
+		got, _ := runAccuracyCLI(t, "grep", "-f", fields, "-r", "-p", "^foo$,foo|bar", "--delete-matched", input)
+		if got != "a,b\nbar,foo\nbar,z\n" {
+			t.Errorf("fields %s: got %q", fields, got)
+		}
+	}
+}

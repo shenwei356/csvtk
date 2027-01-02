@@ -24,6 +24,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"runtime"
+	"slices"
 
 	"github.com/shenwei356/xopen"
 	"github.com/spf13/cobra"
@@ -40,6 +41,7 @@ var joinCmd = &cobra.Command{
 
 The default is an inner join. Use --left-join or --outer-join to keep
 unmatched rows. A header-only input contributes columns and zero rows.
+All join modes accept streams. Only one input may come from stdin.
 
 Use one key list for all inputs, or separate per-file lists with semicolons.
 For example, -f '"a,b",x;"c;d",x' joins on a,b and x in the first file and
@@ -95,16 +97,15 @@ With -P and -p or -s, name conflicts get suffixes such as -2 and -3.
 			checkError(fmt.Errorf("flag -O/--outer-join and -L/--left-join are exclusive"))
 		}
 
-		if outerJoin {
-			keepUnmatched = true
-			for _, file := range files {
-				if isStdin(file) {
-					checkError(fmt.Errorf("stdin not allowed when using -O/--outer-join"))
+		keepUnmatched = keepUnmatched || outerJoin || leftJoin
+		stdin := false
+		for _, file := range files {
+			if isStdin(file) {
+				if stdin {
+					checkError(fmt.Errorf("stdin can only be used once"))
 				}
+				stdin = true
 			}
-		}
-		if leftJoin {
-			keepUnmatched = true
 		}
 
 		writer := commandCSVWriter{config: config}
@@ -120,55 +121,9 @@ With -P and -p or -s, name conflicts get suffixes such as -2 and -3.
 		var key string
 		var items []string
 
-		var keys map[string]bool
-		// The keys as written in the files, in the order of their first appearance.
-		// Keys in the map above are in lower case if ignoreCase is on.
-		var orderedKeys []string
-		if outerJoin {
-			keys = make(map[string]bool)
-			expectedKeyFields := 0
-			for i, file := range files {
-				// Only retain distinct keys on the discovery pass. The second
-				// pass loads full rows and reports skipped records and warnings.
-				pass := config
-				pass.Verbose = false
-				reader, err := newCSVReaderByConfig(pass, file)
-				if err == xopen.ErrNoContent {
-					continue
-				}
-				checkError(err)
-				reader.Read(ReadOption{FieldList: allFields[i], FuzzyFields: fuzzyFields, DoNotAllowDuplicatedColumnName: true})
-				first := true
-				for record := range reader.Ch {
-					checkError(record.Err)
-					if first {
-						first = false
-						checkError(validateJoinKeyFields(record.Fields))
-						if expectedKeyFields == 0 {
-							expectedKeyFields = len(record.Fields)
-						} else if len(record.Fields) != expectedKeyFields {
-							checkError(fmt.Errorf("number of join key fields differs between files: %d and %d", expectedKeyFields, len(record.Fields)))
-						}
-						if record.IsHeaderRow {
-							continue
-						}
-					}
-					items := record.Selected
-					if ignoreNull && hasEmptyField(items) {
-						continue
-					}
-					key = encodeFields(items, ignoreCase)
-					if _, ok := keys[key]; ok {
-						continue
-					}
-					keys[key] = false
-					if ignoreCase {
-						key = encodeFields(items, false)
-					}
-					orderedKeys = append(orderedKeys, key)
-				}
-			}
-		}
+		// Unmatchable rows from later tables follow all joinable keys.
+		// Null-key rows from the first table stay in their input positions.
+		var outerNullRows int
 
 		var ok bool
 		for i, file := range files {
@@ -255,55 +210,33 @@ With -P and -p or -s, name conflicts get suffixes such as -2 and -3.
 					withHeaderRow = true
 				}
 
-				if !outerJoin {
-					continue
-				}
-
-				items = make([]string, len(fields))
-				for _, record := range Data {
-					for i, f := range fields {
-						items[i] = record[f-1]
-					}
-					if ignoreNull && hasEmptyField(items) {
-						continue
-					}
-					key = encodeFields(items, ignoreCase)
-					keys[key] = true
-				}
-
-				for _, key = range orderedKeys {
-					// Encoded keys follow selection order, not physical column order.
-					items2 := decodeFields(key)
-					if !keys[encodeFields(items2, ignoreCase)] {
-						record := make([]string, nCols)
-						for i = range record {
-							record[i] = na
-						}
-						for j, f := range fields {
-							record[f-1] = items2[j]
-						}
-						Data = append(Data, record)
-					}
-				}
-
 				continue
 			}
 
-			// csv to map
 			keysMaps := make(map[string][][]string)
+			var rightKeys []string
+			var rightNulls [][]string
 			items = make([]string, len(fields))
 			for _, record := range data {
 				for i, f := range fields {
 					items[i] = record[f-1]
 				}
 				if ignoreNull && hasEmptyField(items) {
+					if outerJoin {
+						rightNulls = append(rightNulls, record)
+					}
 					continue
 				}
 				key = encodeFields(items, ignoreCase)
-				if _, ok = keysMaps[key]; !ok {
-					keysMaps[key] = [][]string{}
+				if outerJoin && keysMaps[key] == nil {
+					rightKeys = append(rightKeys, key)
 				}
 				keysMaps[key] = append(keysMaps[key], record)
+			}
+
+			var matched map[string]struct{}
+			if outerJoin {
+				matched = make(map[string]struct{})
 			}
 
 			Data2 := [][]string{}
@@ -321,6 +254,9 @@ With -P and -p or -s, name conflicts get suffixes such as -2 and -3.
 					records, ok = keysMaps[key]
 				}
 				if ok {
+					if outerJoin {
+						matched[key] = struct{}{}
+					}
 					for _, record2 = range records {
 						record := make([]string, len(record0))
 						copy(record, record0)
@@ -342,28 +278,24 @@ With -P and -p or -s, name conflicts get suffixes such as -2 and -3.
 					}
 				}
 			}
-			if outerJoin && ignoreNull {
-				for _, source := range data {
-					for j, f := range fields {
-						items[j] = source[f-1]
-					}
-					if !hasEmptyField(items) {
+			if outerJoin {
+				// Add new keys in right-table order, preserving the first
+				// spelling for all duplicates when joining case-insensitively.
+				var added [][]string
+				for _, key := range rightKeys {
+					if _, exists := matched[key]; exists {
 						continue
 					}
-					record := make([]string, leftCols)
-					for j := range record {
-						record[j] = na
+					records := keysMaps[key]
+					for _, source := range records {
+						added = append(added, unmatchedRightRow(source, records[0], Fields, fields, fieldsMap, leftCols, na))
 					}
-					for j, f := range Fields {
-						record[f-1] = source[fields[j]-1]
-					}
-					for f, v := range source {
-						if _, isKey := fieldsMap[f+1]; !isKey {
-							record = append(record, v)
-						}
-					}
-					Data2 = append(Data2, record)
 				}
+				Data2 = slices.Insert(Data2, len(Data2)-outerNullRows, added...)
+				for _, source := range rightNulls {
+					Data2 = append(Data2, unmatchedRightRow(source, source, Fields, fields, fieldsMap, leftCols, na))
+				}
+				outerNullRows += len(rightNulls)
 			}
 			Data = Data2
 		}
@@ -400,6 +332,24 @@ func init() {
 	joinCmd.Flags().BoolP("prefix-trim-ext", "e", false, "trim extension when adding filename as colname prefix")
 	joinCmd.Flags().BoolP("only-duplicates", "P", false, "add filenames as colname prefixes or add custom suffixes only for duplicated colnames")
 	joinCmd.Flags().StringSliceP("suffix", "s", []string{}, "add suffixes to colnames from each file")
+}
+
+// unmatchedRightRow fills preceding columns while placing the key into the
+// first table's physical columns in selector order.
+func unmatchedRightRow(source, keyRow []string, leftFields, rightFields []int, rightKeys map[int]struct{}, leftWidth int, na string) []string {
+	record := make([]string, leftWidth, leftWidth+len(source)-len(rightFields))
+	for i := range record {
+		record[i] = na
+	}
+	for i, field := range leftFields {
+		record[field-1] = keyRow[rightFields[i]-1]
+	}
+	for i, value := range source {
+		if _, isKey := rightKeys[i+1]; !isKey {
+			record = append(record, value)
+		}
+	}
+	return record
 }
 
 // validateJoinKeyFields ensures each encoded key component has a distinct destination.

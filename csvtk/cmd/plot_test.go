@@ -133,3 +133,21 @@ func TestPlotQuotedSelectors(t *testing.T) {
 	}
 	assertInputError(t, "only one field", "plot", "hist", "-t", "-f", `"a,b","c,d"`, input)
 }
+
+func TestPlotRejectsEmptyNAValues(t *testing.T) {
+	input := writeAccuracyInput(t, "plot.csv", "x,y\n1,2\n3,4\n")
+	for _, kind := range []string{"bar", "box", "hist", "line"} {
+		t.Run(kind, func(t *testing.T) {
+			output := writeAccuracyInput(t, "plot.png", "previous plot")
+			args := []string{"plot", kind, "--skip-na", "--na-values=", "-o", output, input}
+			if kind == "bar" || kind == "line" {
+				args = append(args, "-x", "1", "-y", "2")
+			}
+			assertInputError(t, "--na-values", args...)
+			got, err := os.ReadFile(output)
+			if err != nil || string(got) != "previous plot" {
+				t.Fatalf("existing output changed: %q, %v", got, err)
+			}
+		})
+	}
+}

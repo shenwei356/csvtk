@@ -1,8 +1,14 @@
 package cmd
 
 import (
+	"context"
+	"os"
+	"os/exec"
 	"reflect"
+	"runtime"
+	"strings"
 	"testing"
+	"time"
 )
 
 // TestJoinHeaderOnlyTables checks that zero-row tables retain their columns
@@ -335,4 +341,46 @@ func TestJoinOnlyDuplicatesWithRepeatedKeyNames(t *testing.T) {
 			t.Errorf("%s: got %q, want %q", tc.flag, got, want)
 		}
 	}
+}
+
+func TestJoinOuterStreamingInput(t *testing.T) {
+	left := writeAccuracyInput(t, "left.csv", "k,a\nx,L\n")
+	input := "k,b\ny,R\nY,S\n,R0\n"
+	third := writeAccuracyInput(t, "third.csv", "k,c\nz,T\n,T0\n")
+	paths := []string{"-"}
+	if runtime.GOOS == "linux" {
+		paths = append(paths, "/dev/fd/3")
+	}
+	for _, path := range paths {
+		t.Run(path, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestCLIAccuracyHelper$", "--",
+				"join", "-O", "-i", "-n", "-f", "k", "--na", "NA", left, path, third)
+			cmd.Env = append(os.Environ(), "CSVTK_ACCURACY_HELPER=1")
+			if path == "-" {
+				cmd.Stdin = strings.NewReader(input)
+			} else {
+				read, write, err := os.Pipe()
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer read.Close()
+				_, err = write.WriteString(input)
+				closeErr := write.Close()
+				if err != nil || closeErr != nil {
+					t.Fatalf("write pipe: %v, %v", err, closeErr)
+				}
+				cmd.ExtraFiles = []*os.File{read}
+			}
+			var stderr strings.Builder
+			cmd.Stderr = &stderr
+			got, err := cmd.Output()
+			want := "k,a,b,c\nx,L,NA,NA\ny,NA,R,NA\ny,NA,S,NA\nz,NA,NA,T\n,NA,R0,NA\n,NA,NA,T0\n"
+			if err != nil || string(got) != want {
+				t.Fatalf("got %q (%v), want %q; stderr %s", got, err, want, &stderr)
+			}
+		})
+	}
+	assertInputError(t, "stdin can only be used once", "join", "-O", left, "-", "-")
 }

@@ -97,3 +97,15 @@ func TestPrettyMultilineHeader(t *testing.T) {
 		})
 	}
 }
+
+func TestPrettyAlignmentFlagCSVRecords(t *testing.T) {
+	input := writeAccuracyInput(t, "input.csv", "a,\"la\nbel\",c\nx,1,z\ny,1234,w\n")
+	for _, flag := range []string{"-r", "-m"} {
+		assertInputError(t, "expected one CSV record", "pretty", flag, "a\nc", input)
+		got, _ := runAccuracyCLI(t, "pretty", flag, "a", flag, "\"la\nbel\"", input)
+		want, _ := runAccuracyCLI(t, "pretty", flag, "1,2", input)
+		if got != want {
+			t.Errorf("%s: got %q, want %q", flag, got, want)
+		}
+	}
+}

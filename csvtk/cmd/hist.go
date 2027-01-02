@@ -60,15 +60,7 @@ cannot be represented at floating-point precision.
 		}
 		runtime.GOMAXPROCS(config.NumCPUs)
 
-		skipNA := getFlagBool(cmd, "skip-na")
-		naValues := getFlagStringSlice(cmd, "na-values")
-		if skipNA && len(naValues) == 0 {
-			log.Errorf("the value of --na-values should not be empty when using --skip-na")
-		}
-		naMap := make(map[string]interface{}, len(naValues))
-		for _, na := range naValues {
-			naMap[strings.ToLower(na)] = struct{}{}
-		}
+		skipNA, naMap := getPlotNAValues(cmd)
 
 		file := files[0]
 		headerRow, fields, data, _, _, err := parseCSVColumns(config, file, ReadOption{FieldList: plotConfig.fields}, true, false)

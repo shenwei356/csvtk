@@ -173,8 +173,8 @@ Styles:
 		}
 		runtime.GOMAXPROCS(config.NumCPUs)
 
-		alignRights := getFlagStringSlice(cmd, "align-right")
-		alignCenters := getFlagStringSlice(cmd, "align-center")
+		alignRights := expandFieldStrSlice(getFlagStringArray(cmd, "align-right"))
+		alignCenters := expandFieldStrSlice(getFlagStringArray(cmd, "align-center"))
 		separator := getFlagString(cmd, "separator")
 		minWidths := getFlagStringSliceAsInts(cmd, "min-width")
 		maxWidths := getFlagStringSliceAsInts(cmd, "max-width")
@@ -403,8 +403,8 @@ Styles:
 func init() {
 	RootCmd.AddCommand(prettyCmd)
 	prettyCmd.Flags().StringP("separator", "s", "   ", "field/column separator")
-	prettyCmd.Flags().StringSliceP("align-right", "r", []string{}, `align right for selected columns (field index/range or column name, type "csvtk pretty -h" for examples)`)
-	prettyCmd.Flags().StringSliceP("align-center", "m", []string{}, `align center for selected columns (field index/range or column name, type "csvtk pretty -h" for examples)`)
+	prettyCmd.Flags().StringArrayP("align-right", "r", []string{}, `align right for selected columns (field index/range or column name, type "csvtk pretty -h" for examples)`)
+	prettyCmd.Flags().StringArrayP("align-center", "m", []string{}, `align center for selected columns (field index/range or column name, type "csvtk pretty -h" for examples)`)
 	prettyCmd.Flags().StringSliceP("min-width", "w", []string{}, "min width, multiple values (min widths for each column, 0 for no limit) should be separated by commas. E.g., -w 0,10,10 limits the min widths of 2nd and 3rd columns")
 	prettyCmd.Flags().StringSliceP("max-width", "W", []string{}, "max width, multiple values (max widths for each column, 0 for no limit) should be separated by commas. E.g., -W 40,20,0 limits the max widths of 1st and 2nd columns")
 

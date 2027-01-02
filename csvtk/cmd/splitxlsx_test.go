@@ -707,3 +707,41 @@ func TestSplitXLSXMovesNotesWithRows(t *testing.T) {
 		}
 	}
 }
+
+func TestSplitXLSXKeepsTrailingNoteOnlyRow(t *testing.T) {
+	book := excelize.NewFile()
+	defer book.Close()
+	for i, value := range []string{"group", "A", "B"} {
+		if err := book.SetCellStr("Sheet1", "A"+strconv.Itoa(i+1), value); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := book.AddComment("Sheet1", excelize.Comment{Cell: "C4", Author: "Author", Text: "Trailing note"}); err != nil {
+		t.Fatal(err)
+	}
+	input, output := filepath.Join(t.TempDir(), "input.xlsx"), filepath.Join(t.TempDir(), "out.xlsx")
+	if err := book.SaveAs(input); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		flags []string
+		cell  string
+	}{
+		{nil, "C2"}, {[]string{"--raw", "-U"}, "C1"},
+	} {
+		runAccuracyCLI(t, append([]string{"splitxlsx", "-o", output, input}, tc.flags...)...)
+		result, err := excelize.OpenFile(output)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for sheet, want := range map[string]string{"Sheet1": "C4", "NA": tc.cell} {
+			notes, err := result.GetComments(sheet)
+			if err != nil || len(notes) != 1 || notes[0].Cell != want || notes[0].Text != "Trailing note" {
+				t.Errorf("%v %s: got %v (%v), want one note at %s", tc.flags, sheet, notes, err, want)
+			}
+		}
+		if err := result.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

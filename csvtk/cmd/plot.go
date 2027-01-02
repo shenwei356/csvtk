@@ -94,6 +94,19 @@ func init() {
 
 }
 
+func getPlotNAValues(cmd *cobra.Command) (bool, map[string]struct{}) {
+	skip := getFlagBool(cmd, "skip-na")
+	values := getFlagStringSlice(cmd, "na-values")
+	if skip && len(values) == 0 {
+		checkError(fmt.Errorf("the value of --na-values should not be empty when using --skip-na"))
+	}
+	lookup := make(map[string]struct{}, len(values))
+	for _, value := range values {
+		lookup[strings.ToLower(value)] = struct{}{}
+	}
+	return skip, lookup
+}
+
 func getPlotConfigs(cmd *cobra.Command, axes ...string) *plotConfigs {
 	config := new(plotConfigs)
 

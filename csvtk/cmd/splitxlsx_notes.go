@@ -17,7 +17,7 @@ import (
 
 type splitXLSXNotes struct {
 	relationships xlsxRelationships
-	commentsID    string
+	comments      xlsxRelationship
 	drawingID     string
 	dir           string
 }
@@ -42,11 +42,11 @@ func readSplitXLSXNotes(book *excelize.File, sheet string, info os.FileInfo) (*s
 	notes := &splitXLSXNotes{relationships: rels, dir: path.Dir(part)}
 	for _, rel := range rels.Items {
 		if strings.HasSuffix(rel.Type, "/comments") {
-			notes.commentsID = rel.ID
+			notes.comments = rel
 			break
 		}
 	}
-	if notes.commentsID == "" {
+	if notes.comments.ID == "" {
 		return nil, nil
 	}
 	// Only the worksheet's legacy drawing contains notes. Header and footer
@@ -74,6 +74,44 @@ func readSplitXLSXNotes(book *excelize.File, sheet string, info os.FileInfo) (*s
 	return notes, err
 }
 
+// A note can anchor a cell after the last value in the worksheet.
+func (notes *splitXLSXNotes) bounds(book *excelize.File) (width, height int, err error) {
+	part, data, err := notes.part(book, notes.comments.Target)
+	if err != nil {
+		return 0, 0, err
+	}
+	var comments struct {
+		Cells []struct {
+			Ref string `xml:"ref,attr"`
+		} `xml:"commentList>comment"`
+	}
+	if err := xml.Unmarshal(data, &comments); err != nil {
+		return 0, 0, fmt.Errorf("XLSX note part %q: %w", part, err)
+	}
+	for _, comment := range comments.Cells {
+		col, row, err := excelize.CellNameToCoordinates(comment.Ref)
+		if err != nil {
+			return 0, 0, fmt.Errorf("XLSX note part %q: %w", part, err)
+		}
+		width, height = max(width, col), max(height, row)
+	}
+	return width, height, nil
+}
+
+func (notes *splitXLSXNotes) part(book *excelize.File, target string) (string, []byte, error) {
+	source := strings.ReplaceAll(target, "\\", "/")
+	if strings.HasPrefix(source, "/") {
+		source = strings.TrimPrefix(path.Clean(source), "/")
+	} else {
+		source = path.Join(notes.dir, source)
+	}
+	original, ok := book.Pkg.Load(source)
+	if !ok {
+		return "", nil, fmt.Errorf("missing XLSX note part %q", source)
+	}
+	return source, original.([]byte), nil
+}
+
 // CopySheet shares the source's note parts. Give each generated sheet its own
 // parts, remapping or removing notes before Excelize deletes worksheet rows.
 func (notes *splitXLSXNotes) copyTo(book *excelize.File, targetID int, rows []int) error {
@@ -81,26 +119,19 @@ func (notes *splitXLSXNotes) copyTo(book *excelize.File, targetID int, rows []in
 	rels.Items = slices.Clone(rels.Items)
 	emptyComments := false
 	for i, rel := range rels.Items {
-		isComment := rel.ID == notes.commentsID
+		isComment := rel.ID == notes.comments.ID
 		if !isComment && rel.ID != notes.drawingID {
 			continue
 		}
-		source := strings.ReplaceAll(rel.Target, "\\", "/")
-		if strings.HasPrefix(source, "/") {
-			source = strings.TrimPrefix(path.Clean(source), "/")
-		} else {
-			source = path.Join(notes.dir, source)
-		}
-		original, ok := book.Pkg.Load(source)
-		if !ok {
-			return fmt.Errorf("missing XLSX note part %q", source)
+		source, original, err := notes.part(book, rel.Target)
+		if err != nil {
+			return err
 		}
 		var data []byte
-		var err error
 		if isComment {
-			data, emptyComments, err = remapXLSXComments(original.([]byte), rows)
+			data, emptyComments, err = remapXLSXComments(original, rows)
 		} else {
-			data, err = remapXLSXNoteDrawing(original.([]byte), rows)
+			data, err = remapXLSXNoteDrawing(original, rows)
 		}
 		if err != nil {
 			return fmt.Errorf("XLSX note part %q: %w", source, err)
@@ -138,7 +169,7 @@ func (notes *splitXLSXNotes) copyTo(book *excelize.File, targetID int, rows []in
 		}
 	}
 	if emptyComments {
-		rels.Items = slices.DeleteFunc(rels.Items, func(rel xlsxRelationship) bool { return rel.ID == notes.commentsID })
+		rels.Items = slices.DeleteFunc(rels.Items, func(rel xlsxRelationship) bool { return rel.ID == notes.comments.ID })
 	}
 	data, err := xml.Marshal(rels)
 	if err != nil {

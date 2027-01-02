@@ -16,6 +16,8 @@
         - **preserve line breaks in headers and cells**. Use `--flatten` to replace them with spaces.
         - apply column width limits to headers and accept Unicode wrap delimiters (`-x`).
         - report unknown columns in alignment options.
+    - `csvtk pretty/replace`:
+        - reject field lists with multiple CSV records instead of silently using the first record.
     - `csvtk cut`:
         - emit no rows with `-m` when all selected columns are missing, while still reporting input errors.
         - fix crashes and incorrect headers with `-b` when a missing column follows a duplicate name.
@@ -34,7 +36,7 @@
         - distinguish large integers that round to the same finite floating-point value during numeric sorting.
         - order ascending numeric keys as `-Inf`, finite numbers, `+Inf`, then NaN and other text.
     - `csvtk grep`:
-        - match overlapping regexes in `-p` order, then `-P` file order, for reproducible `--delete-matched` results.
+        - match overlapping regexes across all selected columns in `-p` order, then `-P` file order, for reproducible `--delete-matched` results.
         - remove the unused `--verbose` flag.
     - `csvtk cat/csv2xlsx/splitxlsx`:
         - create missing parent directories for output files.
@@ -60,7 +62,7 @@
         - with `-P` and `-p` or `-s`, distinguish repeated key column names and resolve generated name conflicts with suffixes such as `-2`.
         - append new outer-join keys in order of first appearance and preserve their spelling with `-i`. Contributed by @Claniel. [#379](https://github.com/shenwei356/csvtk/pull/379)
         - fix output headers when joining tables with and without headers under `-H`, including header-only inputs.
-        - use less memory when collecting outer-join keys.
+        - read each outer-join input once, supporting stdin, pipes, and process substitution without losing data.
     - `csvtk rename`:
         - reject headerless input requested through `CSVTK_H`, just as with `-H`.
         - accept CSV-quoted new names containing commas with `-n`.
@@ -85,6 +87,8 @@
         - count decimal values correctly as histogram bins change and show precise boundaries for narrow bins in `--dump`.
     - `csvtk plot/watch`:
         - create missing parent directories when saving images.
+    - `csvtk plot bar/box/hist/line`:
+        - reject an empty `--na-values` list with `--skip-na` before replacing an existing image.
     - `csvtk plot bar/box/line`:
         - report a clear error when no usable data remain after filtering.
     - `csvtk plot line`:
@@ -138,6 +142,8 @@
         - improve numeric accuracy for sums, means, products, variance and standard deviation, and make results independent of the order of quantile operations. Keep tiny terms when large values overflow an intermediate sum and then cancel.
         - avoid scientific notation for `argmin` and `argmax` positions while honoring `-w`. Contributed by @Th4phat. [#181](https://github.com/shenwei356/csvtk/issues/181), [#399](https://github.com/shenwei356/csvtk/pull/399)
         - reduce memory use for counts, extrema, first and last values, sums, means, products, and distinct counts.
+        - preserve large integer digits in sums and means, including when large terms cancel.
+        - accept colons in field names, e.g., `-f x:y:sum` sums the column named `x:y`.
     - `csvtk round`:
         - preserve precision for long numbers. Contributed by @ChinmayShringi. [#401](https://github.com/shenwei356/csvtk/pull/401)
         - round decimal ties to the nearest even digit for all input lengths.
@@ -164,7 +170,7 @@
         - put explicit trailing empty rows only in the empty-key group.
         - honor `-E` by skipping entirely empty rows when grouping.
         - keep formulas that depend on removed rows or the source sheet linked to the original calculation, preserving cached value types and date formatting.
-        - keep worksheet notes on their cells when rows move to a group, and omit notes from other groups.
+        - keep worksheet notes on their cells when rows move to a group, including notes after the last value.
         - remove temporary worksheet files when a split fails.
         - handle worksheets without optional view settings.
         - split plain worksheets faster by copying only the rows in each group.

@@ -54,22 +54,13 @@ var boxCmd = &cobra.Command{
 		}
 		runtime.GOMAXPROCS(config.NumCPUs)
 
-		skipNA := getFlagBool(cmd, "skip-na")
-		naValues := getFlagStringSlice(cmd, "na-values")
-		if skipNA && len(naValues) == 0 {
-			log.Errorf("the value of --na-values should not be empty when using --skip-na")
-		}
+		skipNA, naMap := getPlotNAValues(cmd)
 
 		lineWidth := vg.Points(getFlagPositiveFloat64(cmd, "line-width") * plotConfig.scale)
 		pointSize := vg.Length(getFlagPositiveFloat64(cmd, "point-size") * plotConfig.scale)
 		colorIndex := getFlagPositiveInt(cmd, "color-index")
 		if colorIndex > 7 {
 			checkError(fmt.Errorf("unsupported color index"))
-		}
-
-		naMap := make(map[string]interface{}, len(naValues))
-		for _, na := range naValues {
-			naMap[strings.ToLower(na)] = struct{}{}
 		}
 
 		file := files[0]

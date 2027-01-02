@@ -321,3 +321,20 @@ func TestSummaryOverflowRetainsSubnormalRemainder(t *testing.T) {
 		t.Fatalf("got %q, want %q", got, want)
 	}
 }
+
+func TestSummaryExactLargeIntegerTotals(t *testing.T) {
+	input := writeAccuracyInput(t, "input.csv", "g,x\na,9007199254740993\na,-9007199254740992\nb,9007199254740992\nb,1\nc,0x20000000000001\nc,-9_007_199_254_740_992\nd,4503599627370496\nd,4503599627370497\n")
+	got, _ := runAccuracyCLI(t, "summary", "-g", "g", "-f", "x:sum,x:mean", input)
+	want := "g,x:sum,x:mean\na,1.00,0.50\nb,9007199254740993.00,4503599627370496.50\nc,1.00,0.50\nd,9007199254740993.00,4503599627370496.50\n"
+	if got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}
+
+func TestSummaryColonInFieldName(t *testing.T) {
+	input := writeAccuracyInput(t, "input.csv", "\"x:y,z\",g\n1,A\n2,A\n")
+	got, _ := runAccuracyCLI(t, "summary", "-f", "\"x:y,z:sum\"", input)
+	if got != "\"x:y,z:sum\"\n3.00\n" {
+		t.Fatal(got)
+	}
+}

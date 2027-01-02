@@ -51,7 +51,8 @@ var summaryCmd = &cobra.Command{
 Use -g for grouping columns and -f for data columns and operations.
 Select different columns for grouping and data. The default operation is count.
 For example, -f 2-5:sum sums columns 2 through 5, and -f '"a,b:sum"' sums
-the column named a,b.
+the column named a,b. The last colon separates the column from the
+operation, so -f x:y:sum sums the column named x:y.
 
 Most common numeric operations (including sum, mean and prod) use constant
 space per group and column. Quantiles and collapse may retain all values.
@@ -112,43 +113,39 @@ Available operations:
 
 		fieldsStrsD := []string{}
 		for _, key := range ops {
-			items := strings.Split(key, ":")
-			if len(items) == 1 {
-				// Expand default-count ranges just like fields with an explicit operation.
-				items = append(items, "count")
+			field, operation := key, "count"
+			if i := strings.LastIndexByte(key, ':'); i >= 0 {
+				field, operation = key[:i], key[i+1:]
 			}
-			if len(items) == 2 {
-				if items[0] == "" {
-					checkError(fmt.Errorf(`invalid field: %s`, key))
-				}
-
-				// Summary also accepts a single-column range such as 2-2.
-				if reIntegerRange2.MatchString(items[0]) {
-					left, right, _ := strings.Cut(items[0], "-")
-					start, err := strconv.Atoi(left)
-					checkError(err)
-					end, err := strconv.Atoi(right)
-					checkError(err)
-					if start > end {
-						checkError(fmt.Errorf("invalid field range: %s, start should be <= end", items[0]))
-					}
-					if start == end {
-						items[0] = left
-					}
-				} else if reIntegerRangeOnlyStart.MatchString(items[0]) {
-					checkError(fmt.Errorf("invalid field range: %s, end field is needed, e.g. 1-2", items[0]))
-				}
-
-				if !slices.Contains(allStatsList, items[1]) {
-					checkError(fmt.Errorf(`invalid operation: %s. run "csvtk summary --help" for help`, items[1]))
-				}
-
-				fieldsStrsD = append(fieldsStrsD, items[0])
-				statsList = append(statsList, items)
-			} else {
-				checkError(fmt.Errorf(`invalid value of flag --fields: %s`, key))
+			if field == "" {
+				checkError(fmt.Errorf("invalid field: %s", key))
 			}
+
+			// Summary also accepts a single-column range such as 2-2.
+			if reIntegerRange2.MatchString(field) {
+				left, right, _ := strings.Cut(field, "-")
+				start, err := strconv.Atoi(left)
+				checkError(err)
+				end, err := strconv.Atoi(right)
+				checkError(err)
+				if start > end {
+					checkError(fmt.Errorf("invalid field range: %s, start should be <= end", field))
+				}
+				if start == end {
+					field = left
+				}
+			} else if reIntegerRangeOnlyStart.MatchString(field) {
+				checkError(fmt.Errorf("invalid field range: %s, end field is needed, e.g. 1-2", field))
+			}
+
+			if !slices.Contains(allStatsList, operation) {
+				checkError(fmt.Errorf(`invalid operation: %s. run "csvtk summary --help" for help`, operation))
+			}
+
+			fieldsStrsD = append(fieldsStrsD, field)
+			statsList = append(statsList, []string{field, operation})
 		}
+
 		// Each operation retains its own selector, including exclusions.
 		dataSelections := make([]fieldSelection, len(fieldsStrsD))
 		needsHeader := len(groupSelection.names) > 0
@@ -423,7 +420,7 @@ func (c *summaryColumn) add(text string, p summaryPlan, ignore bool) {
 	checkError(err)
 	c.countn++
 	if p.sum {
-		c.total.add(v)
+		c.total.add(text, v)
 	}
 	if p.product {
 		if c.countn == 1 {
@@ -468,7 +465,7 @@ func (c *summaryColumn) result(op string, keepOrder bool, format, decimal, sep s
 		if op == "mean" {
 			divisor = c.countn
 		}
-		return fmt.Sprintf(format, c.total.value(divisor))
+		return c.total.format(format, divisor)
 	case "prod":
 		if c.countn == 0 {
 			return fmt.Sprintf(format, 1.0)
@@ -692,13 +689,25 @@ func newSummaryExtreme(value float64, text string, position int) summaryExtreme 
 	return e
 }
 
-// summaryTotal uses compensated summation until an intermediate sum overflows.
+// summaryTotal uses compensated summation for ordinary values. A wide
+// accumulator preserves large integers and handles intermediate overflow.
 type summaryTotal struct {
 	sum, correction float64
 	wide            *big.Float
+	exactInteger    bool
 }
 
-func (t *summaryTotal) add(x float64) {
+func (t *summaryTotal) add(text string, x float64) {
+	if math.Abs(x) >= 1<<53 {
+		exact := exactNumber(text)
+		if exact.IsInt() {
+			t.widen()
+			t.exactInteger = true
+			var term big.Float
+			t.wide.Add(t.wide, term.SetInt(exact.Num()))
+			return
+		}
+	}
 	if t.wide != nil {
 		var term big.Float
 		t.wide.Add(t.wide, term.SetFloat64(x))
@@ -706,11 +715,9 @@ func (t *summaryTotal) add(x float64) {
 	}
 	sum := t.sum + x
 	if math.IsInf(sum, 0) {
-		// Cover bits from the smallest subnormal through the largest sum of
-		// up to MaxInt finite float64 values. Scaling would discard small terms.
-		t.wide = new(big.Float).SetPrec(1074 + 1024 + 63).SetFloat64(t.sum)
-		t.add(t.correction)
-		t.add(x)
+		t.widen()
+		var term big.Float
+		t.wide.Add(t.wide, term.SetFloat64(x))
 		return
 	}
 	if math.Abs(t.sum) >= math.Abs(x) {
@@ -721,11 +728,32 @@ func (t *summaryTotal) add(x float64) {
 	t.sum = sum
 }
 
-func (t *summaryTotal) value(divisor int) float64 {
+func (t *summaryTotal) widen() {
+	if t.wide != nil {
+		return
+	}
+	// Cover bits from the smallest subnormal through the largest sum of
+	// up to MaxInt finite float64 values. Scaling would discard small terms.
+	t.wide = new(big.Float).SetPrec(1074 + 1024 + 63).SetFloat64(t.sum)
+	var correction big.Float
+	t.wide.Add(t.wide, correction.SetFloat64(t.correction))
+}
+
+func (t *summaryTotal) format(format string, divisor int) string {
+	// Even exactly represented input integers can produce a sum whose low
+	// digits survive only in the compensated term.
+	if t.wide == nil && math.Abs(t.sum) >= 1<<53 && t.correction != 0 {
+		t.widen()
+		t.exactInteger = true
+	}
 	if t.wide == nil {
-		return (t.sum + t.correction) / float64(divisor)
+		return fmt.Sprintf(format, (t.sum+t.correction)/float64(divisor))
 	}
 	var quotient, denominator big.Float
-	value, _ := quotient.Quo(t.wide, denominator.SetInt64(int64(divisor))).Float64()
-	return value
+	quotient.Quo(t.wide, denominator.SetInt64(int64(divisor)))
+	value, _ := quotient.Float64()
+	if t.exactInteger && !math.IsInf(value, 0) {
+		return fmt.Sprintf(format, &quotient)
+	}
+	return fmt.Sprintf(format, value)
 }
