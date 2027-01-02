@@ -406,28 +406,110 @@ func TestXLSX2CSVEmptyCellAndStyle(t *testing.T) {
 func TestInvalidWorksheetPreservesOutput(t *testing.T) {
 	book := excelize.NewFile()
 	defer book.Close()
-	if err := book.SetCellStr("Sheet1","A1","id"); err!=nil { t.Fatal(err) }
-	buf,err:=book.WriteToBuffer()
-	if err!=nil { t.Fatal(err) }
-	for _,tc:=range []struct{name,xml,want string}{
-		{"truncated", "<worksheet><sheetData><row", "unexpected EOF"},
-		// Truncated after </sheetData> but before </worksheet>: previously
-		// passed because inSheet was still true and inData had returned to false.
-		{"truncated-after-sheetdata", "<worksheet><sheetData></sheetData>", "unexpected EOF"},
-		{"index", `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="s"><v>99999</v></c></row></sheetData></worksheet>`, "shared string index"},
+	if err := book.SetCellStr("Sheet1", "A1", "id"); err != nil {
+		t.Fatal(err)
+	}
+	buf, err := book.WriteToBuffer()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const sheetStart = `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><dimension ref="A1:A2"/><sheetData>`
+	const sheetEnd = `</sheetData></worksheet>`
+	const sharedCell = `<row r="1"><c r="A1" t="s"><v>0</v></c></row>`
+	// Each comment is small, but the XML part exceeds Excelize's spill limit.
+	padding := strings.Repeat("<!--"+strings.Repeat(" ", 4096)+"-->", 4096)
+	for _, tc := range []struct {
+		name, worksheet, sst, want string
+	}{
+		{"truncated", "<worksheet><sheetData><row", "", "unexpected EOF"},
+		{"truncated-after-sheetdata", sheetStart + sharedCell + "</sheetData>", "", "unexpected EOF"},
+		{"truncated-large-worksheet", sheetStart + sharedCell + padding, "", "unexpected EOF"},
+		{"mismatched-worksheet", sheetStart + sharedCell + "</sheetData><extLst></worksheet>", "", "worksheet XML"},
+		{"index-too-large", sheetStart + strings.Replace(sharedCell, ">0<", ">99999<", 1) + sheetEnd, "", "shared string index"},
+		{"index-negative", sheetStart + strings.Replace(sharedCell, ">0<", ">-1<", 1) + sheetEnd, "", "shared string index"},
+		{"index-not-an-integer", sheetStart + strings.Replace(sharedCell, ">0<", ">NaN<", 1) + sheetEnd, "", "shared string index"},
+		{"index-overflow", sheetStart + strings.Replace(sharedCell, ">0<", ">999999999999999999999<", 1) + sheetEnd, "", "shared string index"},
+		{"missing-sst", sheetStart + sharedCell + sheetEnd, "omit", "shared string table"},
+		{"index-beyond-actual-count", sheetStart + strings.Replace(sharedCell, ">0<", ">1<", 1) + sheetEnd,
+			`<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" uniqueCount="2"><si><t>id</t></si></sst>`, "shared string index"},
+		{"index-in-large-sst", sheetStart + strings.Replace(sharedCell, ">0<", ">1<", 1) + sheetEnd,
+			`<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><si><t>id</t></si>` + padding + `</sst>`, "shared string index"},
 	} {
-		damaged,err:=excelize.OpenReader(strings.NewReader(buf.String()))
-		if err!=nil { t.Fatal(err) }
-		input:=filepath.Join(t.TempDir(),"input.xlsx")
-		damaged.Pkg.Store("xl/worksheets/sheet1.xml",[]byte(tc.xml))
-		if err:=damaged.SaveAs(input);err!=nil {t.Fatal(err)}
-		if err:=damaged.Close();err!=nil {t.Fatal(err)}
-		for _,command:=range []string{"xlsx2csv","splitxlsx"} {
-			t.Run(tc.name+"/"+command,func(t *testing.T){
-				output:=writeAccuracyInput(t,"result.xlsx","old")
-				assertInputError(t,tc.want,command,input,"-o",output)
-				if got,err:=os.ReadFile(output);err!=nil || string(got)!="old" { t.Fatalf("output changed: %q, %v",got,err) }
-			})
-		}
+		t.Run(tc.name, func(t *testing.T) {
+			damaged, err := excelize.OpenReader(strings.NewReader(buf.String()))
+			if err != nil {
+				t.Fatal(err)
+			}
+			input := filepath.Join(t.TempDir(), "input.xlsx")
+			damaged.Pkg.Store("xl/worksheets/sheet1.xml", []byte(tc.worksheet))
+			switch tc.sst {
+			case "":
+			case "omit":
+				damaged.Pkg.Delete("xl/sharedStrings.xml")
+			default:
+				damaged.Pkg.Store("xl/sharedStrings.xml", []byte(tc.sst))
+			}
+			if err := damaged.SaveAs(input); err != nil {
+				t.Fatal(err)
+			}
+			if err := damaged.Close(); err != nil {
+				t.Fatal(err)
+			}
+			for _, command := range []string{"xlsx2csv", "splitxlsx"} {
+				t.Run(command, func(t *testing.T) {
+					output := writeAccuracyInput(t, "result.xlsx", "old")
+					assertInputError(t, tc.want, command, input, "-o", output)
+					if got, err := os.ReadFile(output); err != nil || string(got) != "old" {
+						t.Fatalf("output changed: %q, %v", got, err)
+					}
+				})
+			}
+		})
+	}
+}
+
+func TestXLSX2CSVDefaultDateStyle(t *testing.T) {
+	for _, layout := range []string{"plain", "merged", "column-style"} {
+		t.Run(layout, func(t *testing.T) {
+			book := excelize.NewFile()
+			defer book.Close()
+			const sheet = "Sheet1"
+			if err := book.SetCellInt(sheet, "A1", 45658); err != nil {
+				t.Fatal(err)
+			}
+			want, wantRaw := "01-01-25\n", "45658\n"
+			switch layout {
+			case "merged":
+				if err := book.MergeCell(sheet, "B1", "C1"); err != nil {
+					t.Fatal(err)
+				}
+			case "column-style":
+				style, err := book.NewStyle(&excelize.Style{NumFmt: 2})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := book.SetColStyle(sheet, "B", style); err != nil {
+					t.Fatal(err)
+				}
+				if err := book.SetCellInt(sheet, "B1", 45658); err != nil {
+					t.Fatal(err)
+				}
+				want, wantRaw = "01-01-25,45658\n", "45658,45658\n"
+			}
+			format := 14
+			book.Styles.CellXfs.Xf[0].NumFmtID = &format
+			input := filepath.Join(t.TempDir(), "input.xlsx")
+			if err := book.SaveAs(input); err != nil {
+				t.Fatal(err)
+			}
+			out, _ := runAccuracyCLI(t, "xlsx2csv", input)
+			if out != want {
+				t.Errorf("formatted output: %q", out)
+			}
+			out, _ = runAccuracyCLI(t, "xlsx2csv", "--raw", input)
+			if out != wantRaw {
+				t.Errorf("raw output: %q", out)
+			}
+		})
 	}
 }

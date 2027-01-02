@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -27,214 +28,234 @@ func scanXLSXDateCells(book *excelize.File, sheet string, inputInfo os.FileInfo,
 	})
 }
 
-// scanWorksheetXML resolves workbook relationships once for either an
-// in-memory worksheet or an XML part spilled to disk by Excelize.
-func scanWorksheetXML[T any](book *excelize.File, sheet string, inputInfo os.FileInfo, scan func(io.Reader) (T, bool)) (T, bool) {
-	var zero T
-	relPart, ok := book.Pkg.Load("xl/_rels/workbook.xml.rels")
-	if !ok || book.WorkBook == nil {
-		return zero, false
+// scanWorksheetXML serves optional fast paths. A failed scan uses Excelize
+// for the operation after the input worksheet itself has been validated.
+func scanWorksheetXML[T any](book *excelize.File, sheet string, inputInfo os.FileInfo, scan func(io.Reader) (T, bool)) (result T, ok bool) {
+	part, err := xlsxWorksheetPart(book, sheet)
+	if err != nil {
+		return result, false
 	}
-	sheetID := ""
+	err = scanXLSXPart(book, inputInfo, part, func(r io.Reader) error {
+		result, ok = scan(r)
+		return nil
+	})
+	return result, ok && err == nil
+}
+
+type xlsxRelationships struct {
+	Items []struct {
+		ID     string `xml:"Id,attr"`
+		Type   string `xml:"Type,attr"`
+		Target string `xml:"Target,attr"`
+	} `xml:"Relationship"`
+}
+
+// Resolve the workbook and worksheet part names through their package
+// relationships, including workbooks stored outside the conventional xl path.
+func xlsxWorksheetPart(book *excelize.File, sheet string) (string, error) {
+	var workbook string
+	packageRels, err := readXLSXRelationships(book, "_rels/.rels")
+	if err != nil {
+		return "", err
+	}
+	for _, rel := range packageRels.Items {
+		if strings.HasSuffix(rel.Type, "/officeDocument") {
+			workbook = strings.TrimPrefix(strings.ReplaceAll(rel.Target, "\\", "/"), "/")
+			break
+		}
+	}
+	if workbook == "" {
+		return "", fmt.Errorf("missing XLSX workbook relationship")
+	}
+	dir := path.Dir(workbook)
+	workbookRels, err := readXLSXRelationships(book, path.Join(dir, "_rels", path.Base(workbook)+".rels"))
+	if err != nil {
+		return "", err
+	}
 	for _, item := range book.WorkBook.Sheets.Sheet {
-		if item.Name == sheet {
-			sheetID = item.ID
-			break
-		}
-	}
-	var rels struct {
-		Items []struct {
-			ID     string `xml:"Id,attr"`
-			Target string `xml:"Target,attr"`
-		} `xml:"Relationship"`
-	}
-	if sheetID == "" || xml.Unmarshal(relPart.([]byte), &rels) != nil {
-		return zero, false
-	}
-	for _, rel := range rels.Items {
-		if rel.ID != sheetID {
+		if item.Name != sheet {
 			continue
 		}
-		target := rel.Target
-		if strings.HasPrefix(target, "/") {
-			target = strings.TrimPrefix(path.Clean(target), "/")
-		} else {
-			target = path.Join("xl", target)
-		}
-		if part, ok := book.Pkg.Load(target); ok {
-			return scan(bytes.NewReader(part.([]byte)))
-		}
-		// Excelize spills large worksheet parts to private temporary files.
-		// Reopen the original ZIP entry to keep this pass streaming.
-		source, err := os.Open(book.Path)
-		if err != nil {
-			return zero, false
-		}
-		defer source.Close()
-		info, err := source.Stat()
-		if err != nil || !os.SameFile(inputInfo, info) ||
-			inputInfo.Size() != info.Size() || !inputInfo.ModTime().Equal(info.ModTime()) {
-			return zero, false
-		}
-		archive, err := zip.NewReader(source, info.Size())
-		if err != nil {
-			return zero, false
-		}
-		reader, err := archive.Open(target)
-		if err != nil {
-			return zero, false
-		}
-		defer reader.Close()
-		return scan(reader)
-	}
-	return zero, false
-}
-
-// validateWorksheetIntegrity checks that the worksheet XML was not truncated
-// and that all shared-string cell indices are within the SST table bounds.
-// It only inspects parts already loaded into memory by Excelize; spilled parts
-// from large valid files are skipped. Excelize's row iterator silently stops
-// at XML errors without surfacing them through it.Error().
-func validateWorksheetIntegrity(book *excelize.File, sheet string) error {
-	xmlData := inMemoryWorksheetXML(book, sheet)
-	if xmlData == nil {
-		return nil // spilled to disk from a valid file; skip
-	}
-	sst := inMemorySSTSize(book)
-	return checkSheetXMLIntegrity(xmlData, sst)
-}
-
-// inMemoryWorksheetXML returns the raw worksheet XML bytes from book.Pkg, or
-// nil when the part is not in memory (spilled to disk by Excelize).
-func inMemoryWorksheetXML(book *excelize.File, sheet string) []byte {
-	relPart, ok := book.Pkg.Load("xl/_rels/workbook.xml.rels")
-	if !ok || book.WorkBook == nil {
-		return nil
-	}
-	sheetID := ""
-	for _, item := range book.WorkBook.Sheets.Sheet {
-		if item.Name == sheet {
-			sheetID = item.ID
-			break
-		}
-	}
-	if sheetID == "" {
-		return nil
-	}
-	var rels struct {
-		Items []struct {
-			ID     string `xml:"Id,attr"`
-			Target string `xml:"Target,attr"`
-		} `xml:"Relationship"`
-	}
-	if xml.Unmarshal(relPart.([]byte), &rels) != nil {
-		return nil
-	}
-	for _, rel := range rels.Items {
-		if rel.ID != sheetID {
-			continue
-		}
-		target := rel.Target
-		if strings.HasPrefix(target, "/") {
-			target = strings.TrimPrefix(path.Clean(target), "/")
-		} else {
-			target = path.Join("xl", target)
-		}
-		if part, ok := book.Pkg.Load(target); ok {
-			return part.([]byte)
-		}
-		return nil // spilled; skip validation
-	}
-	return nil
-}
-
-// inMemorySSTSize returns the number of unique shared strings from the
-// in-memory sharedStrings.xml, or -1 when no SST is present.
-func inMemorySSTSize(book *excelize.File) int {
-	part, ok := book.Pkg.Load("xl/sharedStrings.xml")
-	if !ok {
-		return -1
-	}
-	d := xml.NewDecoder(bytes.NewReader(part.([]byte)))
-	siCount := 0
-	for {
-		token, err := d.RawToken()
-		if err != nil {
-			break
-		}
-		start, ok := token.(xml.StartElement)
-		if !ok {
-			continue
-		}
-		if start.Name.Local == "sst" {
-			// Prefer the declared unique count; fall through to counting <si> on miss.
-			for _, a := range start.Attr {
-				if a.Name.Local == "uniqueCount" {
-					if n, err := strconv.Atoi(a.Value); err == nil {
-						return n
-					}
+		for _, rel := range workbookRels.Items {
+			if rel.ID == item.ID {
+				target := strings.ReplaceAll(rel.Target, "\\", "/")
+				if strings.HasPrefix(target, "/") {
+					return strings.TrimPrefix(path.Clean(target), "/"), nil
 				}
+				return path.Join(dir, target), nil
 			}
 		}
-		if start.Name.Local == "si" {
-			siCount++
-		}
+		break
 	}
-	return siCount
+	return "", fmt.Errorf("missing XLSX worksheet part for %q", sheet)
 }
 
-// checkSheetXMLIntegrity scans worksheet XML in a single pass and returns an
-// error if the XML is truncated or any shared-string index exceeds sst (the
-// number of unique entries). Pass sst=-1 to skip index validation.
-func checkSheetXMLIntegrity(data []byte, sst int) error {
-	d := xml.NewDecoder(bytes.NewReader(data))
-	inData, sheetClosed := false, false
-	inValue, cellShared := false, false
+func readXLSXRelationships(book *excelize.File, name string) (rels xlsxRelationships, err error) {
+	part, ok := book.Pkg.Load(name)
+	if !ok {
+		return rels, fmt.Errorf("missing XLSX relationships %q", name)
+	}
+	err = xml.Unmarshal(part.([]byte), &rels)
+	return rels, err
+}
+
+const xlsxSharedStringsPart = "xl/sharedStrings.xml"
+
+// Read in-memory parts directly. Excelize spills large parts to private
+// temporary files, so stream their entries from the same original workbook.
+func scanXLSXPart(book *excelize.File, inputInfo os.FileInfo, name string, scan func(io.Reader) error) (err error) {
+	if part, ok := book.Pkg.Load(name); ok {
+		return scan(bytes.NewReader(part.([]byte)))
+	}
+	source, err := os.Open(book.Path)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, source.Close()) }()
+	info, err := source.Stat()
+	if err != nil {
+		return err
+	}
+	if !os.SameFile(inputInfo, info) || inputInfo.Size() != info.Size() || !inputInfo.ModTime().Equal(info.ModTime()) {
+		return fmt.Errorf("XLSX file changed while reading: %s", book.Path)
+	}
+	archive, err := zip.NewReader(source, info.Size())
+	if err != nil {
+		return err
+	}
+	// Match Excelize's path normalization, including its shared string path.
+	for i := len(archive.File) - 1; i >= 0; i-- {
+		entry := archive.File[i]
+		entryName := strings.ReplaceAll(entry.Name, "\\", "/")
+		if entryName != name && !(name == xlsxSharedStringsPart && strings.EqualFold(entryName, name)) {
+			continue
+		}
+		reader, err := entry.Open()
+		if err != nil {
+			return err
+		}
+		return errors.Join(scan(reader), reader.Close())
+	}
+	return fmt.Errorf("missing XLSX part %q: %w", name, os.ErrNotExist)
+}
+
+// Excelize's row iterator can suppress XML errors and invalid shared string
+// indices. Validate the original parts before interpreting any rows.
+func validateWorksheetIntegrity(book *excelize.File, sheet string, inputInfo os.FileInfo) error {
+	part, err := xlsxWorksheetPart(book, sheet)
+	if err != nil {
+		return err
+	}
+	readSharedStringCount := func() (count int, err error) {
+		err = scanXLSXPart(book, inputInfo, xlsxSharedStringsPart, func(r io.Reader) error {
+			var readErr error
+			count, readErr = countXLSXSharedStrings(r)
+			return readErr
+		})
+		return count, err
+	}
+	return scanXLSXPart(book, inputInfo, part, func(r io.Reader) error {
+		return checkSheetXMLIntegrity(r, readSharedStringCount)
+	})
+}
+
+// Count the actual entries. The optional uniqueCount attribute may be
+// missing or stale, and validating indices must use the table Excelize reads.
+func countXLSXSharedStrings(r io.Reader) (int, error) {
+	d := xml.NewDecoder(r)
+	count, depth := 0, 0
+	rootSeen := false
 	for {
-		token, err := d.RawToken()
-		if err == io.EOF {
-			// sheetClosed guarantees the root element ended cleanly, catching
-			// truncation anywhere before </worksheet>, including after sheetData.
-			if !sheetClosed || inData {
-				return fmt.Errorf("unexpected EOF in worksheet XML")
+		token, err := d.Token()
+		if err == io.EOF && rootSeen {
+			return count, nil
+		}
+		if err != nil {
+			return 0, err
+		}
+		switch token := token.(type) {
+		case xml.StartElement:
+			if depth == 0 {
+				if rootSeen || token.Name.Local != "sst" {
+					return 0, fmt.Errorf("expected one sst root element")
+				}
+				rootSeen = true
+			} else if depth == 1 && token.Name.Local == "si" {
+				count++
 			}
+			depth++
+		case xml.EndElement:
+			depth--
+		case xml.CharData:
+			if depth == 0 && len(bytes.TrimSpace(token)) > 0 {
+				return 0, fmt.Errorf("unexpected text outside sst root element")
+			}
+		}
+	}
+}
+
+func checkSheetXMLIntegrity(r io.Reader, readSharedStringCount func() (int, error)) error {
+	d := xml.NewDecoder(r)
+	rootSeen, inData, cellShared := false, false, false
+	depth, sst := 0, -1
+	for {
+		token, err := d.Token()
+		if err == io.EOF && rootSeen {
 			return nil
 		}
 		if err != nil {
-			// Malformed XML mid-element (e.g. truncated start tag).
-			return fmt.Errorf("unexpected EOF in worksheet XML: %w", err)
+			return fmt.Errorf("worksheet XML: %w", err)
 		}
-		switch t := token.(type) {
+		switch token := token.(type) {
 		case xml.StartElement:
-			switch t.Name.Local {
-			case "sheetData":
-				inData = true
-			case "c":
+			depth++
+			switch {
+			case depth == 1:
+				if rootSeen || token.Name.Local != "worksheet" {
+					return fmt.Errorf("worksheet XML: expected one worksheet root element")
+				}
+				rootSeen = true
+			case depth == 2:
+				inData = token.Name.Local == "sheetData"
+			case depth == 4 && inData:
 				cellShared = false
-				for _, a := range t.Attr {
-					if a.Name.Local == "t" && a.Value == "s" {
-						cellShared = true
+				if token.Name.Local == "c" {
+					for _, attr := range token.Attr {
+						if attr.Name.Local == "t" && attr.Value == "s" {
+							cellShared = true
+							break
+						}
 					}
 				}
-			case "v":
-				inValue = true
+			case depth == 5 && inData && cellShared && token.Name.Local == "v":
+				var value string
+				if err := d.DecodeElement(&value, &token); err != nil {
+					return fmt.Errorf("worksheet XML: %w", err)
+				}
+				depth-- // DecodeElement consumed the closing tag.
+				if value == "" {
+					continue // An empty cell has no shared string reference.
+				}
+				value = strings.TrimSpace(value)
+				index, err := strconv.Atoi(value)
+				if err != nil || index < 0 {
+					return fmt.Errorf("invalid shared string index %q", value)
+				}
+				if sst < 0 {
+					sst, err = readSharedStringCount()
+					if err != nil {
+						return fmt.Errorf("shared string table: %w", err)
+					}
+				}
+				if index >= sst {
+					return fmt.Errorf("shared string index %d out of range (%d entries in table)", index, sst)
+				}
 			}
 		case xml.EndElement:
-			switch t.Name.Local {
-			case "worksheet":
-				sheetClosed = true
-			case "sheetData":
-				inData = false
-			case "v":
-				inValue = false
-				cellShared = false
-			}
+			depth--
 		case xml.CharData:
-			if inValue && cellShared && sst >= 0 {
-				idx, err := strconv.Atoi(strings.TrimSpace(string(t)))
-				if err == nil && idx >= sst {
-					return fmt.Errorf("shared string index %d out of range (%d entries in table)", idx, sst)
-				}
+			if depth == 0 && len(bytes.TrimSpace(token)) > 0 {
+				return fmt.Errorf("worksheet XML: unexpected text outside worksheet root element")
 			}
 		}
 	}
@@ -244,6 +265,7 @@ func readXLSXDateCellStyles(reader io.Reader, dateStyles map[int]xlsxDateFormat)
 	decoder := xml.NewDecoder(reader)
 	var cells []xlsxDateCell
 	inSheet, inData := false, false
+	_, defaultDate := dateStyles[0]
 	for {
 		token, err := decoder.RawToken()
 		if err == io.EOF {
@@ -274,7 +296,9 @@ func readXLSXDateCellStyles(reader io.Reader, dateStyles map[int]xlsxDateFormat)
 			for _, item := range start.Attr {
 				if item.Name.Local == attr {
 					id, _ := strconv.Atoi(item.Value)
-					if _, ok := dateStyles[id]; ok {
+					_, dateStyle := dateStyles[id]
+					// A non-date row or column style can override a default date.
+					if id != 0 && (dateStyle || defaultDate) {
 						return nil, false
 					}
 				}

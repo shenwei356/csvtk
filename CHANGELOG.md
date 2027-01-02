@@ -4,13 +4,37 @@
         - **keep blank lines in single-column input with `-Y/--keep-blank-lines`** and write empty single-column records as `""` so they survive a round trip. Contributed by @rawsun007. [#238](https://github.com/shenwei356/csvtk/issues/238), [#386](https://github.com/shenwei356/csvtk/pull/386)
         - support **CSV quoting in field lists** across commands, including TSV input. For example, `-f '"a,b",c'` selects two columns named `a,b` and `c`.
         - **only `*` is a wildcard with `-F/--fuzzy-fields`**. It also matches line breaks. Replace patterns like `-f "sample[12]"` with `-f sample1,sample2`. Contributed by @baimocn. [#395](https://github.com/shenwei356/csvtk/pull/395)
-        - accept single Unicode characters for delimiters (`-d`, `-D`) and comment markers (`-C`). Contributed by @monlex13. [#396](https://github.com/shenwei356/csvtk/pull/396)
+        - accept single **Unicode** characters for **delimiters** (`-d`, `-D`) and comment markers (`-C`). Contributed by @monlex13. [#396](https://github.com/shenwei356/csvtk/pull/396)
         - quote records starting with the comment marker so csvtk reads them back as data.
         - give `-T/--out-tabs` precedence over `-D/--out-delimiter`.
         - warn consistently when column names override `-H/--no-header-row`.
         - report out-of-range starts in open column ranges and selections that match no columns.
         - read compressed input file lists with `-X`, including lists supplied via stdin.
         - avoid allocating columns beyond the input width for large ranges, including blank padding with `cut -b`.
+    - `csvtk pretty`:
+        - **preserve line breaks in headers and cells**. Use `--flatten` to replace them with spaces.
+        - apply column width limits to headers and accept Unicode wrap delimiters (`-x`).
+        - report unknown columns in alignment options.
+    - `csvtk cut`:
+        - emit no rows with `-m` when all selected columns are missing, while still reporting input errors.
+        - fix crashes and incorrect headers with `-b` when a missing column follows a duplicate name.
+        - honor `-U` when column names override `-H`.
+    - `csvtk inter`:
+        - **return matches in the order they first appear in the first file** and use less memory for large inputs. Contributed by @baimocn. [#388](https://github.com/shenwei356/csvtk/pull/388)
+    - `csvtk fold/freq`:
+        - **keep groups in order of first appearance by default**. Contributed by @dchaudhari7177. [#391](https://github.com/shenwei356/csvtk/pull/391)
+    - `csvtk freq`:
+        - **keep the first spelling of each key with `-i`**. Contributed by @baimocn. [#400](https://github.com/shenwei356/csvtk/pull/400)
+        - count distinct keys faster and with less memory.
+    - `csvtk sort`:
+        - **preserve input order for ties, including in reverse sorts**. Contributed by @buihdk. [#402](https://github.com/shenwei356/csvtk/pull/402)
+        - support colons in `-L/--levels` paths, including Windows drive letters. Contributed by @wangsingjiesoul. [#387](https://github.com/shenwei356/csvtk/pull/387)
+        - combine exclusions by name or index and sort by the remaining columns in input order. Multiple exclusions require one sort type and cannot use custom levels.
+        - distinguish large integers that round to the same finite floating-point value during numeric sorting.
+        - order ascending numeric keys as `-Inf`, finite numbers, `+Inf`, then NaN and other text.
+    - `csvtk grep`:
+        - match overlapping regexes in `-p` order, then `-P` file order, for reproducible `--delete-matched` results.
+        - remove the unused `--verbose` flag.
     - `csvtk cat/csv2xlsx/splitxlsx`:
         - create missing parent directories for output files.
     - `csvtk dim`:
@@ -25,14 +49,6 @@
         - skip empty input files.
     - `csvtk comb/fix`:
         - avoid copying unused columns on every row, especially when the first row is much wider than the rest.
-    - `csvtk pretty`:
-        - **preserve line breaks in headers and cells**. Use `--flatten` to replace them with spaces.
-        - apply column width limits to headers and accept Unicode wrap delimiters (`-x`).
-        - report unknown columns in alignment options.
-    - `csvtk cut`:
-        - emit no rows with `-m` when all selected columns are missing, while still reporting input errors.
-        - fix crashes and incorrect headers with `-b` when a missing column follows a duplicate name.
-        - honor `-U` when column names override `-H`.
     - `csvtk concat`:
         - match duplicate column names by occurrence, including with `-i`. The second `x` matches a second `x` even when an input also contains `x_1`.
     - `csvtk concat/watch`:
@@ -44,22 +60,6 @@
         - append new outer-join keys in order of first appearance and preserve their spelling with `-i`. Contributed by @Claniel. [#379](https://github.com/shenwei356/csvtk/pull/379)
         - fix output headers when joining tables with and without headers under `-H`, including header-only inputs.
         - use less memory when collecting outer-join keys.
-    - `csvtk inter`:
-        - **return matches in the order they first appear in the first file** and use less memory for large inputs. Contributed by @baimocn. [#388](https://github.com/shenwei356/csvtk/pull/388)
-    - `csvtk fold/freq`:
-        - **keep groups in order of first appearance by default**. Contributed by @dchaudhari7177. [#391](https://github.com/shenwei356/csvtk/pull/391)
-    - `csvtk freq`:
-        - keep the first spelling of each key with `-i`. Contributed by @baimocn. [#400](https://github.com/shenwei356/csvtk/pull/400)
-        - count distinct keys faster and with less memory.
-    - `csvtk sort`:
-        - preserve input order for ties, including in reverse sorts. Contributed by @buihdk. [#402](https://github.com/shenwei356/csvtk/pull/402)
-        - support colons in `-L/--levels` paths, including Windows drive letters. Contributed by @wangsingjiesoul. [#387](https://github.com/shenwei356/csvtk/pull/387)
-        - combine exclusions by name or index and sort by the remaining columns in input order. Multiple exclusions require one sort type and cannot use custom levels.
-        - distinguish large integers that round to the same finite floating-point value during numeric sorting.
-        - order ascending numeric keys as `-Inf`, finite numbers, `+Inf`, then NaN and other text.
-    - `csvtk grep`:
-        - match overlapping regexes in `-p` order, then `-P` file order, for reproducible `--delete-matched` results.
-        - remove the unused `--verbose` flag.
     - `csvtk rename`:
         - reject headerless input requested through `CSVTK_H`, just as with `-H`.
         - accept CSV-quoted new names containing commas with `-n`.
@@ -150,9 +150,11 @@
         - preserve control characters and literal Excel escapes such as `_x0041_`.
     - `csvtk xlsx2csv/splitxlsx`:
         - **number sheets from 1 in workbook order**, defaulting to the first. Numeric selections may change after sheet deletion or reordering. Contributed by @jusbenny0. [#382](https://github.com/shenwei356/csvtk/pull/382)
+        - reject truncated worksheets and invalid shared string references, including in large workbooks, before replacing an output file.
     - `csvtk xlsx2csv`:
         - **restore Excel date and time formatting** with lower memory use. Use `--raw` to export serial numbers.
         - preserve numeric precision with overridden or mixed date and number formats.
+        - honor date formats set in the workbook's default cell style.
         - retain trailing empty rows and columns in rectangular sheets written by `csv2xlsx`.
     - `csvtk splitxlsx`:
         - add `--raw` to group by stored values instead of displayed values.

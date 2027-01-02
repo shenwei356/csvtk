@@ -23,6 +23,7 @@ package cmd
 import (
 	"bytes"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -82,6 +83,9 @@ from generated sheets. Merged cells and multi-row headers have limited support.
 		inputInfo, err := os.Stat(files[0])
 		checkError(err)
 		xlsx, err := excelize.OpenFile(files[0])
+		if err != nil && xlsx != nil {
+			err = errors.Join(err, xlsx.Close())
+		}
 		checkError(err)
 		defer func() { checkError(xlsx.Close()) }()
 
@@ -136,8 +140,11 @@ from generated sheets. Merged cells and multi-row headers have limited support.
 			usedSheetNames[name] = struct{}{}
 		}
 		// Include explicit trailing empty records in both grouping and row removal.
-		rows, nFields, err := readSheetRows(xlsx, sheetName, rawValues)
-		checkError(err)
+		rows, nFields, err := readSheetRows(xlsx, sheetName, inputInfo, rawValues)
+		if err != nil {
+			// checkError exits before the deferred close can remove spilled XML.
+			checkError(errors.Join(err, xlsx.Close()))
+		}
 		// Resolve against the worksheet width, including cells omitted from its header.
 		header := make([]string, nFields)
 		if hasHeader && len(rows) > 0 {

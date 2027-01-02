@@ -114,7 +114,7 @@ cell, trailing empty rows and columns are preserved. Use -E to skip empty rows.
 			}
 		}
 
-		rows, nColsMax, err := readSheetRows(xlsx, sheetName, true)
+		rows, nColsMax, err := readSheetRows(xlsx, sheetName, inputInfo, true)
 		if err == nil && !raw {
 			err = formatXLSXDates(xlsx, sheetName, inputInfo, rows)
 		}
@@ -194,9 +194,6 @@ func formatXLSXDates(book *excelize.File, sheet string, inputInfo os.FileInfo, r
 	}
 	dateStyles := make(map[int]xlsxDateFormat)
 	for styleID, style := range book.Styles.CellXfs.Xf {
-		if styleID == 0 {
-			continue
-		}
 		id := 0
 		if style.NumFmtID != nil {
 			id = *style.NumFmtID
@@ -264,12 +261,9 @@ func formatXLSXDates(book *excelize.File, sheet string, inputInfo os.FileInfo, r
 			if !ok {
 				continue
 			}
-			var dateSection string
-			if len(format.sections) > 0 {
-				dateSection = format.sectionFor(number)
-				if dateSection == "" {
-					continue
-				}
+			numberFormat := format.numberFormat(number)
+			if numberFormat == (xlsxNumberFormat{}) {
+				continue
 			}
 			cellType, err := book.GetCellType(sheet, cell)
 			if err != nil {
@@ -279,7 +273,7 @@ func formatXLSXDates(book *excelize.File, sheet string, inputInfo os.FileInfo, r
 			if cellType != excelize.CellTypeNumber && cellType != excelize.CellTypeUnset {
 				continue
 			}
-			if dateSection == "" {
+			if len(format.sections) == 0 && styleID != 0 {
 				row[colIndex], err = book.GetCellValue(sheet, cell)
 			} else {
 				if renderer == nil {
@@ -289,7 +283,8 @@ func formatXLSXDates(book *excelize.File, sheet string, inputInfo os.FileInfo, r
 					}
 					defer renderer.book.Close()
 				}
-				row[colIndex], err = renderer.render(xlsxNumberFormat{code: dateSection}, value)
+				// Excelize bypasses formatting for style zero, so render it explicitly.
+				row[colIndex], err = renderer.render(numberFormat, value)
 			}
 			if err != nil {
 				return err
@@ -499,7 +494,10 @@ func init() {
 
 // readSheetRows keeps explicit trailing empty strings that GetRows trims.
 // A worksheet dimension alone can include formatting far beyond the data.
-func readSheetRows(book *excelize.File, sheet string, raw bool) ([][]string, int, error) {
+func readSheetRows(book *excelize.File, sheet string, inputInfo os.FileInfo, raw bool) ([][]string, int, error) {
+	if err := validateWorksheetIntegrity(book, sheet, inputInfo); err != nil {
+		return nil, 0, err
+	}
 	it, err := book.Rows(sheet)
 	if err != nil {
 		return nil, 0, err
@@ -522,11 +520,6 @@ func readSheetRows(book *excelize.File, sheet string, raw bool) ([][]string, int
 		return nil, 0, err
 	}
 	if err := it.Error(); err != nil {
-		return nil, 0, err
-	}
-	// Detect truncated XML and out-of-range shared string indices that
-	// Excelize's row iterator silently ignores without surfacing errors.
-	if err := validateWorksheetIntegrity(book, sheet); err != nil {
 		return nil, 0, err
 	}
 	if len(rows) == 0 {
