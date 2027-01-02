@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"bytes"
 	"io"
 	"os"
 	"os/exec"
@@ -511,5 +512,50 @@ func TestXLSX2CSVDefaultDateStyle(t *testing.T) {
 				t.Errorf("raw output: %q", out)
 			}
 		})
+	}
+}
+
+func TestXLSXISODateFormatting(t *testing.T) {
+	book := excelize.NewFile()
+	defer book.Close()
+	code := "yyyy-mm-dd"
+	style, err := book.NewStyle(&excelize.Style{CustomNumFmt: &code})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The same day is stored once as an ISO date and once as a serial.
+	data := `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<dimension ref="A1:B3"/><sheetData>
+<row r="1"><c r="A1" t="inlineStr"><is><t>group</t></is></c><c r="B1" t="inlineStr"><is><t>date</t></is></c></row>
+<row r="2"><c r="A2" t="inlineStr"><is><t>A</t></is></c><c r="B2" t="d" s="STYLE"><v>2025-01-01T12:30:00</v></c></row>
+<row r="3"><c r="A3" t="inlineStr"><is><t>B</t></is></c><c r="B3" t="n" s="STYLE"><v>45658.8125</v></c></row>
+</sheetData></worksheet>`
+	buf, err := book.WriteToBuffer()
+	if err != nil {
+		t.Fatal(err)
+	}
+	fixture, err := excelize.OpenReader(bytes.NewReader(buf.Bytes()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fixture.Close()
+	fixture.Pkg.Store("xl/worksheets/sheet1.xml", []byte(strings.ReplaceAll(data, "STYLE", strconv.Itoa(style))))
+	input, output := filepath.Join(t.TempDir(), "input.xlsx"), filepath.Join(t.TempDir(), "split.xlsx")
+	if err := fixture.SaveAs(input); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := runAccuracyCLI(t, "xlsx2csv", input); got != "group,date\nA,2025-01-01\nB,2025-01-01\n" {
+		t.Errorf("formatted output: %q", got)
+	}
+	if got, _ := runAccuracyCLI(t, "xlsx2csv", "--raw", input); got != "group,date\nA,2025-01-01T12:30:00\nB,45658.8125\n" {
+		t.Errorf("raw output: %q", got)
+	}
+	runAccuracyCLI(t, "splitxlsx", "-f", "date", "-o", output, input)
+	if got, _ := runAccuracyCLI(t, "xlsx2csv", "-a", output); got != "index\tsheet\n1\tSheet1\n2\t2025-01-01\n" {
+		t.Errorf("formatted grouping: %q", got)
+	}
+	runAccuracyCLI(t, "splitxlsx", "--raw", "-f", "date", "-o", output, input)
+	if got, _ := runAccuracyCLI(t, "xlsx2csv", "-a", output); got != "index\tsheet\n1\tSheet1\n2\t2025-01-01T12_30_00\n3\t45658.8125\n" {
+		t.Errorf("raw grouping: %q", got)
 	}
 }

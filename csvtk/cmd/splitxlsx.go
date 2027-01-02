@@ -28,11 +28,13 @@ import (
 	"io"
 	"os"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"unicode/utf16"
 
 	"github.com/spf13/cobra"
+	"github.com/xuri/efp"
 	"github.com/xuri/excelize/v2"
 )
 
@@ -48,12 +50,13 @@ Rows are grouped by their displayed values. For example, 1.11 and 1.12
 go into the same sheet if Excel displays both as 1.1. Use --raw to group
 them separately by their stored values.
 
-Missing cells count as empty values. Empty rows belong to the
-empty-key group. Control characters in sheet names become underscores.
+Missing cells count as empty values. Empty rows belong to the empty-key
+group unless -E is set. Control characters in sheet names become underscores.
 Duplicate sheet names get numeric suffixes.
 
 The source sheet is kept and its formatting is copied. Use -U to omit headers
-from generated sheets. Merged cells and multi-row headers have limited support.
+from generated sheets. Formulas that may depend on removed rows link to the
+original calculation. Merged cells and multi-row headers have limited support.
 
 `,
 	Run: func(cmd *cobra.Command, args []string) {
@@ -140,41 +143,59 @@ from generated sheets. Merged cells and multi-row headers have limited support.
 			usedSheetNames[name] = struct{}{}
 		}
 		// Include explicit trailing empty records in both grouping and row removal.
-		rows, nFields, err := readSheetRows(xlsx, sheetName, inputInfo, rawValues)
+		metadata := xlsxSheetMetadata{formulas: make(map[int][]xlsxFormulaCell)}
+		rows, nFields, err := readSheetRows(xlsx, sheetName, inputInfo, rawValues, &metadata)
+		if err == nil && !rawValues {
+			err = formatXLSXISODates(xlsx, sheetName, rows, 0, metadata.dates)
+		}
 		if err != nil {
 			// checkError exits before the deferred close can remove spilled XML.
 			checkError(errors.Join(err, xlsx.Close()))
 		}
-		// Resolve against the worksheet width, including cells omitted from its header.
+		// Keep original row indexes for copying, including when -E skips the
+		// rows before the first nonempty header.
+		first := 0
+		if config.IgnoreEmptyRow {
+			for first < len(rows) && emptySplitXLSXRow(rows[first], metadata.formulas[first]) {
+				first++
+			}
+		}
 		header := make([]string, nFields)
-		if hasHeader && len(rows) > 0 {
-			headerValues := rows[0]
+		if hasHeader && first < len(rows) {
+			headerValues := rows[first]
 			if rawValues && len(selection.names) > 0 {
-				// Raw grouping still resolves named columns against their displayed headers.
+				// Raw grouping still resolves named columns against displayed headers.
 				sheetRows, err := xlsx.Rows(sheetName)
 				checkError(err)
-				if sheetRows.Next() {
-					headerValues, err = sheetRows.Columns()
+				for i := 0; i <= first && sheetRows.Next(); i++ {
+					if i == first {
+						headerValues, err = sheetRows.Columns()
+					}
 				}
 				closeErr := sheetRows.Close()
 				checkError(err)
 				checkError(closeErr)
+				checkError(formatXLSXISODates(xlsx, sheetName, [][]string{headerValues}, first, metadata.dates))
 			}
 			copy(header, headerValues)
 		}
 		var fields []int
-		if len(rows) > 0 {
+		if first < len(rows) {
 			fields = selection.resolve(header, fuzzyFields)
 		}
 		// Sheet labels and grouping retain the original physical column order.
 		sort.Ints(fields)
 		fields = UniqInts(fields)
-		if len(rows) > 0 && len(fields) == 0 {
+		if first < len(rows) && len(fields) == 0 {
 			checkError(fmt.Errorf("no fields matched in sheet: %s", sheetName))
 		}
 		items := make([]string, len(fields))
-		for rowIndex, record := range rows {
-			if rowIndex == 0 && hasHeader {
+		for rowIndex := first; rowIndex < len(rows); rowIndex++ {
+			record := rows[rowIndex]
+			if config.IgnoreEmptyRow && emptySplitXLSXRow(record, metadata.formulas[rowIndex]) {
+				continue
+			}
+			if rowIndex == first && hasHeader {
 				continue
 			}
 
@@ -192,7 +213,7 @@ from generated sheets. Merged cells and multi-row headers have limited support.
 			if _, ok := groupRows[key]; !ok {
 				keysList = append(keysList, key)
 				if hasHeader && !config.NoOutHeader {
-					groupRows[key] = append(groupRows[key], 0)
+					groupRows[key] = append(groupRows[key], first)
 				}
 				label := strings.Join(items, "-")
 				if ignoreCase {
@@ -220,6 +241,12 @@ from generated sheets. Merged cells and multi-row headers have limited support.
 				checkError(err)
 			}
 		}
+		if !plain && len(keysList) > 0 {
+			// CopySheet expects a view even though a worksheet may omit it.
+			_, err := xlsx.GetSheetView(sheetName, 0)
+			checkError(err)
+		}
+		var links []splitXLSXFormulaLink
 		for _, key := range keysList {
 			name := keySheetNames[key]
 			to, err := xlsx.NewSheet(name)
@@ -230,6 +257,10 @@ from generated sheets. Merged cells and multi-row headers have limited support.
 				continue
 			}
 			checkError(xlsx.CopySheet(from, to))
+			if len(indices) != len(rows) {
+				links, err = prepareSplitXLSXFormulaLinks(xlsx, sheetName, name, indices, metadata.formulas, links)
+				checkError(err)
+			}
 			for i := len(rows) - 1; i >= 0; i-- {
 				if len(indices) > 0 && indices[len(indices)-1] == i {
 					indices = indices[:len(indices)-1]
@@ -237,6 +268,9 @@ from generated sheets. Merged cells and multi-row headers have limited support.
 				}
 				checkError(xlsx.RemoveRow(name, i+1))
 			}
+		}
+		for _, link := range links {
+			checkError(xlsx.SetCellFormula(link.sheet, link.cell, link.formula))
 		}
 		if config.Verbose {
 			log.Infof("Sheet %s is split into %d sheets", sheetName, len(keysList))
@@ -250,6 +284,81 @@ from generated sheets. Merged cells and multi-row headers have limited support.
 		checkError(checkCommandOutputFiles(cmd, files, config.OutFile))
 		checkError(saveWorkbook(xlsx, config.OutFile))
 	},
+}
+
+func emptySplitXLSXRow(values []string, formulas []xlsxFormulaCell) bool {
+	// A formula without a cached result still makes the row nonempty.
+	return len(formulas) == 0 && !slices.ContainsFunc(values, func(value string) bool { return value != "" })
+}
+
+// Keep formulas with missing dependencies linked to the original calculation.
+// Install the links after all row deletions so Excelize never rewrites them.
+type splitXLSXFormulaLink struct {
+	sheet, cell, formula string
+}
+
+func prepareSplitXLSXFormulaLinks(book *excelize.File, source, target string, rows []int, formulas map[int][]xlsxFormulaCell, links []splitXLSXFormulaLink) ([]splitXLSXFormulaLink, error) {
+	if len(formulas) == 0 {
+		return links, nil
+	}
+	qualified := "'" + strings.ReplaceAll(source, "'", "''") + "'!"
+	for targetRow, row := range rows {
+		for _, formula := range formulas[row] {
+			if (formula.kind == "" || formula.kind == "normal") && splitXLSXFormulaKeepsReferences(formula.value, rows) {
+				continue
+			}
+			from, err := excelize.CoordinatesToCellName(formula.col, row+1)
+			if err != nil {
+				return nil, err
+			}
+			to, err := excelize.CoordinatesToCellName(formula.col, targetRow+1)
+			if err != nil {
+				return nil, err
+			}
+			if err := book.SetCellFormula(target, from, ""); err != nil {
+				return nil, err
+			}
+			links = append(links, splitXLSXFormulaLink{target, to, qualified + from})
+		}
+	}
+	return links, nil
+}
+
+func splitXLSXFormulaKeepsReferences(formula string, rows []int) bool {
+	parser := efp.ExcelParser()
+	tokens := parser.Parse(formula)
+	for _, token := range tokens {
+		switch token.TType {
+		case efp.TokenTypeUnknown:
+			return false
+		case efp.TokenTypeFunction:
+			name := strings.ToUpper(token.TValue)
+			name = name[strings.LastIndexByte(name, '.')+1:]
+			switch name {
+			case "INDIRECT", "OFFSET", "CELL", "ROW", "SHEET", "SHEETS", "FORMULATEXT":
+				return false
+			}
+		case efp.TokenTypeOperand:
+			if token.TSubType != efp.TokenSubTypeRange || strings.Contains(token.TValue, "!") {
+				continue
+			}
+			left, right, rangeRef := strings.Cut(token.TValue, ":")
+			if !rangeRef {
+				right = left
+			}
+			_, a, errA := excelize.CellNameToCoordinates(strings.ReplaceAll(left, "$", ""))
+			_, b, errB := excelize.CellNameToCoordinates(strings.ReplaceAll(right, "$", ""))
+			if errA != nil || errB != nil {
+				return false // Whole rows, columns, defined names and structured references.
+			}
+			start, end := min(a, b)-1, max(a, b)-1
+			i, found := slices.BinarySearch(rows, start)
+			if !found || i+end-start >= len(rows) || rows[i+end-start] != end {
+				return false
+			}
+		}
+	}
+	return len(tokens) > 0
 }
 
 func uniqueSheetName(label string, used map[string]struct{}) string {

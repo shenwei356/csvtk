@@ -11,6 +11,7 @@ import (
 	"path"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/xuri/excelize/v2"
 )
@@ -18,6 +19,22 @@ import (
 type xlsxDateCell struct {
 	row, col int // Zero-based indexes into the raw CSV data.
 	style    int
+}
+
+// Capture only the cell metadata that cannot be recovered from row values.
+type xlsxSheetMetadata struct {
+	dates    []xlsxISODateCell
+	formulas map[int][]xlsxFormulaCell // keyed by zero-based worksheet row
+}
+
+type xlsxISODateCell struct {
+	row, col int
+	value    string
+}
+
+type xlsxFormulaCell struct {
+	col         int
+	value, kind string
 }
 
 // scanXLSXDateCells reads style IDs in worksheet order without materializing
@@ -141,7 +158,7 @@ func scanXLSXPart(book *excelize.File, inputInfo os.FileInfo, name string, scan 
 
 // Excelize's row iterator can suppress XML errors and invalid shared string
 // indices. Validate the original parts before interpreting any rows.
-func validateWorksheetIntegrity(book *excelize.File, sheet string, inputInfo os.FileInfo) error {
+func validateWorksheetIntegrity(book *excelize.File, sheet string, inputInfo os.FileInfo, metadata *xlsxSheetMetadata) error {
 	part, err := xlsxWorksheetPart(book, sheet)
 	if err != nil {
 		return err
@@ -155,7 +172,7 @@ func validateWorksheetIntegrity(book *excelize.File, sheet string, inputInfo os.
 		return count, err
 	}
 	return scanXLSXPart(book, inputInfo, part, func(r io.Reader) error {
-		return checkSheetXMLIntegrity(r, readSharedStringCount)
+		return checkSheetXMLIntegrity(r, readSharedStringCount, metadata)
 	})
 }
 
@@ -194,10 +211,12 @@ func countXLSXSharedStrings(r io.Reader) (int, error) {
 	}
 }
 
-func checkSheetXMLIntegrity(r io.Reader, readSharedStringCount func() (int, error)) error {
+func checkSheetXMLIntegrity(r io.Reader, readSharedStringCount func() (int, error), metadata *xlsxSheetMetadata) error {
 	d := xml.NewDecoder(r)
-	rootSeen, inData, cellShared := false, false, false
+	rootSeen, inData := false, false
+	var cellType string
 	depth, sst := 0, -1
+	row, col := 0, 0
 	for {
 		token, err := d.Token()
 		if err == io.EOF && rootSeen {
@@ -217,22 +236,59 @@ func checkSheetXMLIntegrity(r io.Reader, readSharedStringCount func() (int, erro
 				rootSeen = true
 			case depth == 2:
 				inData = token.Name.Local == "sheetData"
-			case depth == 4 && inData:
-				cellShared = false
-				if token.Name.Local == "c" {
+			case depth == 3 && inData && token.Name.Local == "row":
+				row++
+				col = 0
+				if metadata != nil {
 					for _, attr := range token.Attr {
-						if attr.Name.Local == "t" && attr.Value == "s" {
-							cellShared = true
-							break
+						if attr.Name.Local == "r" {
+							if r, err := strconv.Atoi(attr.Value); err == nil && r > 0 {
+								row = r
+							}
 						}
 					}
 				}
-			case depth == 5 && inData && cellShared && token.Name.Local == "v":
+			case depth == 4 && inData:
+				cellType = ""
+				if token.Name.Local != "c" {
+					continue
+				}
+				col++
+				for _, attr := range token.Attr {
+					switch attr.Name.Local {
+					case "t":
+						cellType = attr.Value
+					case "r":
+						if metadata != nil {
+							if c, _, err := excelize.CellNameToCoordinates(attr.Value); err == nil && c > 0 {
+								col = c
+							}
+						}
+					}
+				}
+			case depth == 5 && inData && token.Name.Local == "f" && metadata != nil && metadata.formulas != nil:
+				var formula xlsxFormulaCell
+				for _, attr := range token.Attr {
+					if attr.Name.Local == "t" {
+						formula.kind = attr.Value
+					}
+				}
+				if err := d.DecodeElement(&formula.value, &token); err != nil {
+					return fmt.Errorf("worksheet XML: %w", err)
+				}
+				depth--
+				formula.col = col
+				metadata.formulas[row-1] = append(metadata.formulas[row-1], formula)
+			case depth == 5 && inData && token.Name.Local == "v" && (cellType == "s" || (cellType == "d" && metadata != nil)):
 				var value string
 				if err := d.DecodeElement(&value, &token); err != nil {
 					return fmt.Errorf("worksheet XML: %w", err)
 				}
 				depth-- // DecodeElement consumed the closing tag.
+				if cellType == "d" {
+					metadata.dates = append(metadata.dates, xlsxISODateCell{row: row - 1, col: col - 1, value: value})
+					continue
+				}
 				if value == "" {
 					continue // An empty cell has no shared string reference.
 				}
@@ -329,4 +385,78 @@ func readXLSXDateCellStyles(reader io.Reader, dateStyles map[int]xlsxDateFormat)
 			cells = append(cells, xlsxDateCell{row: row - 1, col: col - 1, style: style})
 		}
 	}
+}
+
+// ISO cells store calendar components directly. Render them in the workbook's
+// date system so both ISO and serial dates use the same number format.
+func formatXLSXISODates(book *excelize.File, sheet string, rows [][]string, firstRow int, dates []xlsxISODateCell) error {
+	if len(dates) == 0 || len(rows) == 0 {
+		return nil
+	}
+	styles := xlsxDateStyles(book)
+	if len(styles) == 0 {
+		return nil
+	}
+	renderer, err := newXLSXDateRenderer(book)
+	if err != nil {
+		return err
+	}
+	defer renderer.book.Close()
+	for _, date := range dates {
+		row := date.row - firstRow
+		if row < 0 || row >= len(rows) || date.col < 0 || date.col >= len(rows[row]) {
+			continue
+		}
+		cell, err := excelize.CoordinatesToCellName(date.col+1, date.row+1)
+		if err != nil {
+			return err
+		}
+		style, err := book.GetCellStyle(sheet, cell)
+		if err != nil {
+			return err
+		}
+		format, ok := styles[style]
+		if !ok {
+			continue
+		}
+		serial, ok := xlsxISOSerial(strings.TrimSpace(date.value), renderer.date1904)
+		if !ok {
+			continue
+		}
+		numberFormat := format.numberFormat(serial)
+		if numberFormat == (xlsxNumberFormat{}) {
+			continue
+		}
+		value := strconv.FormatFloat(serial, 'f', -1, 64)
+		rows[row][date.col], err = renderer.render(numberFormat, value)
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func xlsxISOSerial(value string, date1904 bool) (float64, bool) {
+	// Store a time-only cell as a fraction of a day.
+	if t, err := time.Parse("15:04:05", value); err == nil {
+		return float64(t.Hour()*3600+t.Minute()*60+t.Second())/86400 + float64(t.Nanosecond())/86400e9, true
+	}
+	for _, layout := range []string{time.RFC3339Nano, "2006-01-02T15:04:05", time.DateOnly} {
+		t, err := time.Parse(layout, value)
+		if err != nil {
+			continue
+		}
+		epoch := time.Date(1899, 12, 31, 0, 0, 0, 0, time.UTC)
+		if date1904 {
+			epoch = time.Date(1904, 1, 1, 0, 0, 0, 0, time.UTC)
+		}
+		// Excel displays wall-clock components, without a stored timezone.
+		_, offset := t.Zone()
+		serial := float64(t.Unix()+int64(offset)-epoch.Unix())/86400 + float64(t.Nanosecond())/86400e9
+		if !date1904 && serial >= 60 {
+			serial++ // Excel assigns serial 60 to the fictitious 1900-02-29.
+		}
+		return serial, serial >= 0
+	}
+	return 0, false
 }

@@ -4992,12 +4992,13 @@ Rows are grouped by their displayed values. For example, 1.11 and 1.12
 go into the same sheet if Excel displays both as 1.1. Use --raw to group
 them separately by their stored values.
 
-Missing cells count as empty values. Empty rows belong to the
-empty-key group. Control characters in sheet names become underscores.
+Missing cells count as empty values. Empty rows belong to the empty-key
+group unless -E is set. Control characters in sheet names become underscores.
 Duplicate sheet names get numeric suffixes.
 
 The source sheet is kept and its formatting is copied. Use -U to omit headers
-from generated sheets. Merged cells and multi-row headers have limited support.
+from generated sheets. Formulas that may depend on removed rows link to the
+original calculation. Merged cells and multi-row headers have limited support.
 
 Usage:
   csvtk splitxlsx [flags]

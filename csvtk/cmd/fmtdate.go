@@ -152,13 +152,20 @@ Placeholders:
 
 				for _, f = range record.Fields {
 					value := record.All[f-1]
-					t, err := dateparse.ParseIn(value, loc)
+					parseValue := value
+					t, err := dateparse.ParseIn(parseValue, loc)
+					// Go's MST layout can consume GMT+0000 as one zone name,
+					// leaving no input for the numeric offset in dateparse's layout.
+					if err != nil && (strings.HasSuffix(value, " GMT+0000") || strings.HasSuffix(value, " GMT-0000")) {
+						parseValue = value[:len(value)-len("GMT+0000")] + "+0000"
+						t, err = dateparse.ParseIn(parseValue, loc)
+					}
 					if err != nil {
 						if !keepUnparsed {
 							record.All[f-1] = ""
 						}
 					} else {
-						if timezone != "" && t.Location() != loc && fmtdateHasKnownOffset(t, value) {
+						if timezone != "" && t.Location() != loc && fmtdateHasKnownOffset(t, parseValue) {
 							t = t.In(loc)
 						}
 						record.All[f-1] = fmtdate.Format(outfmt, t)

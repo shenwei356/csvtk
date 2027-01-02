@@ -114,9 +114,16 @@ cell, trailing empty rows and columns are preserved. Use -E to skip empty rows.
 			}
 		}
 
-		rows, nColsMax, err := readSheetRows(xlsx, sheetName, inputInfo, true)
+		var metadata *xlsxSheetMetadata
+		if !raw {
+			metadata = &xlsxSheetMetadata{}
+		}
+		rows, nColsMax, err := readSheetRows(xlsx, sheetName, inputInfo, true, metadata)
 		if err == nil && !raw {
 			err = formatXLSXDates(xlsx, sheetName, inputInfo, rows)
+			if err == nil {
+				err = formatXLSXISODates(xlsx, sheetName, rows, 0, metadata.dates)
+			}
 		}
 		closeErr := xlsx.Close()
 		checkError(err)
@@ -166,9 +173,8 @@ cell, trailing empty rows and columns are preserved. Use -E to skip empty rows.
 	},
 }
 
-// formatXLSXDates applies the number format only to numeric date and time cells.
-// Ordinary numbers keep their stored precision, regardless of display rounding.
-func formatXLSXDates(book *excelize.File, sheet string, inputInfo os.FileInfo, rows [][]string) error {
+// xlsxDateStyles resolves effective date formats before reading cell styles.
+func xlsxDateStyles(book *excelize.File) map[int]xlsxDateFormat {
 	// Inspect workbook styles first so ordinary spreadsheets can keep using
 	// the row reader without loading the worksheet for cell-by-cell access.
 	if book.Styles == nil || book.Styles.CellXfs == nil {
@@ -206,6 +212,12 @@ func formatXLSXDates(book *excelize.File, sheet string, inputInfo os.FileInfo, r
 			dateStyles[styleID] = format
 		}
 	}
+	return dateStyles
+}
+
+// formatXLSXDates formats serial dates while leaving ordinary numbers raw.
+func formatXLSXDates(book *excelize.File, sheet string, inputInfo os.FileInfo, rows [][]string) error {
+	dateStyles := xlsxDateStyles(book)
 	if len(dateStyles) == 0 {
 		return nil
 	}
@@ -441,8 +453,9 @@ func (section xlsxFormatSection) matches(number float64) bool {
 // xlsxDateRenderer lets Excelize render a selected number format on its own.
 // The original workbook is left untouched and styles are reused across cells.
 type xlsxDateRenderer struct {
-	book   *excelize.File
-	styles map[xlsxNumberFormat]int
+	book     *excelize.File
+	styles   map[xlsxNumberFormat]int
+	date1904 bool
 }
 
 func newXLSXDateRenderer(source *excelize.File) (*xlsxDateRenderer, error) {
@@ -455,7 +468,7 @@ func newXLSXDateRenderer(source *excelize.File) (*xlsxDateRenderer, error) {
 		book.Close()
 		return nil, err
 	}
-	return &xlsxDateRenderer{book: book, styles: make(map[xlsxNumberFormat]int)}, nil
+	return &xlsxDateRenderer{book: book, styles: make(map[xlsxNumberFormat]int), date1904: props.Date1904 != nil && *props.Date1904}, nil
 }
 
 // render formats the original serial in the reusable cell.
@@ -494,8 +507,8 @@ func init() {
 
 // readSheetRows keeps explicit trailing empty strings that GetRows trims.
 // A worksheet dimension alone can include formatting far beyond the data.
-func readSheetRows(book *excelize.File, sheet string, inputInfo os.FileInfo, raw bool) ([][]string, int, error) {
-	if err := validateWorksheetIntegrity(book, sheet, inputInfo); err != nil {
+func readSheetRows(book *excelize.File, sheet string, inputInfo os.FileInfo, raw bool, metadata *xlsxSheetMetadata) ([][]string, int, error) {
+	if err := validateWorksheetIntegrity(book, sheet, inputInfo, metadata); err != nil {
 		return nil, 0, err
 	}
 	it, err := book.Rows(sheet)

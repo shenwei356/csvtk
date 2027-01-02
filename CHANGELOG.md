@@ -122,6 +122,7 @@
         - support named time zones on Windows without a Go installation. Contributed by @youssef061204. [#404](https://github.com/shenwei356/csvtk/pull/404)
     - `csvtk fmtdate`:
         - convert timestamps with known offsets to `-z/--time-zone`. Keep local clock times for unknown zone abbreviations. Contributed by @baimocn. [#405](https://github.com/shenwei356/csvtk/pull/405)
+        - parse timestamps with explicit zero offsets written as `GMT+0000` or `GMT-0000`.
     - `csvtk corr`:
         - fix incorrect Pearson correlations for very large or small values.
     - `csvtk corr/watch`:
@@ -151,6 +152,7 @@
     - `csvtk xlsx2csv/splitxlsx`:
         - **number sheets from 1 in workbook order**, defaulting to the first. Numeric selections may change after sheet deletion or reordering. Contributed by @jusbenny0. [#382](https://github.com/shenwei356/csvtk/pull/382)
         - reject truncated worksheets and invalid shared string references, including in large workbooks, before replacing an output file.
+        - apply Excel date and time formats to ISO date cells as well as serial dates.
     - `csvtk xlsx2csv`:
         - **restore Excel date and time formatting** with lower memory use. Use `--raw` to export serial numbers.
         - preserve numeric precision with overridden or mixed date and number formats.
@@ -159,6 +161,9 @@
     - `csvtk splitxlsx`:
         - add `--raw` to group by stored values instead of displayed values.
         - put explicit trailing empty rows only in the empty-key group.
+        - honor `-E` by skipping entirely empty rows when grouping.
+        - keep formulas that depend on removed rows linked to the original calculation.
+        - handle worksheets without optional view settings.
         - split plain worksheets faster by copying only the rows in each group.
         - keep worksheet names unique when different grouping values contain control characters.
     - `csvtk version`:

@@ -399,3 +399,81 @@ func TestSplitXLSXControlNames(t *testing.T) {
 		}
 	}
 }
+
+func TestSplitXLSXCrossGroupFormulas(t *testing.T) {
+	const source = "Source table"
+	input := filepath.Join(t.TempDir(), "input.xlsx")
+	f := excelize.NewFile()
+	defer f.Close()
+	if err := f.SetSheetName("Sheet1", source); err != nil {
+		t.Fatal(err)
+	}
+	for i, row := range [][]any{
+		{"group", "n", "calculation"},
+		{"A", 1, nil},
+		{"B", 2, nil},
+		{"A", 3, nil},
+	} {
+		cell, err := excelize.CoordinatesToCellName(1, i+1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := f.SetSheetRow(source, cell, &row); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for cell, formula := range map[string]string{
+		"C2": "B3*2",
+		"C3": "SUM(B2:B4)",
+		"C4": "B4*2",
+		"D4": "ROW()",
+	} {
+		if err := f.SetCellFormula(source, cell, formula); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := f.SaveAs(input); err != nil {
+		t.Fatal(err)
+	}
+	output := filepath.Join(t.TempDir(), "split.xlsx")
+	runAccuracyCLI(t, "splitxlsx", input, "-o", output)
+	got, err := excelize.OpenFile(output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer got.Close()
+	for _, test := range []struct{ sheet, cell, formula, value string }{
+		{source, "C2", "B3*2", "4"},
+		{"A", "C2", "'Source table'!C2", "4"},
+		{"A", "C3", "B3*2", "6"},
+		{"A", "D3", "'Source table'!D4", "4"},
+		{"B", "C2", "'Source table'!C3", "6"},
+	} {
+		formula, err := got.GetCellFormula(test.sheet, test.cell)
+		if err != nil || formula != test.formula {
+			t.Errorf("%s!%s formula: got %q, want %q, err %v", test.sheet, test.cell, formula, test.formula, err)
+		}
+		value, err := got.CalcCellValue(test.sheet, test.cell)
+		if err != nil || value != test.value {
+			t.Errorf("%s!%s value: got %q, want %q, err %v", test.sheet, test.cell, value, test.value, err)
+		}
+	}
+}
+
+func TestSplitXLSXIgnoreEmptyRows(t *testing.T) {
+	csv := writeAccuracyInput(t, "input.csv", ",\ngroup,value\nA,1\n,\n,2\nB,3\n,\n")
+	input, output := filepath.Join(t.TempDir(), "input.xlsx"), filepath.Join(t.TempDir(), "split.xlsx")
+	runAccuracyCLI(t, "csv2xlsx", csv, "-o", input)
+	runAccuracyCLI(t, "splitxlsx", "-E", "-f", "group", input, "-o", output)
+	for _, test := range []struct{ sheet, want string }{
+		{"A", "group,value\nA,1\n"},
+		{"B", "group,value\nB,3\n"},
+		{"NA", "group,value\n,2\n"},
+		{"Sheet1", ",\ngroup,value\nA,1\n,\n,2\nB,3\n,\n"},
+	} {
+		got, _ := runAccuracyCLI(t, "xlsx2csv", "-n", test.sheet, output)
+		if got != test.want {
+			t.Errorf("%s: got %q, want %q", test.sheet, got, test.want)
+		}
+	}
+}
