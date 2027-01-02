@@ -609,3 +609,101 @@ func writeSplitXLSXFixture(t *testing.T, book *excelize.File, worksheet string) 
 	}
 	return input
 }
+
+func TestSplitXLSXBareInlineEmptyString(t *testing.T) {
+	book := excelize.NewFile()
+	defer book.Close()
+	input := writeSplitXLSXFixture(t, book, `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>
+<row r="1"><c r="A1" t="inlineStr"><is><t>group</t></is></c><c r="B1" t="inlineStr"><is><t>value</t></is></c></row>
+<row r="2"><c r="A2" t="inlineStr"><is><t>A</t></is></c><c r="B2"><v>1</v></c></row>
+<row r="4"><c r="C4" t="inlineStr"></c></row>
+</sheetData></worksheet>`)
+	for _, flags := range [][]string{nil, {"--raw"}} {
+		got, _ := runAccuracyCLI(t, append([]string{"xlsx2csv", input}, flags...)...)
+		if got != "group,value,\nA,1,\n,,\n,,\n" {
+			t.Errorf("conversion %v: got %q", flags, got)
+		}
+		output := filepath.Join(t.TempDir(), "split.xlsx")
+		runAccuracyCLI(t, append([]string{"splitxlsx", "-o", output, input}, flags...)...)
+		got, _ = runAccuracyCLI(t, "xlsx2csv", "-n", "NA", output)
+		if got != "group,value,\n,,\n,,\n" {
+			t.Errorf("empty group %v: got %q", flags, got)
+		}
+	}
+}
+
+func TestSplitXLSXSheetPositionFormulaInSingleGroup(t *testing.T) {
+	book := excelize.NewFile()
+	defer book.Close()
+	input := writeSplitXLSXFixture(t, book, `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>
+<row r="1"><c r="A1" t="inlineStr"><is><t>group</t></is></c><c r="B1" t="inlineStr"><is><t>position</t></is></c></row>
+<row r="2"><c r="A2" t="inlineStr"><is><t>A</t></is></c><c r="B2"><f>SHEET()</f><v>1</v></c></row>
+</sheetData></worksheet>`)
+	output := filepath.Join(t.TempDir(), "split.xlsx")
+	runAccuracyCLI(t, "splitxlsx", "-o", output, input)
+	result, err := excelize.OpenFile(output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer result.Close()
+	if got, err := result.CalcCellValue("A", "B2"); got != "1" || err != nil {
+		t.Fatalf("recalculated value: %q, %v", got, err)
+	}
+}
+
+func TestSplitXLSXMovesNotesWithRows(t *testing.T) {
+	book := excelize.NewFile()
+	defer book.Close()
+	for _, row := range []struct{ cell, group string }{{"A1", "group"}, {"A2", "A"}, {"A3", "B"}} {
+		if err := book.SetCellStr("Sheet1", row.cell, row.group); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := book.SetCellInt("Sheet1", "B3", 20); err != nil {
+		t.Fatal(err)
+	}
+	if err := book.AddComment("Sheet1", excelize.Comment{Cell: "B3", Author: "Author", Paragraph: []excelize.RichTextRun{{Text: "Note", Font: &excelize.Font{Bold: true}}}}); err != nil {
+		t.Fatal(err)
+	}
+	const link = "https://example.org/"
+	if err := book.SetCellHyperLink("Sheet1", "B3", link, "External"); err != nil {
+		t.Fatal(err)
+	}
+	input, output := filepath.Join(t.TempDir(), "input.xlsx"), filepath.Join(t.TempDir(), "out.xlsx")
+	if err := book.SaveAs(input); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		flags []string
+		cell  string
+	}{{nil, "B2"}, {[]string{"-U"}, "B1"}} {
+		runAccuracyCLI(t, append([]string{"splitxlsx", "-o", output, input}, tc.flags...)...)
+		result, err := excelize.OpenFile(output)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for sheet, want := range map[string]string{"Sheet1": "B3", "A": "", "B": tc.cell} {
+			notes, err := result.GetComments(sheet)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want == "" {
+				if len(notes) != 0 {
+					t.Errorf("sheet %s has unexpected notes: %v", sheet, notes)
+				}
+				continue
+			}
+			if len(notes) != 1 || notes[0].Cell != want || notes[0].Author != "Author" ||
+				len(notes[0].Paragraph) != 1 || notes[0].Paragraph[0].Text != "Note" ||
+				notes[0].Paragraph[0].Font == nil || !notes[0].Paragraph[0].Font.Bold {
+				t.Errorf("sheet %s: got notes %v, want one at %s", sheet, notes, want)
+			}
+			if ok, got, err := result.GetCellHyperLink(sheet, want); !ok || got != link || err != nil {
+				t.Errorf("sheet %s cell %s hyperlink: %v, %q, %v", sheet, want, ok, got, err)
+			}
+		}
+		if err := result.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

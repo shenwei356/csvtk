@@ -4996,9 +4996,10 @@ Missing cells count as empty values. Empty rows belong to the empty-key
 group unless -E is set. Control characters in sheet names become underscores.
 Duplicate sheet names get numeric suffixes.
 
-The source sheet is kept and its formatting is copied. Use -U to omit headers
-from generated sheets. Formulas that may depend on removed rows link to the
-original calculation. Merged cells and multi-row headers have limited support.
+The source sheet is kept and its formatting is copied. Notes move with their
+cells. Use -U to omit headers from generated sheets. Formulas may link to the
+original calculation when they depend on removed rows or the source sheet.
+Merged cells and multi-row headers have limited support.
 
 Usage:
   csvtk splitxlsx [flags]

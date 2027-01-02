@@ -127,3 +127,14 @@ func TestCSVCommentRoundTrip(t *testing.T) {
 		}
 	}
 }
+
+func TestCSVLiteralBOMRoundTrip(t *testing.T) {
+	input := writeAccuracyInput(t, "input.csv", "id,\uFEFFname\n1,\uFEFFalice\n")
+	out, _ := runAccuracyCLI(t, "cut", "-f", "2", input)
+	reread := writeAccuracyInput(t, "out.csv", out)
+	got, _ := runAccuracyCLI(t, "cut", "-f", "1", reread)
+	want := [][]string{{"\uFEFFname"}, {"\uFEFFalice"}}
+	if records := parseAccuracyCSV(t, got); !reflect.DeepEqual(records, want) {
+		t.Fatalf("round trip: got %q, want %q", records, want)
+	}
+}

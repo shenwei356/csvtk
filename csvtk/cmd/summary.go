@@ -464,11 +464,11 @@ func (c *summaryColumn) result(op string, keepOrder bool, format, decimal, sep s
 		if c.countn == 0 {
 			return "NaN"
 		}
-		total := c.total.sum + c.total.correction
+		divisor := 1
 		if op == "mean" {
-			total /= float64(c.countn)
+			divisor = c.countn
 		}
-		return fmt.Sprintf(format, math.Ldexp(total, c.total.shift))
+		return fmt.Sprintf(format, c.total.value(divisor))
 	case "prod":
 		if c.countn == 0 {
 			return fmt.Sprintf(format, 1.0)
@@ -692,24 +692,26 @@ func newSummaryExtreme(value float64, text string, position int) summaryExtreme 
 	return e
 }
 
-// summaryTotal keeps the Neumaier correction in the same power-of-two
-// units as the running sum. Restore the scale after division for means.
+// summaryTotal uses compensated summation until an intermediate sum overflows.
 type summaryTotal struct {
 	sum, correction float64
-	shift           int
+	wide            *big.Float
 }
 
 func (t *summaryTotal) add(x float64) {
-	if t.shift != 0 {
-		x = math.Ldexp(x, -t.shift)
+	if t.wide != nil {
+		var term big.Float
+		t.wide.Add(t.wide, term.SetFloat64(x))
+		return
 	}
 	sum := t.sum + x
 	if math.IsInf(sum, 0) {
-		t.sum *= 0.5
-		t.correction *= 0.5
-		x *= 0.5
-		t.shift++
-		sum = t.sum + x
+		// Cover bits from the smallest subnormal through the largest sum of
+		// up to MaxInt finite float64 values. Scaling would discard small terms.
+		t.wide = new(big.Float).SetPrec(1074 + 1024 + 63).SetFloat64(t.sum)
+		t.add(t.correction)
+		t.add(x)
+		return
 	}
 	if math.Abs(t.sum) >= math.Abs(x) {
 		t.correction += (t.sum - sum) + x
@@ -717,4 +719,13 @@ func (t *summaryTotal) add(x float64) {
 		t.correction += (x - sum) + t.sum
 	}
 	t.sum = sum
+}
+
+func (t *summaryTotal) value(divisor int) float64 {
+	if t.wide == nil {
+		return (t.sum + t.correction) / float64(divisor)
+	}
+	var quotient, denominator big.Float
+	value, _ := quotient.Quo(t.wide, denominator.SetInt64(int64(divisor))).Float64()
+	return value
 }

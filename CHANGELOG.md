@@ -6,6 +6,7 @@
         - **only `*` is a wildcard with `-F/--fuzzy-fields`**. It also matches line breaks. Replace patterns like `-f "sample[12]"` with `-f sample1,sample2`. Contributed by @baimocn. [#395](https://github.com/shenwei356/csvtk/pull/395)
         - accept single **Unicode** characters for **delimiters** (`-d`, `-D`) and comment markers (`-C`). Contributed by @monlex13. [#396](https://github.com/shenwei356/csvtk/pull/396)
         - quote records starting with the comment marker so csvtk reads them back as data.
+        - preserve a literal U+FEFF at the start of the first field when piping CSV through another command.
         - give `-T/--out-tabs` precedence over `-D/--out-delimiter`.
         - warn consistently when column names override `-H/--no-header-row`.
         - report out-of-range starts in open column ranges and selections that match no columns.
@@ -134,7 +135,7 @@
     - `csvtk summary`:
         - fix Shannon entropy for unnormalized counts and proportions, including overflowing totals. Contributed by @Claniel. [#381](https://github.com/shenwei356/csvtk/pull/381)
         - sort `uniq` and `unique` results lexicographically and warn if list values contain the separator. Contributed by @irvanmhndra. [#390](https://github.com/shenwei356/csvtk/pull/390)
-        - improve numeric accuracy for sums, means, products, variance and standard deviation, and make results independent of the order of quantile operations.
+        - improve numeric accuracy for sums, means, products, variance and standard deviation, and make results independent of the order of quantile operations. Keep tiny terms when large values overflow an intermediate sum and then cancel.
         - avoid scientific notation for `argmin` and `argmax` positions while honoring `-w`. Contributed by @Th4phat. [#181](https://github.com/shenwei356/csvtk/issues/181), [#399](https://github.com/shenwei356/csvtk/pull/399)
         - reduce memory use for counts, extrema, first and last values, sums, means, products, and distinct counts.
     - `csvtk round`:
@@ -153,7 +154,7 @@
         - **number sheets from 1 in workbook order**, defaulting to the first. Numeric selections may change after sheet deletion or reordering. Contributed by @jusbenny0. [#382](https://github.com/shenwei356/csvtk/pull/382)
         - reject truncated worksheets and invalid shared string references, including in large workbooks, before replacing an output file.
         - apply Excel date and time formats to ISO date cells as well as serial dates.
-        - retain trailing empty rows and columns marked by explicit empty strings, including in sparse sheets.
+        - retain trailing empty rows and columns marked by explicit empty strings, including sparse sheets and empty inline strings written by openpyxl.
     - `csvtk xlsx2csv`:
         - **restore Excel date and time formatting** with lower memory use. Use `--raw` to export serial numbers.
         - preserve numeric precision with overridden or mixed date and number formats.
@@ -162,11 +163,14 @@
         - add `--raw` to group by stored values instead of displayed values.
         - put explicit trailing empty rows only in the empty-key group.
         - honor `-E` by skipping entirely empty rows when grouping.
-        - keep formulas that depend on removed rows linked to the original calculation, preserving cached value types and date formatting.
+        - keep formulas that depend on removed rows or the source sheet linked to the original calculation, preserving cached value types and date formatting.
+        - keep worksheet notes on their cells when rows move to a group, and omit notes from other groups.
         - remove temporary worksheet files when a split fails.
         - handle worksheets without optional view settings.
         - split plain worksheets faster by copying only the rows in each group.
         - keep worksheet names unique when different grouping values contain control characters.
+    - `csvtk genautocomplete`:
+        - preserve the existing completion script when writing its replacement fails.
     - `csvtk version`:
         - avoid false update alerts for newer builds and report failed checks or invalid release versions.
 - [csvtk v0.39.0](https://github.com/shenwei356/csvtk/releases/tag/v0.39.0)

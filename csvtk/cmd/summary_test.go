@@ -312,3 +312,12 @@ func TestSummaryScaledProduct(t *testing.T) {
 		t.Fatal(out)
 	}
 }
+
+func TestSummaryOverflowRetainsSubnormalRemainder(t *testing.T) {
+	input := writeAccuracyInput(t, "input.csv", "g,x\na,1e308\na,1e308\na,-1e308\na,-1e308\na,5e-324\nb,5e-324\nb,-1e308\nb,-1e308\nb,1e308\nb,1e308\n")
+	got, _ := runAccuracyCLI(t, "summary", "-U", "-g", "g", "-f", "x:sum", "-w", "17", input)
+	want := "a,4.94065645841246544e-324\nb,4.94065645841246544e-324\n"
+	if got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}

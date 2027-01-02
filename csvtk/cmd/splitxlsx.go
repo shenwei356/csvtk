@@ -54,9 +54,10 @@ Missing cells count as empty values. Empty rows belong to the empty-key
 group unless -E is set. Control characters in sheet names become underscores.
 Duplicate sheet names get numeric suffixes.
 
-The source sheet is kept and its formatting is copied. Use -U to omit headers
-from generated sheets. Formulas that may depend on removed rows link to the
-original calculation. Merged cells and multi-row headers have limited support.
+The source sheet is kept and its formatting is copied. Notes move with their
+cells. Use -U to omit headers from generated sheets. Formulas may link to the
+original calculation when they depend on removed rows or the source sheet.
+Merged cells and multi-row headers have limited support.
 
 `,
 	Run: func(cmd *cobra.Command, args []string) {
@@ -259,9 +260,12 @@ original calculation. Merged cells and multi-row headers have limited support.
 				checkWorkbook(err)
 			}
 		}
+		var notes *splitXLSXNotes
 		if !plain && len(keysList) > 0 {
 			// CopySheet expects a view even though a worksheet may omit it.
 			_, err := xlsx.GetSheetView(sheetName, 0)
+			checkWorkbook(err)
+			notes, err = readSplitXLSXNotes(xlsx, sheetName, inputInfo)
 			checkWorkbook(err)
 		}
 		var links []splitXLSXFormulaLink
@@ -275,10 +279,11 @@ original calculation. Merged cells and multi-row headers have limited support.
 				continue
 			}
 			checkWorkbook(xlsx.CopySheet(from, to))
-			if len(indices) != len(rows) {
-				links, err = prepareSplitXLSXFormulaLinks(xlsx, sheetName, name, indices, metadata.formulas, links)
-				checkWorkbook(err)
+			if notes != nil {
+				checkWorkbook(notes.copyTo(xlsx, xlsx.WorkBook.Sheets.Sheet[to].SheetID, indices))
 			}
+			links, err = prepareSplitXLSXFormulaLinks(xlsx, sheetName, name, indices, len(indices) != len(rows), metadata.formulas, links)
+			checkWorkbook(err)
 			for i := len(rows) - 1; i >= 0; i-- {
 				if len(indices) > 0 && indices[len(indices)-1] == i {
 					indices = indices[:len(indices)-1]
@@ -321,14 +326,16 @@ type splitXLSXFormulaLink struct {
 	sheet, cell, formula, cellType string
 }
 
-func prepareSplitXLSXFormulaLinks(book *excelize.File, source, target string, rows []int, formulas map[int][]xlsxFormulaCell, links []splitXLSXFormulaLink) ([]splitXLSXFormulaLink, error) {
+func prepareSplitXLSXFormulaLinks(book *excelize.File, source, target string, rows []int, rowsRemoved bool, formulas map[int][]xlsxFormulaCell, links []splitXLSXFormulaLink) ([]splitXLSXFormulaLink, error) {
 	if len(formulas) == 0 {
 		return links, nil
 	}
 	qualified := "'" + strings.ReplaceAll(source, "'", "''") + "'!"
 	for targetRow, row := range rows {
 		for _, formula := range formulas[row] {
-			if (formula.kind == "" || formula.kind == "normal") && splitXLSXFormulaKeepsReferences(formula.value, rows) {
+			// Normal formulas may depend on the sheet identity even without row deletions.
+			normal := formula.kind == "" || formula.kind == "normal"
+			if normal && splitXLSXFormulaKeepsReferences(formula.value, rows) || !normal && !rowsRemoved {
 				continue
 			}
 			from, err := excelize.CoordinatesToCellName(formula.col, row+1)

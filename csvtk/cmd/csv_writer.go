@@ -110,9 +110,10 @@ func (w *csvOutputWriter) writeRecord(record []string, extra map[int]int) error 
 	var err error
 	// An unquoted record of one empty field is a blank line, which CSV readers skip.
 	quote := w.quoteAll || (len(record) == 1 && record[0] == "" && len(extra) == 0)
-	if !quote && w.comment != 0 && len(record) > 0 && record[0] != "" {
+	if !quote && len(record) > 0 && record[0] != "" {
 		first, _ := utf8.DecodeRuneInString(record[0])
-		quote = first == w.comment
+		// A literal BOM in an unquoted first field may be stripped on reread.
+		quote = first == w.comment || first == '\uFEFF'
 	}
 	if quote || len(extra) > 0 {
 		err = w.writeFields(record, quote, extra)

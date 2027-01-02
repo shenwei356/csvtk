@@ -321,3 +321,18 @@ func TestJoinQuotedKeySets(t *testing.T) {
 		}
 	}
 }
+
+func TestJoinOnlyDuplicatesWithRepeatedKeyNames(t *testing.T) {
+	left := writeAccuracyInput(t, "left.csv", "id,id,id-2,value\nA,B,reserved,3\n")
+	right := writeAccuracyInput(t, "right.csv", "a,b,value\nA,B,4\n")
+	for _, tc := range []struct{ flag, name string }{
+		{"-p", "right.csv-value"},
+		{"--suffix=x,y", "value-y"},
+	} {
+		got, _ := runAccuracyCLI(t, "join", "-f", "2,1;2,1", "-P", tc.flag, left, right)
+		want := "id,id-3,id-2,value," + tc.name + "\nA,B,reserved,3,4\n"
+		if got != want {
+			t.Errorf("%s: got %q, want %q", tc.flag, got, want)
+		}
+	}
+}

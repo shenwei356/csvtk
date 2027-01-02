@@ -21,7 +21,10 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
+	"io"
+	"os"
 
 	homedir "github.com/mitchellh/go-homedir"
 	"github.com/spf13/cobra"
@@ -63,21 +66,27 @@ fish:
 		outfile := getFlagString(cmd, "file")
 		shell := getFlagString(cmd, "shell")
 
-		var generate func(string) error
+		var generate func(io.Writer) error
 		switch shell {
 		case "bash":
-			generate = cmd.Root().GenBashCompletionFile
+			generate = cmd.Root().GenBashCompletion
 		case "zsh":
-			generate = cmd.Root().GenZshCompletionFile
+			generate = cmd.Root().GenZshCompletion
 		case "fish":
-			generate = func(path string) error { return cmd.Root().GenFishCompletionFile(path, true) }
+			generate = func(w io.Writer) error { return cmd.Root().GenFishCompletion(w, true) }
 		case "powershell":
-			generate = cmd.Root().GenPowerShellCompletionFile
+			generate = cmd.Root().GenPowerShellCompletion
 		default:
 			checkError(fmt.Errorf("unsupported shell: %s", shell))
 		}
+		if outfile == "-" {
+			outfile = "./-" // --file takes a filename, including a literal hyphen.
+		}
 		checkError(makeOutputParent(outfile, 0744))
-		checkError(generate(outfile))
+		out, err := os.Create(outputPath(outfile))
+		checkError(err)
+		checkError(errors.Join(generate(out), out.Close()))
+		checkError(outputFiles.CommitFile(outfile))
 
 		log.Infof("%s completion file for csvtk saved to %s", shell, outfile)
 	},

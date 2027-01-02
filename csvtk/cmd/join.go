@@ -414,12 +414,15 @@ func validateJoinKeyFields(fields []int) error {
 	return nil
 }
 
-// resolveJoinDuplicates preserves key names and the first occurrence of each
-// other name. Reserve even later originals before assigning generated names.
+// resolveJoinDuplicates prefers the first physical key column with each name.
+// Reserve even later originals before assigning generated names.
 func resolveJoinDuplicates(raw, decorated []string, keys []int) {
 	owners := make(map[string]int, len(raw))
 	for _, field := range keys {
-		owners[raw[field-1]] = field - 1
+		i := field - 1
+		if previous, exists := owners[raw[i]]; !exists || i < previous {
+			owners[raw[i]] = i
+		}
 	}
 	for i, name := range raw {
 		if _, exists := owners[name]; !exists {
@@ -428,7 +431,7 @@ func resolveJoinDuplicates(raw, decorated []string, keys []int) {
 	}
 	next := make(map[string]int)
 	for i, name := range raw {
-		if owners[name] == i || decorated[i] == name {
+		if owners[name] == i {
 			decorated[i] = name
 			continue
 		}

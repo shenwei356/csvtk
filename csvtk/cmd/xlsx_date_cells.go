@@ -62,11 +62,15 @@ func scanWorksheetXML[T any](book *excelize.File, sheet string, inputInfo os.Fil
 }
 
 type xlsxRelationships struct {
-	Items []struct {
-		ID     string `xml:"Id,attr"`
-		Type   string `xml:"Type,attr"`
-		Target string `xml:"Target,attr"`
-	} `xml:"Relationship"`
+	XMLName xml.Name
+	Items   []xlsxRelationship `xml:"Relationship"`
+}
+
+type xlsxRelationship struct {
+	ID         string `xml:"Id,attr"`
+	Type       string `xml:"Type,attr"`
+	Target     string `xml:"Target,attr"`
+	TargetMode string `xml:"TargetMode,attr,omitempty"`
 }
 
 // Resolve the workbook and worksheet part names through their package
@@ -264,6 +268,11 @@ func checkSheetXMLIntegrity(r io.Reader, readSharedStringCount func() (int, erro
 						}
 					}
 				}
+				// Some writers (including openpyxl) omit <is> for an empty string.
+				if cellType == "inlineStr" {
+					metadata.textWidth = max(metadata.textWidth, col)
+					metadata.textHeight = max(metadata.textHeight, row)
+				}
 			case depth == 5 && inData && token.Name.Local == "f" && metadata.formulas != nil:
 				formula := xlsxFormulaCell{col: col, cellType: cellType}
 				for _, attr := range token.Attr {
@@ -276,9 +285,6 @@ func checkSheetXMLIntegrity(r io.Reader, readSharedStringCount func() (int, erro
 				}
 				depth--
 				metadata.formulas[row-1] = append(metadata.formulas[row-1], formula)
-			case depth == 5 && inData && token.Name.Local == "is" && cellType == "inlineStr":
-				metadata.textWidth = max(metadata.textWidth, col)
-				metadata.textHeight = max(metadata.textHeight, row)
 			case depth == 5 && inData && token.Name.Local == "v" && (cellType == "s" || (cellType == "d" && metadata.collectDates)):
 				var value string
 				if err := d.DecodeElement(&value, &token); err != nil {
