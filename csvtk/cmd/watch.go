@@ -318,8 +318,13 @@ func saveWatchImage(h *thist.Hist, path string) (err error) {
 			err = fmt.Errorf("save histogram %q: %w", path, e)
 		}
 	}()
-	h.SaveImage(path)
-	return nil
+	// Each report is an independent snapshot, visible before the next interval.
+	name, err := stageOutput(path)
+	if err != nil {
+		return err
+	}
+	h.SaveImage(name)
+	return finishOutput(path, true)
 }
 
 // checkWatchOutputPaths rejects aliases between the image and tabular outputs,

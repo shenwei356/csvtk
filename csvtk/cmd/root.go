@@ -86,6 +86,9 @@ Attention:
  11. Output paths must differ from all input files, including file lists and
      auxiliary files. Symbolic and hard links are checked.
  12. Output write and compression errors cause a nonzero exit status.
+     Replacing a regular file requires space and write access in its directory.
+     The old file remains visible until the replacement succeeds, even with
+     --immediate-output. New files and streams can contain partial output on error.
  13. Use --immediate-output to flush each output record or raw chunk in a pipeline.
      Commands may still buffer input for sorting, grouping, or formatting;
      compression may also buffer data.
@@ -101,6 +104,8 @@ of the executable called "tsvtk". When invoked as "tsvtk", csvtk will automatica
 enable the "-t/--tabs" flag.
 
 `, VERSION),
+
+	PersistentPostRun: func(cmd *cobra.Command, args []string) { checkError(finishOutputs(true)) },
 
 	Run: func(cmd *cobra.Command, args []string) {
 		if getFlagBool(cmd, "version") {

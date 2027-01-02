@@ -129,6 +129,6 @@ func init() {
 	cutCmd.Flags().BoolP("fuzzy-fields", "F", false, `use fuzzy fields, e.g., -F -f "*name" or -F -f "id123*"`)
 	cutCmd.Flags().BoolP("ignore-case", "i", false, `ignore case (column name)`)
 	cutCmd.Flags().BoolP("uniq-column", "u", false, `deduplicate columns matched by multiple fuzzy column names`)
-	cutCmd.Flags().BoolP("allow-missing-col", "m", false, `allow missing columns`)
+	cutCmd.Flags().BoolP("allow-missing-col", "m", false, `skip missing columns and emit no rows if none remain`)
 	cutCmd.Flags().BoolP("blank-missing-col", "b", false, `leave missing columns blank, including those in closed numeric ranges`)
 }

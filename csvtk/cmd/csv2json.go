@@ -105,7 +105,7 @@ Notes:
 				if config.Verbose {
 					log.Warningf("csvtk csv2json: skipping empty input file: %s", file)
 				}
-				outfh, err := xopen.Wopen(config.OutFile)
+				outfh, err := openOutput(config.OutFile)
 				checkError(err)
 				defer closeOutput(outfh)
 
@@ -158,7 +158,7 @@ Notes:
 			}
 		}
 
-		outfh, err := xopen.Wopen(config.OutFile)
+		outfh, err := openOutput(config.OutFile)
 		checkError(err)
 		defer closeOutput(outfh)
 

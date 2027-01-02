@@ -70,6 +70,12 @@
     It works with stdout and `-o`. Commands may still buffer input for sorting,
     grouping, or formatting; compression may also buffer data. Enable it on each
     pipeline stage that needs immediate output.
+15. When replacing an existing regular file, csvtk writes to a temporary file
+    in the same directory and renames it after success. This requires directory
+    write access and enough space for both files. Symbolic links keep pointing
+    to the updated target. Other hard links keep the old contents. New files,
+    stdout, pipes and devices can contain partial output on failure.
+    Shell redirection such as `> out.csv` can truncate a file before csvtk starts.
 
 `csv2md` and `csv2rst` report input open and decompression errors instead of
 treating unreadable inputs as empty files.
@@ -80,7 +86,8 @@ to buffered output to reduce temporary string allocations during formatting.
 
 For a table with two columns, selecting `-f 3-` fails because the range starts
 past the last column. Excluding `-f -3-` keeps both columns. With `cut`, use
-`-m` to allow missing columns or `-b` to fill missing named columns with blanks.
+`-m` to skip missing columns or `-b` to fill missing named columns with blanks.
+When no columns remain, `cut -m` emits no rows and still checks the input for errors.
 
 ### Numeric input
 
@@ -273,6 +280,9 @@ Attention:
  11. Output paths must differ from all input files, including file lists and
      auxiliary files. Symbolic and hard links are checked.
  12. Output write and compression errors cause a nonzero exit status.
+     Replacing a regular file requires space and write access in its directory.
+     The old file remains visible until the replacement succeeds, even with
+     --immediate-output. New files and streams can contain partial output on error.
  13. Use --immediate-output to flush each output record or raw chunk in a pipeline.
      Commands may still buffer input for sorting, grouping, or formatting;
      compression may also buffer data.
@@ -1352,7 +1362,7 @@ Attention:
      XML control characters such as vertical tabs are stored as Excel escapes.
   7. With -f, only plain decimal and scientific notation are converted.
      Values such as 1_11, 0b101, 0o17, 0xFF, 0x1p4 and Inf stay text, as do
-     integers with more than 15 significant digits, which Excel cannot hold.
+     values with more than 15 significant digits or outside Excel's numeric range.
 
 Usage:
   csvtk csv2xlsx [flags]
@@ -1424,7 +1434,7 @@ Usage:
   csvtk cut [flags]
 
 Flags:
-  -m, --allow-missing-col   allow missing columns
+  -m, --allow-missing-col   skip missing columns and emit no rows if none remain
   -b, --blank-missing-col   leave missing columns blank, including those in closed numeric ranges
   -f, --fields strings      select only these fields. type "csvtk cut -h" for examples
   -F, --fuzzy-fields        use fuzzy fields, e.g., -F -f "*name" or -F -f "id123*"
@@ -4976,9 +4986,9 @@ Notes:
   7. Generated output files must not overwrite an input file or the input file list.
   8. With --force, a nonempty -o directory is replaced only after all files
      have been written and closed. This needs space for both sets of files
-     and write access to the parent directory. New or empty directories and
-     the default current directory receive files directly, so errors can leave
-     partial output. Existing files in the current directory may be overwritten.
+     and write access to the parent directory. New files stream directly and
+     can be partial on error. In the current directory, existing regular files
+     are replaced individually after all batches have been written and closed.
   9. Inputs without CSV records leave existing results untouched. With only
      a header, only -c produces files. The output prefix must not contain
      path separators. With -n, leave room for the largest chunk number.

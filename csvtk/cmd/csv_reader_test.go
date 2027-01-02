@@ -96,6 +96,7 @@ func TestCSVReaderIgnoreIllegalReadErrors(t *testing.T) {
 				want = "invalid checksum"
 			}
 			input := writeAccuracyInput(t, "broken.gz", string(data))
+			assertInputError(t, want, "cut", "-m", "-f", "missing", input)
 			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 			defer cancel()
 			command := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestCLIAccuracyHelper$", "--", "cut", "--quiet", "-I", "-f", "1-", input)

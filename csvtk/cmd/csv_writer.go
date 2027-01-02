@@ -12,7 +12,7 @@ import (
 	"github.com/shenwei356/xopen"
 )
 
-// commandCSVWriter delays truncation until selectors have been validated.
+// commandCSVWriter opens the destination after selector validation.
 // Closing also creates the output for a successful command with no records.
 type commandCSVWriter struct {
 	config Config
@@ -24,7 +24,7 @@ type commandCSVWriter struct {
 func (w *commandCSVWriter) open() *csvOutputWriter {
 	if w.csv == nil {
 		if w.out == nil {
-			out, err := xopen.Wopen(w.config.OutFile)
+			out, err := openOutput(w.config.OutFile)
 			checkError(err)
 			w.out = out
 		}
@@ -50,7 +50,14 @@ func (w *commandCSVWriter) flush() {
 }
 
 func (w *commandCSVWriter) close() {
+	// Standalone writers also run outside Cobra. Split calls finish directly
+	// because an individual batch cannot publish the entire group.
+	if failure := recover(); failure != nil {
+		_ = finishOutput(w.config.OutFile, false)
+		panic(failure)
+	}
 	checkError(w.finish())
+	checkError(finishOutput(w.config.OutFile, true))
 }
 
 // finish lets split close every stream before publishing a directory.

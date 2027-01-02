@@ -31,7 +31,6 @@ import (
 	"strings"
 	"unicode/utf16"
 
-	"github.com/shenwei356/xopen"
 	"github.com/spf13/cobra"
 	"github.com/xuri/excelize/v2"
 )
@@ -90,7 +89,7 @@ from generated sheets. Merged cells and multi-row headers have limited support.
 		sheets := xlsx.GetSheetList()
 
 		if listSheets {
-			outfh, err := xopen.Wopen(config.OutFile)
+			outfh, err := openOutput(config.OutFile)
 			checkError(err)
 			defer closeOutput(outfh)
 			if len(sheets) > 0 {
@@ -243,7 +242,7 @@ from generated sheets. Merged cells and multi-row headers have limited support.
 		}
 		checkError(checkCommandOutputFiles(cmd, files, config.OutFile))
 		checkError(makeOutputParent(config.OutFile, 0755))
-		checkError(xlsx.SaveAs(config.OutFile))
+		checkError(saveWorkbook(xlsx, config.OutFile))
 	},
 }
 

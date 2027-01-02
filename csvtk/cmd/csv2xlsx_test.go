@@ -153,10 +153,9 @@ func TestCSV2XLSXFormatNumbersKeepsText(t *testing.T) {
 	}
 }
 
-// TestCSV2XLSXFormatNumbersKeepsLongIntegers checks that --format-numbers keeps
-// every digit of integers longer than Excel can store as a number.
-func TestCSV2XLSXFormatNumbersKeepsLongIntegers(t *testing.T) {
-	input := writeAccuracyInput(t, "ids.csv", "id\n123456789012345678\n-9007199254740993\n+1234567890123456\n123456789012345\n0000000000000000007\n10000000000000000\n")
+// TestCSV2XLSXFormatNumbersKeepsPrecision covers long mantissas and underflow.
+func TestCSV2XLSXFormatNumbersKeepsPrecision(t *testing.T) {
+	input := writeAccuracyInput(t, "ids.csv", "id\n123456789012345678\n-9007199254740993\n+1234567890123456\n123456789012345\n0000000000000000007\n10000000000000000\n9007199254740993.0\n9007199254740993e0\n1e-400\n0.1234567890123456\n")
 	output := filepath.Join(t.TempDir(), "ids.xlsx")
 	runAccuracyCLI(t, "csv2xlsx", "--format-numbers", input, "-o", output)
 	xlsx, err := excelize.OpenFile(output)
@@ -165,7 +164,7 @@ func TestCSV2XLSXFormatNumbersKeepsLongIntegers(t *testing.T) {
 	}
 	defer xlsx.Close()
 	rows, err := xlsx.GetRows("Sheet1", excelize.Options{RawCellValue: true})
-	want := [][]string{{"id"}, {"123456789012345678"}, {"-9007199254740993"}, {"+1234567890123456"}, {"123456789012345"}, {"7"}, {"10000000000000000"}}
+	want := [][]string{{"id"}, {"123456789012345678"}, {"-9007199254740993"}, {"+1234567890123456"}, {"123456789012345"}, {"7"}, {"10000000000000000"}, {"9007199254740993.0"}, {"9007199254740993e0"}, {"1e-400"}, {"0.1234567890123456"}}
 	if err != nil || !reflect.DeepEqual(rows, want) {
 		t.Fatalf("got %q, want %q; error: %v", rows, want, err)
 	}

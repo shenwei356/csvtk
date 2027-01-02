@@ -161,6 +161,18 @@ func (s *splitOutputs) open(name string, appendMode bool) (*commandCSVWriter, er
 		}
 	}
 	path := filepath.Join(s.dir, name)
+	if appendMode {
+		if value, ok := pendingOutputs.Load(path); ok {
+			r := value.(*replacement)
+			if err := verifyOutput(r.target, r.original); err != nil {
+				return nil, err
+			}
+			if err := verifyOutput(r.temp, r.staged); err != nil {
+				return nil, err
+			}
+			path = r.temp
+		}
+	}
 	flags := os.O_WRONLY
 	info, err := os.Lstat(path)
 	switch {
@@ -192,6 +204,13 @@ func (s *splitOutputs) open(name string, appendMode bool) (*commandCSVWriter, er
 			}
 			if linked || hardlinks {
 				return nil, fmt.Errorf("refusing to write linked output file: %s", path)
+			}
+			// Batches of an existing group must all append to the same private file.
+			if !appendMode {
+				path, err = stageOutput(path)
+				if err != nil {
+					return nil, err
+				}
 			}
 		}
 	}

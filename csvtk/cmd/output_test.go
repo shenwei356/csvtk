@@ -206,3 +206,69 @@ func TestSchemaErrorsPreserveOutput(t *testing.T) {
 		}
 	}
 }
+
+// Fail after flushing at least one record, not during schema validation.
+func TestLateReadErrorPreservesOutput(t *testing.T) {
+	input := writeAccuracyInput(t, "bad.csv", "a,b\n1,2\n3\n")
+	for _, args := range [][]string{{"cut", "-f", "1"}, {"head"}, {"uniq"}, {"csv2json"}, {"csv2html"}} {
+		t.Run(args[0], func(t *testing.T) {
+			out := writeAccuracyInput(t, "old.csv.gz", "previous")
+			assertInputError(t, "wrong number of fields", append(args, "--immediate-output", "-o", out, input)...)
+			got, err := os.ReadFile(out)
+			if err != nil || string(got) != "previous" {
+				t.Fatalf("previous output changed: %q, %v", got, err)
+			}
+			if files, err := os.ReadDir(filepath.Dir(out)); err != nil || len(files) != 1 {
+				t.Fatalf("unexpected files: %v, %v", files, err)
+			}
+		})
+	}
+}
+
+func TestReplaceCompressedOutputThroughLink(t *testing.T) {
+	input := writeAccuracyInput(t, "input.csv", "a,b\n1,2\n")
+	target := writeAccuracyInput(t, "target", "previous")
+	link := filepath.Join(filepath.Dir(target), "output.csv.gz")
+	if err := os.Symlink(target, link); err != nil {
+		t.Skip(err)
+	}
+	runAccuracyCLI(t, "cut", "-f", "2", "-o", link, input)
+	if info, err := os.Lstat(link); err != nil || info.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("lost symlink: %v, %v", info, err)
+	}
+	if b, err := os.ReadFile(target); err != nil || !bytes.HasPrefix(b, []byte{0x1f, 0x8b}) {
+		t.Fatalf("expected gzip: %x, %v", b, err)
+	}
+	if out, _ := runAccuracyCLI(t, "cut", "-f", "1", target); out != "b\n2\n" {
+		t.Fatal(out)
+	}
+}
+
+func TestReplacementIdentity(t *testing.T) {
+	for _, changeTemp := range []bool{false, true} {
+		path := writeAccuracyInput(t, "out.csv", "original")
+		tmp, err := stageOutput(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if filepath.Dir(tmp) != filepath.Dir(path) {
+			t.Fatalf("unexpected temporary path %q", tmp)
+		}
+		changed := path
+		if changeTemp {
+			changed = tmp
+		}
+		if err := os.Rename(changed, changed+".old"); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(changed, []byte("new"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := finishOutput(path, true); err == nil {
+			t.Fatal("accepted a different file")
+		}
+		if got, err := os.ReadFile(changed); err != nil || string(got) != "new" {
+			t.Fatalf("unrelated file changed: %q, %v", got, err)
+		}
+	}
+}

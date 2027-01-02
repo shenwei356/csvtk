@@ -10,7 +10,7 @@
         - quote records starting with the comment marker so csvtk reads them back as data.
         - give `-T/--out-tabs` precedence over `-D/--out-delimiter`.
         - warn consistently when column names override `-H/--no-header-row`.
-        - preserve existing output files when column selection fails before the first record is written.
+        - preserve existing regular output files on read, write or close errors by replacing each file only after success. This requires write access to the output directory and space for both files.
         - reject directory inputs before opening output files.
         - report out-of-range starts in open column ranges and selections that match no columns.
         - read compressed input file lists with `-X`, including lists supplied via stdin.
@@ -49,6 +49,7 @@
     - `csvtk pretty/csv2html/csv2md`:
         - preserve previous output when table formatting options fail validation.
     - `csvtk cut`:
+        - emit no rows with `-m` when all selected columns are missing, while still reporting input errors.
         - fix crashes and incorrect headers with `-b` when a missing column follows a duplicate name.
         - honor `-U` when column names override `-H`.
     - `csvtk concat`:
@@ -179,6 +180,7 @@
         - keep the first row when replacing invalid UTF-8 makes keys identical.
         - reject invalid and out-of-range column numbers in `--parse-num`.
     - `csvtk csv2xlsx`:
+        - keep values with more than 15 significant digits or outside Excel's numeric range as text with `-f`, including decimals and scientific notation.
         - report the file and cell for text exceeding 32,767 UTF-16 code units instead of truncating it.
         - preserve literal Excel escape sequences such as `_x0041_`.
         - preserve control characters such as vertical tabs and NUL instead of replacing them with the Unicode replacement character.

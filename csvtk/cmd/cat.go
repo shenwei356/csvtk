@@ -66,7 +66,7 @@ With -p -1, progress is printed only after each file has been read.`,
 		if outFile != "-" {
 			var err error
 			checkError(makeOutputParent(outFile, 0755))
-			of, err = os.Create(outFile)
+			of, err = os.Create(outputPath(outFile))
 			checkError(err)
 		}
 		writer := bufio.NewWriterSize(of, flagBuff)

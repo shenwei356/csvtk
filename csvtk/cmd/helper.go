@@ -43,6 +43,9 @@ import (
 func checkError(err error) {
 	if err != nil {
 		log.Error(err)
+		if cleanupErr := finishOutputs(false); cleanupErr != nil {
+			log.Error(cleanupErr)
+		}
 		os.Exit(-1)
 	}
 }
@@ -180,9 +183,8 @@ func getFileList(args []string, checkFile bool) []string {
 	return files
 }
 
-func getFileListFromFile(file string, checkFile bool) ([]string, error) {
+func getFileListFromFile(file string, checkFile bool) (paths []string, err error) {
 	var fh *os.File
-	var err error
 	if file == "-" {
 		fh = os.Stdin
 	} else {
@@ -194,7 +196,11 @@ func getFileListFromFile(file string, checkFile bool) ([]string, error) {
 
 	// Keep stdin open for later file identity checks, including split --force.
 	if file != "-" {
-		defer fh.Close()
+		defer func() {
+			if closeErr := fh.Close(); err == nil {
+				err = closeErr
+			}
+		}()
 	}
 	reader, err := xopen.Buf(struct{ io.Reader }{fh})
 	if err == xopen.ErrNoContent {
@@ -626,7 +632,7 @@ func newCSVReaderByConfig(config Config, file string) (*CSVReader, error) {
 
 // NewCSVWriterChanByConfig returns a channel for writing CSV records.
 func NewCSVWriterChanByConfig(config Config) (chan []string, error) {
-	outfh, err := xopen.Wopen(config.OutFile)
+	outfh, err := openOutput(config.OutFile)
 	if err != nil {
 		return nil, err
 	}
@@ -638,7 +644,7 @@ func NewCSVWriterChanByConfig(config Config) (chan []string, error) {
 		defer writer.close()
 		for record := range ch {
 			if err := writer.Write(record); err != nil {
-				log.Fatal("error writing record to csv:", err)
+				checkError(fmt.Errorf("error writing record to csv: %w", err))
 			}
 		}
 	}()
@@ -1203,7 +1209,7 @@ func directoryContainsPath(dir os.FileInfo, path string) (bool, error) {
 	return false, nil
 }
 
-// textOutput delays truncation until a formatter emits data. A successful
+// textOutput opens the destination when a formatter emits data. A successful
 // empty conversion still replaces any stale output on Close.
 type textOutput struct {
 	path string
@@ -1212,7 +1218,7 @@ type textOutput struct {
 
 func (w *textOutput) open() *xopen.Writer {
 	if w.out == nil {
-		out, err := xopen.Wopen(w.path)
+		out, err := openOutput(w.path)
 		checkError(err)
 		w.out = out
 	}

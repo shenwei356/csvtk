@@ -27,6 +27,7 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -208,7 +209,9 @@ func (csvReader *CSVReader) Read(opt ReadOption) {
 
 		defer func() {
 			// Release the input before consumers observe the end of the channel.
-			csvReader.fh.Close()
+			if err := csvReader.fh.Close(); err != nil {
+				csvReader.Ch <- Record{Err: err}
+			}
 			close(csvReader.Ch)
 		}()
 
@@ -226,13 +229,13 @@ func (csvReader *CSVReader) Read(opt ReadOption) {
 
 		parseHeaderRow := needParseHeaderRow  // parsing header row
 		parseHeaderRow2 := needParseHeaderRow // parsing header row
-		handleHeaderRow := len(colnames) > 0
+
 		var colnames2fileds map[string][]int // column name -> []field
 		var colnamesMap map[string]*regexp.Regexp
 
 		var missingNames []string // Missing selectors in output order, independent of duplicate expansion.
 		var extraBlanks map[int]int
-		var ignoreFields []bool // only used for allowMissingColumn
+
 		checkFields := true
 		var items []string
 		var i, f int
@@ -454,17 +457,15 @@ func (csvReader *CSVReader) Read(opt ReadOption) {
 					extraBlanks = shifted
 				}
 
-				if ignoreFields == nil {
-					ignoreFields = make([]bool, len(fields))
-				}
-				for i, f = range fields {
-					if f > len(record) {
-						if !allowMissingColumn {
-							checkError(fmt.Errorf(`field (%d) out of range (%d) in file: %s`, f, len(record), csvReader.file))
-						} else {
-							ignoreFields[i] = true
+				if !allowMissingColumn {
+					for _, f := range fields {
+						if f > len(record) {
+							checkError(fmt.Errorf("field (%d) out of range (%d) in file: %s", f, len(record), csvReader.file))
 						}
 					}
+				} else if !blankMissingColumn && !negativeFields {
+					// Resolve missing indices once, just like missing names.
+					fields = slices.DeleteFunc(fields, func(f int) bool { return f > len(record) })
 				}
 
 				if negativeFields {
@@ -480,8 +481,6 @@ func (csvReader *CSVReader) Read(opt ReadOption) {
 						}
 					}
 					fields = fields2
-					// Exclusion replaces the requested fields with valid physical columns.
-					ignoreFields = make([]bool, len(fields))
 				}
 
 				checkFields = false
@@ -501,16 +500,16 @@ func (csvReader *CSVReader) Read(opt ReadOption) {
 					fields = unique
 				}
 				checkError(validateSelectedFieldCount(len(fields), opt.ExactFields))
-				if len(fields) == 0 {
-					if !allowMissingColumn {
-						checkError(fmt.Errorf("no columns selected in file: %s", csvReader.file))
-					}
-					break
+				if len(fields) == 0 && !allowMissingColumn {
+					checkError(fmt.Errorf("no columns selected in file: %s", csvReader.file))
 				}
-
 				singleColumn = len(record) == 1
 			}
 			numRecords++
+			if len(fields) == 0 {
+				// Still drain the stream to detect malformed records and damaged compression.
+				continue
+			}
 			if opt.SkipSelected {
 				csvReader.Ch <- Record{Line: lineNum, Row: row, All: record, Fields: fields,
 					IsHeaderRow: isHeaderRow, SelectWithColnames: selectWithColnames}
@@ -527,68 +526,25 @@ func (csvReader *CSVReader) Read(opt ReadOption) {
 				}
 			}
 
-			if allowMissingColumn {
-				for i, f = range fields {
-					if needParseHeaderRow { // using column
-						if f == 0 || f > len(record) || f < 0 {
-							if blankMissingColumn {
-								if handleHeaderRow {
-									items = append(items, missingNames[0])
-									missingNames = missingNames[1:]
-								} else {
-									items = append(items, "")
-								}
-
-							}
-							continue
-						}
-					} else {
-						if ignoreFields[i] {
-							if blankMissingColumn {
-								items = append(items, "")
-							}
-							continue
-						} else {
-
-						}
-					}
-
-					items = append(items, record[f-1])
-				}
-
-				if handleHeaderRow {
-					handleHeaderRow = false
-				}
-
-				csvReader.Ch <- Record{
-					Line:        lineNum,
-					Row:         row,
-					All:         record, // copied values
-					Fields:      fields, // the first variable
-					Selected:    items,  // copied values
-					extraBlanks: extraBlanks,
-
-					IsHeaderRow:        isHeaderRow,
-					SelectWithColnames: selectWithColnames,
-				}
-
-				continue
-			}
-
 			for _, f = range fields {
-				if f > len(record) { //  only occur when records have a variable number of fields
+				switch {
+				case f < 0 && isHeaderRow:
+					items = append(items, missingNames[0])
+					missingNames = missingNames[1:]
+				case f < 0 || f > len(record):
 					items = append(items, "")
-				} else {
+				default:
 					items = append(items, record[f-1])
 				}
 			}
 
 			csvReader.Ch <- Record{
-				Line:     lineNum,
-				Row:      row,
-				All:      record, // copied values
-				Fields:   fields, // the first variable
-				Selected: items,  // copied values. Warning: if showRowNumber is true, the first vlaue is the row number
+				Line:        lineNum,
+				Row:         row,
+				All:         record, // copied values
+				Fields:      fields, // the first variable
+				Selected:    items,
+				extraBlanks: extraBlanks,
 
 				IsHeaderRow:        isHeaderRow,
 				SelectWithColnames: selectWithColnames,

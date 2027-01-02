@@ -861,3 +861,27 @@ func TestSplitGroupCompressedBatches(t *testing.T) {
 		}
 	}
 }
+
+// Existing groups in the working directory must survive late errors even
+// after multiple batches have been flushed and reopened.
+func TestSplitReplaceExistingGroup(t *testing.T) {
+	const rows = "k,v\nA,1\nA,2\n"
+	output := writeAccuracyInput(t, "stdin-A.csv", "old")
+	for _, bad := range []bool{true, false} {
+		input, want := rows, rows
+		if bad {
+			input += "invalid\n"
+			want = "old"
+		}
+		cmd := exec.Command(os.Args[0], "-test.run=^TestCLIAccuracyHelper$", "--", "split", "-b", "1")
+		cmd.Dir = filepath.Dir(output)
+		cmd.Env = append(os.Environ(), "CSVTK_ACCURACY_HELPER=1")
+		cmd.Stdin = strings.NewReader(input)
+		if msg, err := cmd.CombinedOutput(); (err != nil) != bad {
+			t.Fatalf("split: %v, %s", err, msg)
+		}
+		if got, err := os.ReadFile(output); err != nil || string(got) != want {
+			t.Fatalf("got %q, want %q: %v", got, want, err)
+		}
+	}
+}

@@ -268,5 +268,5 @@ func (config *plotConfigs) save(p *plot.Plot, path string) {
 	}
 	checkError(validateImagePath(path))
 	checkError(makeOutputParent(path, 0755))
-	checkError(p.Save(w, h, path))
+	checkError(p.Save(w, h, outputPath(path)))
 }

@@ -27,7 +27,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/shenwei356/xopen"
 	"github.com/spf13/cobra"
 	"github.com/xuri/excelize/v2"
 	"github.com/xuri/nfp"
@@ -80,7 +79,7 @@ cell, trailing empty rows and columns are preserved. Use -E to skip empty rows.
 
 		if listSheets {
 			checkError(xlsx.Close())
-			outfh, err := xopen.Wopen(config.OutFile)
+			outfh, err := openOutput(config.OutFile)
 			checkError(err)
 			defer closeOutput(outfh)
 			if len(sheets) > 0 {

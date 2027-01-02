@@ -174,3 +174,14 @@ func TestCutPaddedRanges(t *testing.T) {
 		}
 	}
 }
+
+func TestCutAllMissing(t *testing.T) {
+	input := writeAccuracyInput(t, "input.csv", "a,b\n1,2\n")
+	bad := writeAccuracyInput(t, "bad.csv", "a,b\n1,2\n3\n")
+	for _, fields := range []string{"3", "3-4", "3-", "missing", "-1,-2"} {
+		if out, _ := runAccuracyCLI(t, "cut", "-m", "-f", fields, input); out != "" {
+			t.Errorf("%s: unexpected output %q", fields, out)
+		}
+		assertInputError(t, "wrong number of fields", "cut", "-m", "-f", fields, bad)
+	}
+}

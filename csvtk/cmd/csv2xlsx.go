@@ -21,12 +21,15 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
+	"unicode/utf16"
 	"unicode/utf8"
 
 	"github.com/shenwei356/xopen"
@@ -55,7 +58,7 @@ Attention:
      XML control characters such as vertical tabs are stored as Excel escapes.
   7. With -f, only plain decimal and scientific notation are converted.
      Values such as 1_11, 0b101, 0o17, 0xFF, 0x1p4 and Inf stay text, as do
-     integers with more than 15 significant digits, which Excel cannot hold.
+     values with more than 15 significant digits or outside Excel's numeric range.
   
 `,
 	Run: func(cmd *cobra.Command, args []string) {
@@ -83,7 +86,6 @@ Attention:
 
 		var sheet, cell, val string
 		var col, line int
-		var valFloat float64
 		var nSheets int
 		var idx, firstIdx int
 		usedSheetNames := make(map[string]struct{}, len(files)) // Names already assigned to input files.
@@ -155,10 +157,10 @@ Attention:
 					cell, err = excelize.CoordinatesToCellName(col+1, line)
 					checkError(err)
 					// ParseFloat also accepts text such as 1_11, inf and 0x1p4.
-					numeric := formatNumbers && reDigitals.MatchString(val) && !isLongInteger(val)
-					if numeric {
-						valFloat, err = strconv.ParseFloat(val, 64)
-						numeric = err == nil
+					var valFloat float64
+					var numeric bool
+					if formatNumbers {
+						valFloat, numeric = xlsxNumber(val)
 					}
 					if numeric {
 						err = xlsx.SetCellFloat(sheet, cell, valFloat, -1, 64)
@@ -190,7 +192,7 @@ Attention:
 
 		xlsx.SetActiveSheet(firstIdx)
 		checkError(makeOutputParent(outFile, 0755))
-		checkError(xlsx.SaveAs(outFile))
+		checkError(saveWorkbook(xlsx, outFile))
 	},
 }
 
@@ -236,10 +238,28 @@ func escapeXLSXText(s string) string {
 	return b.String()
 }
 
-// Excel keeps 15 significant digits, so a longer integer, such as an ID, would
-// lose its last digits as a number.
-func isLongInteger(value string) bool {
-	return !strings.ContainsAny(value, ".eE") && len(strings.Trim(value, "+-0")) > 15
+// Count significant digits before conversion, ignoring the decimal point,
+// exponent and insignificant zeros. ParseFloat can silently underflow to zero.
+func xlsxNumber(value string) (float64, bool) {
+	if !reDigitals.MatchString(value) {
+		return 0, false
+	}
+	digits := 0
+	for _, c := range value {
+		if c == 'e' || c == 'E' {
+			break
+		}
+		if c < '0' || c > '9' || (digits == 0 && c == '0') {
+			continue
+		}
+		digits++
+		if c != '0' && digits > 15 {
+			return 0, false
+		}
+	}
+	v, err := strconv.ParseFloat(value, 64)
+	// Excel does not support subnormal numbers.
+	return v, err == nil && (digits == 0 || v >= 0x1p-1022 || v <= -0x1p-1022)
 }
 
 // Supplementary characters occupy a surrogate pair in an XLSX string.
@@ -255,4 +275,23 @@ func exceedsCellLimit(value string) bool {
 		}
 	}
 	return false
+}
+
+// SaveAs discards file close errors. Keep the original extension for Excelize
+// and check the final close before publishing the workbook.
+func saveWorkbook(book *excelize.File, path string) error {
+	if len(path) > excelize.MaxFilePathLength && len(utf16.Encode([]rune(path))) > excelize.MaxFilePathLength {
+		return excelize.ErrMaxFilePathLength
+	}
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".xlsx", ".xlsm", ".xltx", ".xltm", ".xlam":
+	default:
+		return excelize.ErrWorkbookFileFormat
+	}
+	book.Path = path
+	f, err := os.Create(outputPath(path))
+	if err != nil {
+		return err
+	}
+	return errors.Join(book.Write(f), f.Close())
 }
