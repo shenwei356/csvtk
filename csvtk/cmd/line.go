@@ -42,16 +42,10 @@ var lineCmd = &cobra.Command{
 	Short: "line plot and scatter plot",
 	Long: `line plot and scatter plot
 
-Notes:
+` + plotOutputHelp + `
 
-  1. The output file can be set with flag -o/--out-file.
-  2. The file format is determined by the output file suffix.
-     Supported formats: eps, jpg|jpeg, pdf, png, svg, and tif|tiff
-  3. If flag -o/--out-file is not set (the default), the image is written to stdout.
-     You can display the image by piping it to the "display" command from ImageMagick
-     or redirect it to a file.
-  4. At least one point must remain after --skip-na filtering. Skipped rows
-     do not contribute category labels with --data-field-x-nominal.
+With --data-field-x-nominal, category labels come from the rows kept after
+--skip-na filtering.
 
 `,
 	Run: func(cmd *cobra.Command, args []string) {

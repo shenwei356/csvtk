@@ -45,18 +45,14 @@ var concatCmd = &cobra.Command{
 	Short: "concatenate CSV/TSV files by rows",
 	Long: `concatenate CSV/TSV files by rows
 
-If there's only one input file, it will be output directly.
+Match columns by name and occurrence, so the second x matches the second x.
+Use -i for case-insensitive matching. By default, keep the columns from the
+first nonempty input. Fill missing columns with -u (empty by default).
+Use -k to keep rows from files with no matching columns. With -H, match
+columns by position.
 
-With --original-file, append an original_file column containing the basename
-of each input file. Standard input is labeled "-".
-
-If multiple input files are provided, the second and subsequent files will be
-concatenated to the first one by rows. Only columns matching those of the
-first file are kept.
-Rows are streamed after the column mapping is established. Repeated names
-match by occurrence, so the second x matches the second x, never x_1.
-With -i, case is ignored when counting occurrences.
-
+Use --original-file to add an original_file column with the input basename
+(- for stdin).
 `,
 	Run: func(cmd *cobra.Command, args []string) {
 		config := getConfigs(cmd)
@@ -243,7 +239,7 @@ func init() {
 	RootCmd.AddCommand(concatCmd)
 
 	concatCmd.Flags().BoolP("ignore-case", "i", false, `ignore case (column name)`)
-	concatCmd.Flags().BoolP("keep-unmatched", "k", false, `keep blanks even if no data from a file matches`)
+	concatCmd.Flags().BoolP("keep-unmatched", "k", false, `keep rows from files with no matching columns`)
 	concatCmd.Flags().StringP("unmatched-repl", "u", "", "replacement for unmatched data")
 	concatCmd.Flags().Bool("original-file", false, "append an original_file column with each input file's basename")
 }

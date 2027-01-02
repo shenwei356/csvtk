@@ -45,41 +45,18 @@ var splitCmd = &cobra.Command{
 	Short: "split CSV/TSV by column values, rows per chunk, or number of chunks",
 	Long: `split CSV/TSV by column values, rows per chunk, or number of chunks
 
-Notes:
+Use -o to choose the output directory (default: current directory).
+By default, split by key. Key values are percent-encoded in filenames.
+Long encoded keys use a hash. With -p "", empty keys and lone hyphens
+become ~empty and ~dash. Use -s to group files in subdirectories by key prefix.
 
-  1. flag -o/--out-file can specify the output directory for split files.
-  2. flag -s/--prefix-as-subdir can create subdirectories with prefixes of
-     keys of length X, to avoid writing too many files in the output directory.
-  3. Special characters in key values are percent-encoded in output file names.
-     Long encoded names use a hash. With -p "", an empty encoded key becomes
-     ~empty and a lone hyphen becomes ~dash.
-  4. flag -n/--nlines splits the input into chunks of up to N records instead of
-     splitting by key values. The header row, when present, is written to every chunk
-     unless -U/--delete-header is set.
-  5. flag -c/--nchunks splits the input into N chunks in a round-robin manner.
-  6. An explicit output directory must not be the current directory, its ancestor,
-     or a directory containing an input file, even with --force. Symlink aliases
-     are checked. Paths that traverse a symlink and then return through ".."
-     are rejected. With --force, regular files redirected to stdin are checked too.
-     Without -o, split files are written to the current directory.
-  7. Generated output files must not overwrite an input file or the input file list.
-  8. With --force, a nonempty -o directory is replaced only after all files
-     have been written and closed. This needs space for both sets of files
-     and write access to the parent directory. In new, empty or current
-     directories, new files stream directly and are kept on error, even if
-     incomplete. Existing regular files in the current directory are replaced
-     individually after all batches have been written and closed.
-  9. Inputs without CSV records leave existing results untouched. With only
-     a header, only -c produces files. The output prefix must not contain
-     path separators. With -n, leave room for the largest chunk number.
- 10. To prevent groups or chunks from overwriting each other, csvtk rejects
-     dangling symlinks and symlinks to regular files. On Unix and Windows,
-     it also rejects regular output files with multiple hard links.
- 11. Neither the -o directory itself nor a generated subdirectory may be
-     a symlink. With -s, a filename that could also be a subdirectory is
-     placed inside it. For example, with -p "" -s 1 and no file extension,
-     keys A and AB produce A/A and A/AB.
+Use -n for chunks of up to N records or -c for N round-robin chunks.
+Each output file gets a header unless -U is set or the input has no header.
+For header-only input, only -c creates files.
 
+With --force, a nonempty output directory is replaced after all chunks
+have been written successfully. New files streamed directly into an
+empty or current directory may be partial after an error.
 `,
 	Run: func(cmd *cobra.Command, args []string) {
 		config := getConfigs(cmd)

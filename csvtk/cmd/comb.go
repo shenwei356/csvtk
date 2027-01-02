@@ -50,8 +50,7 @@ With -n 0, a row with k distinct non-empty items yields 2^k - 1 output rows.
 For example, 20 distinct non-empty items yield 1,048,575 output rows from one
 input row.
 
-For fixed sizes, an overflow while counting combinations causes an error
-before any combinations from that row are written.
+For fixed sizes, csvtk reports an error if the combination count overflows.
 
 `,
 	Run: func(cmd *cobra.Command, args []string) {

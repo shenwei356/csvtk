@@ -59,12 +59,12 @@ statistics in shell pipelines.
 **Information**
 
 - [`headers`](https://bioinf.shenwei.me/csvtk/usage/#headers): prints headers
-- [`dim`](https://bioinf.shenwei.me/csvtk/usage/#dim/nrow/ncol): dimensions of a CSV file
-- [`nrow`](https://bioinf.shenwei.me/csvtk/usage/#dim/nrow/ncol): print the number of records
-- [`ncol`](https://bioinf.shenwei.me/csvtk/usage/#dim/nrow/ncol): print the number of columns
+- [`dim`](https://bioinf.shenwei.me/csvtk/usage/#dimnrowncol): dimensions of a CSV file
+- [`nrow`](https://bioinf.shenwei.me/csvtk/usage/#dimnrowncol): print the number of records
+- [`ncol`](https://bioinf.shenwei.me/csvtk/usage/#dimnrowncol): print the number of columns
 - [`summary`](https://bioinf.shenwei.me/csvtk/usage/#summary): summary statistics of selected numeric or text fields (grouped by group fields)
-- [`watch`](https://bioinf.shenwei.me/csvtk/usage/#watch): online monitoring and histogram of a selected field
-- [`corr`](https://bioinf.shenwei.me/csvtk/usage/#corr): calculate Pearson correlation between numeric columns
+- [`watch`](https://bioinf.shenwei.me/csvtk/usage/#watch): monitor numeric values in a column
+- [`corr`](https://bioinf.shenwei.me/csvtk/usage/#corr): calculate pairwise Pearson correlations
 
 **Format conversion**
 
@@ -108,7 +108,7 @@ statistics in shell pipelines.
 - [`rename2`](https://bioinf.shenwei.me/csvtk/usage/#rename2): renames column names using regular expressions
 - [`replace`](https://bioinf.shenwei.me/csvtk/usage/#replace): replaces data of selected fields using regular expressions
 - [`round`](https://bioinf.shenwei.me/csvtk/usage/#round): round floats to n decimal places
-- [`comma`](https://bioinf.shenwei.me/csvtk/usage/comma): make numbers more readable by adding commas
+- [`comma`](https://bioinf.shenwei.me/csvtk/usage/#comma): make numbers more readable by adding commas
 - [`mutate`](https://bioinf.shenwei.me/csvtk/usage/#mutate): creates new columns from selected fields using regular expressions
 - [`mutate2`](https://bioinf.shenwei.me/csvtk/usage/#mutate2): creates a new column from selected fields by awk-like arithmetic/string expressions
 - [`mutate3`](https://bioinf.shenwei.me/csvtk/usage/#mutate3): create a new column from selected fields with Go-like expressions
@@ -141,7 +141,7 @@ statistics in shell pipelines.
 
 **Misc**
 
-- [`cat`](https://bioinf.shenwei.me/csvtk/usage/#cat) stream a file and report progress
+- [`cat`](https://bioinf.shenwei.me/csvtk/usage/#cat) stream files and report progress on stderr
 - [`version`](https://bioinf.shenwei.me/csvtk/usage/#version)   print version information and check for updates
 - [`genautocomplete`](https://bioinf.shenwei.me/csvtk/usage/#genautocomplete) generate a shell autocompletion script (bash|zsh|fish|powershell)
 
@@ -257,7 +257,7 @@ See the [usage guide](https://bioinf.shenwei.me/csvtk/usage/) and
 
 1. Format a table
 
-        $ csvtk pretty names.csv
+        $ csvtk pretty testdata/names.csv
         id   first_name   last_name   username
         --   ----------   ---------   --------
         11   Rob          Pike        rob
@@ -266,7 +266,7 @@ See the [usage guide](https://bioinf.shenwei.me/csvtk/usage/) and
         1    Robert       Thompson    abc
         NA   Robert       Abel        123
 
-        $ csvtk pretty names.csv -S 3line
+        $ csvtk pretty testdata/names.csv -S 3line
         ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
          id   first_name   last_name   username 
         ────────────────────────────────────────
@@ -277,7 +277,7 @@ See the [usage guide](https://bioinf.shenwei.me/csvtk/usage/) and
          NA   Robert       Abel        123      
         ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-        $ csvtk pretty names.csv -S round -w 5 -m 1-
+        $ csvtk pretty testdata/names.csv -S round -w 5 -m 1-
         ╭───────┬────────────┬───────────┬──────────╮
         │  id   │ first_name │ last_name │ username │
         ├───────┼────────────┼───────────┼──────────┤
@@ -298,6 +298,7 @@ See the [usage guide](https://bioinf.shenwei.me/csvtk/usage/) and
             | csvtk summary -i -f f4:sum,f5:sum -g f1,f2 \
             | csvtk pretty
         f1    f2     f4:sum   f5:sum
+        ---   ----   ------   ------
         bar   xyz    7.00     106.00
         bar   xyz2   4.00     4.00
         foo   bar    6.00     3.00
@@ -318,7 +319,7 @@ See the [usage guide](https://bioinf.shenwei.me/csvtk/usage/) and
     - By exact matching: `csvtk grep -f first_name -p Robert -p Rob`
     - By regular expression: `csvtk grep -f first_name -r -p Rob`
     - By pattern list: `csvtk grep -f first_name -P name_list.txt`
-    - Remove rows containing missing data (NA): `csvtk grep -F -f "*" -r -p "^$" -v `
+    - Remove rows with empty, NA, or N/A fields using `csvtk grep -F -f "*" -r -p "^(|NA|N/A)$" -v`.
 
 1. **Rename column names** (`rename` and `rename2`)
 
@@ -346,7 +347,7 @@ See the [usage guide](https://bioinf.shenwei.me/csvtk/usage/) and
 1. **Join multiple files by keys** (`join`)
 
     - All files have the same key column: `csvtk join -f id file1.csv file2.csv`
-    - Files have different key columns: `csvtk join -f "username;username;name" names.csv phone.csv adress.csv -k`
+    - Files have different key columns: `csvtk join -f "username;username;name" testdata/names.csv testdata/phones.csv testdata/region.csv --left-join`
 
 1. Filter by numbers (`filter`)
 
@@ -365,44 +366,44 @@ See the [usage guide](https://bioinf.shenwei.me/csvtk/usage/) and
 1. Plotting
     - plot a histogram using data from the second column:
      
-            csvtk -t plot hist testdata/grouped_data.tsv.gz -f 2 | display
+            $ csvtk -t plot hist testdata/grouped_data.tsv.gz -f 2 -o histogram.png
 
       ![histogram.png](testdata/figures/histogram.png)
         
     - plot a boxplot using data from the "GC Content" (third) column;
     group information is in the "Group" column.
     
-            csvtk -t plot box testdata/grouped_data.tsv.gz -g "Group" \
-                -f "GC Content" --width 3 --title "Box plot" | display
+            $ csvtk -t plot box testdata/grouped_data.tsv.gz -g "Group" \
+                -f "GC Content" --width 3 --title "Box plot" -o boxplot.png
             
       ![boxplot.png](testdata/figures/boxplot.png)
       
     -  plot a horizontal boxplot using data from the "Length" (second) column;
     group information is in the "Group" column.
     
-            csvtk -t plot box testdata/grouped_data.tsv.gz -g "Group" -f "Length"  \
-                --height 3 --width 5 --horiz --title "Horiz box plot" | display
+            $ csvtk -t plot box testdata/grouped_data.tsv.gz -g "Group" -f "Length"  \
+                --height 3 --width 5 --horiz --title "Horiz box plot" -o boxplot2.png
       
       ![boxplot2.png](testdata/figures/boxplot2.png)
       
     - plot a line graph with X-Y data
     
-            csvtk -t plot line testdata/xy.tsv -x X -y Y -g Group | display
+            $ csvtk -t plot line testdata/xy.tsv -x X -y Y -g Group -o lineplot.png
             
       ![lineplot.png](testdata/figures/lineplot.png)
       
     - plot a line graph with X-Y data (where X values are dates or other sortable values)
     
-            cat testdata/date2value.csv \
+            $ cat testdata/date2value.csv \
                 | csvtk gather -f 2- -k type -v count \
                 | csvtk plot line --group-field type -x date -y count --data-field-x-nominal \
-                    -o testdata/figures/line_plot_date.png 
+                    -o line_plot_date.png
     
       ![line_plot_date.png](testdata/figures/line_plot_date.png)
       
     - plot a scatter plot with X-Y data
         
-            csvtk -t plot line testdata/xy.tsv -x X -y Y -g Group --scatter | display
+            $ csvtk -t plot line testdata/xy.tsv -x X -y Y -g Group --scatter -o scatter.png
             
       ![scatter.png](testdata/figures/scatter.png)
 

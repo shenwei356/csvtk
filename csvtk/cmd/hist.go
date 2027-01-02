@@ -41,18 +41,11 @@ var histCmd = &cobra.Command{
 	Short: "plot a histogram",
 	Long: `plot a histogram
 
-Notes:
+` + plotOutputHelp + `
 
-  1. The output file can be set with flag -o/--out-file.
-  2. The file format is determined by the output file suffix.
-     Supported formats: eps, jpg|jpeg, pdf, png, svg, and tif|tiff
-  3. If flag -o/--out-file is not set (the default), the image is written to stdout.
-     You can display the image by piping it to the "display" command from ImageMagick
-     or redirect it to a file.
-  4. At least one numeric value must remain after --skip-na filtering.
-     Non-finite values must be skipped explicitly with --na-values and --skip-na.
-  5. Data ranges and bin boundaries must be representable without overflow or
-     loss of floating-point precision; rescale the data or reduce --bins if needed.
+Use --na-values with --skip-na to exclude non-finite values.
+Rescale the data or reduce --bins if the data range or bin boundaries
+cannot be represented at floating-point precision.
 
 `,
 	Run: func(cmd *cobra.Command, args []string) {

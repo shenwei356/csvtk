@@ -38,25 +38,17 @@ var joinCmd = &cobra.Command{
 	Short:   "join files by selected fields (inner, left and outer join)",
 	Long: `join files by selected fields (inner, left and outer join).
 
-Attention:
+The default is an inner join. Use --left-join or --outer-join to keep
+unmatched rows. A header-only input contributes columns and zero rows.
 
-  1. Select at least one key column in each nonempty input. Each key column
-     may be selected only once.
-  2. The default operation is an inner join. Use --left-join for a left join
-     and --outer-join for an outer join.
-  3. An input containing only a header contributes its columns and zero data rows.
-     Inputs without CSV records are skipped.
-  4. With -H, a named key implies a header only for that input. If the first
-     table has a header, later headerless tables contribute names such as c2
-     and c3 based on their original column positions. With -p or -s, later
-     tables with headers contribute their column names even if the first table
-     has no header.
-  5. With -P and -p or -s, original names take priority. If a generated
-     name is already taken, csvtk appends -2, -3, and so on.
-  6. Semicolons separate inputs only outside double quotes. For example,
-     -f '"a,b",x;"c;d",x' joins on a,b and x in the first file and c;d and x
-     in the second.
+Use one key list for all inputs, or separate per-file lists with semicolons.
+For example, -f '"a,b",x;"c;d",x' joins on a,b and x in the first file and
+c;d and x in the second. Each key column may be selected once per input.
 
+With -H, a named key implies a header for its input. If the first table has
+a header, headerless tables get names such as c2 based on column position.
+Use -p or -s to include headers from later inputs when the first has none.
+With -P and -p or -s, name conflicts get suffixes such as -2 and -3.
 `,
 	Run: func(cmd *cobra.Command, args []string) {
 		config := getConfigs(cmd)

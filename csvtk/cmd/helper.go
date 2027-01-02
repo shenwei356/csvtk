@@ -767,8 +767,8 @@ func parseCSVColumns(config Config, file string, opt ReadOption, returnSelectedD
 
 // numericFieldHelp describes input values, independent of expression syntax.
 const numericFieldHelp = `Numeric fields accept decimals, scientific notation, thousands separators
-(1,000), Go digit separators (1_11), binary (0b101), octal (0o17), hex (0xFF)
-and hex floats (0x1p4). Prefixes are case-insensitive. 010 means ten.`
+(1,000), digit separators (1_000), base-prefixed integers (0b101, 0o17, 0xFF)
+and hex floats (0x1p4). Leading zeros alone are decimal.`
 
 // parseNumber accepts finite numeric fields. Syntax errors denote text,
 // while range errors must reach callers that report numeric overflow.

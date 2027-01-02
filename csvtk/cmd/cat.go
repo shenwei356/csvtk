@@ -36,12 +36,13 @@ var catCmd = &cobra.Command{
 	GroupID: "misc",
 
 	Use:   "cat",
-	Short: "stream a file to stdout and report progress on stderr",
-	Long: `stream a file to stdout and report progress on stderr
+	Short: "stream files and report progress on stderr",
+	Long: `stream files and report progress on stderr
 
-With -L, a final line without a newline is counted and streamed unchanged.
-The buffer size must be positive. The print frequency must be positive or -1.
-With -p -1, progress is printed only after each file has been read.`,
+Output goes to stdout by default. Use -o to write a file.
+Specify -s/--total with -L (count lines) or when reading stdin.
+With -p -1, report progress only at the end of each file.
+`,
 
 	Run: func(cmd *cobra.Command, args []string) {
 		config := getConfigs(cmd)

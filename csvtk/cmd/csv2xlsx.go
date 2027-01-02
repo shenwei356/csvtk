@@ -45,21 +45,17 @@ var csv2xlsxCmd = &cobra.Command{
 	Short: "convert CSV/TSV files to an XLSX file",
 	Long: `convert CSV/TSV files to an XLSX file
 
-Attention:
+Use Sheet1 for a single input or filename-based sheet names for multiple
+inputs. Freeze the header row when written. Use -o to set the output path.
+The default is the input path plus .xlsx for one named file, or stdin.xlsx
+for stdin or multiple files.
 
-  1. Multiple CSV/TSV files are saved as separate sheets in an .xlsx file.
-  2. All input files should be CSV or TSV.
-  3. The first row of each sheet is frozen unless '-H/--no-header-row' is given.
-  4. XLSX sheets support up to 16,384 columns and 1,048,576 rows, including the
-     output header row and any row-number column. Exceeding these limits causes an error.
-  5. Sheet names are derived from input filenames and made valid and unique.
-  6. Text longer than 32,767 UTF-16 code units per cell causes an error.
-     Characters outside the Basic Multilingual Plane count as two units.
-     XML control characters such as vertical tabs are stored as Excel escapes.
-  7. With -f, only plain decimal and scientific notation are converted.
-     Values such as 1_11, 0b101, 0o17, 0xFF, 0x1p4 and Inf stay text, as do
-     values with more than 15 significant digits or outside Excel's numeric range.
-  
+With -f, convert plain decimal and scientific notation to Excel numbers.
+Values exceeding 15 significant digits or Excel's numeric range stay text,
+as do values with underscores or base prefixes.
+
+Excel limits each sheet to 16,384 columns and 1,048,576 rows, including
+headers and row numbers. Text cells may hold up to 32,767 UTF-16 code units.
 `,
 	Run: func(cmd *cobra.Command, args []string) {
 		config := getConfigs(cmd)

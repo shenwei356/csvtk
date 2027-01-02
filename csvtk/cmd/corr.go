@@ -37,14 +37,14 @@ var corrCmd = &cobra.Command{
 	GroupID: "info",
 
 	Use:   "corr",
-	Short: "calculate Pearson correlation between two columns",
-	Long: `calculate Pearson correlation between two columns.
+	Short: "calculate pairwise Pearson correlations",
+	Long: `calculate pairwise Pearson correlations
 
 ` + numericFieldHelp + `
-Use -i to skip pairs containing non-numeric values.
+Use -i to skip rows with non-numeric values for each pair of columns.
 
-By default, correlations are written to stdout. With --pass, input rows are
-forwarded to stdout and correlations are written to stderr.`,
+Write correlations as TSV. With --pass, write input rows to the output
+destination and correlations to stderr.`,
 
 	Run: func(cmd *cobra.Command, args []string) {
 		config := getConfigs(cmd)
@@ -212,7 +212,7 @@ func init() {
 	RootCmd.AddCommand(corrCmd)
 
 	corrCmd.Flags().StringP("fields", "f", "", "comma-separated fields")
-	corrCmd.Flags().BoolP("ignore_nan", "i", false, "Ignore non-numeric fields to avoid returning NaN")
+	corrCmd.Flags().BoolP("ignore_nan", "i", false, "skip non-numeric values for each column pair")
 	corrCmd.Flags().BoolP("log", "L", false, "calculate correlations after a log10(x+1) transform")
 	corrCmd.Flags().BoolP("pass", "x", false, "forward input to output and print correlations to stderr")
 }

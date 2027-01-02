@@ -1,42 +1,25 @@
 - [csvtk v0.40.0](https://github.com/shenwei356/csvtk/releases/tag/v0.40.0)
 [![Github Releases (by Release)](https://img.shields.io/github/downloads/shenwei356/csvtk/v0.40.0/total.svg)](https://github.com/shenwei356/csvtk/releases/tag/v0.40.0)
     - `csvtk`:
-        - **add `-Y/--keep-blank-lines`** to read blank lines as empty records after detecting a single input column. [#238](https://github.com/shenwei356/csvtk/issues/238)
-        - **write empty single-column CSV/TSV records as `""`** so readers keep them. Contributed by @rawsun007. [#238](https://github.com/shenwei356/csvtk/issues/238), [#386](https://github.com/shenwei356/csvtk/pull/386)
+        - **keep blank lines in single-column input with `-Y/--keep-blank-lines`** and write empty single-column records as `""` so they survive a round trip. Contributed by @rawsun007. [#238](https://github.com/shenwei356/csvtk/issues/238), [#386](https://github.com/shenwei356/csvtk/pull/386)
         - support **CSV quoting in field lists** across commands, including TSV input. For example, `-f '"a,b",c'` selects two columns named `a,b` and `c`.
         - **only `*` is a wildcard with `-F/--fuzzy-fields`**. It also matches line breaks. Replace patterns like `-f "sample[12]"` with `-f sample1,sample2`. Contributed by @baimocn. [#395](https://github.com/shenwei356/csvtk/pull/395)
         - accept single Unicode characters for delimiters (`-d`, `-D`) and comment markers (`-C`). Contributed by @monlex13. [#396](https://github.com/shenwei356/csvtk/pull/396)
-        - reject invalid delimiters and comment markers, including malformed UTF-8, before opening output files.
         - quote records starting with the comment marker so csvtk reads them back as data.
         - give `-T/--out-tabs` precedence over `-D/--out-delimiter`.
         - warn consistently when column names override `-H/--no-header-row`.
-        - publish regular output files only after success, even with `--immediate-output`. Failed commands leave existing files intact and new paths absent. This requires write access to the output directory and space for both files. New files streamed by `split` are kept on error.
-        - reject directory inputs before opening output files.
         - report out-of-range starts in open column ranges and selections that match no columns.
         - read compressed input file lists with `-X`, including lists supplied via stdin.
         - avoid allocating columns beyond the input width for large ranges, including blank padding with `cut -b`.
-        - list the commands that support `-Z/--show-row-number` in the global help.
-        - protect inputs when creating missing output directories would make a path such as `new/../input.csv` point back to the input.
-    - `csvtk add-header/concat/matrix2long`:
-        - preserve existing output when the initial header or matrix validation fails.
-    - `csvtk cat`:
-        - keep existing output intact when stdin requires a missing `-s/--total`.
     - `csvtk cat/csv2xlsx/splitxlsx`:
         - create missing parent directories for output files.
     - `csvtk dim`:
         - report zero dimensions for empty and comment-only inputs without crashing with `--cols`.
         - match the header to the data with `--tabular -n` and reject using `--cols` and `--rows` together.
     - `csvtk split`:
-        - protect regular files redirected to stdin from deletion by `--force`.
-        - preserve existing results with `--force` when grouping columns are invalid or match no columns.
-        - reject output paths where following a symlink and then `..` could write files outside the checked directory.
-        - reject directory components and overly long output prefixes, reserving enough digits for chunk numbers with `-n`.
-        - preserve existing results for empty and comment-only inputs. For header-only inputs, only `-c` creates files.
-        - with `--force`, replace a nonempty output directory only after all input has been read and all output files have closed successfully. This requires space for both sets of files.
-        - reject dangling symlinks, symlinks to regular files and, on Unix and Windows, regular output files with multiple hard links to prevent groups or chunks from overwriting each other.
-        - reject symlinks as the output directory or generated subdirectories to avoid writing outside the intended directory.
+        - for header-only input, only `-c` creates files. Comment-only input creates no files.
         - prevent extensionless files from blocking subdirectories with `-s`. For example, with `-p "" -s 1`, keys A and AB now produce `A/A` and `A/AB` for extensionless input.
-        - honor `--immediate-output` when splitting by key and report missing files when appending another batch.
+        - honor `--immediate-output` when splitting by key.
         - use `~empty` and `~dash` for empty and single-hyphen encoded keys with `-p ""`, avoiding hidden files, directory errors and output sent to stdout.
     - `csvtk comb/fix-quotes/space2tab/split`:
         - skip empty input files.
@@ -46,29 +29,23 @@
         - **preserve line breaks in headers and cells**. Use `--flatten` to replace them with spaces.
         - apply column width limits to headers and accept Unicode wrap delimiters (`-x`).
         - report unknown columns in alignment options.
-    - `csvtk pretty/csv2html/csv2md`:
-        - preserve previous output when table formatting options fail validation.
     - `csvtk cut`:
         - emit no rows with `-m` when all selected columns are missing, while still reporting input errors.
         - fix crashes and incorrect headers with `-b` when a missing column follows a duplicate name.
         - honor `-U` when column names override `-H`.
     - `csvtk concat`:
-        - fix missing values with `-i` when duplicate column names differ in case across files.
-        - match repeated names by occurrence so a second `x` never matches a literal `x_1`.
+        - match duplicate column names by occurrence, including with `-i`. The second `x` matches a second `x` even when an input also contains `x_1`.
     - `csvtk concat/watch`:
         - report rows skipped with `-I` or `-E` even for a single input file.
     - `csvtk join`:
         - keep semicolons inside quoted key names when splitting `-f` into per-file field lists.
-        - reject nonempty tables with no matching key columns instead of silently skipping them.
-        - disambiguate columns that share a key column name when using `-P` with `-p` or `-s`.
-        - preserve original column names when `-P` generates a conflicting prefix or suffix, adding `-2`, `-3`, etc. to the generated name.
+        - report missing join keys in nonempty tables.
+        - with `-P` and `-p` or `-s`, distinguish repeated key column names and resolve generated name conflicts with suffixes such as `-2`.
         - append new outer-join keys in order of first appearance and preserve their spelling with `-i`. Contributed by @Claniel. [#379](https://github.com/shenwei356/csvtk/pull/379)
-        - generate column names such as `c2` for headerless files joined to a table with headers using `-H`.
-        - keep column names from later tables with `-p` or `-s` when the first table has no header, including columns from header-only tables.
-        - use less memory when collecting keys for an outer join.
+        - fix output headers when joining tables with and without headers under `-H`, including header-only inputs.
+        - use less memory when collecting outer-join keys.
     - `csvtk inter`:
         - **return matches in the order they first appear in the first file** and use less memory for large inputs. Contributed by @baimocn. [#388](https://github.com/shenwei356/csvtk/pull/388)
-        - avoid retaining unselected columns from the first file.
     - `csvtk fold/freq`:
         - **keep groups in order of first appearance by default**. Contributed by @dchaudhari7177. [#391](https://github.com/shenwei356/csvtk/pull/391)
     - `csvtk freq`:
@@ -89,37 +66,33 @@
     - `csvtk comma/fmtdate/rename2/replace/round`:
         - process each column once when selectors overlap.
     - `csvtk replace/rename2`:
-        - use the last matching entry when `-i` merges keys differing only in case.
-        - limit `--nr-width` to 1–1024 to prevent excessive padding and formatting errors.
+        - use the last matching entry when `-i` merges keys that differ only in case.
+        - accept `--nr-width` values from 1 to 1024.
     - `csvtk replace`:
         - honor `--incr-num` and detect overflow for `{nr}` and `{NR}`. Contributed by @GGGODLIN. [#392](https://github.com/shenwei356/csvtk/pull/392)
         - report overflow for `{gnr}`, `{enr}` and `{rnr}`.
-        - reject group selectors that match no columns to prevent accidental numbering across the entire table.
     - `csvtk rename2`:
         - report column number overflow for `{nr}`.
     - `csvtk comb`:
         - **restore combinations of all sizes with `-n 0`**. Versions since v0.28.0 returned only the full set. Contributed by @ardazeybek-dev. [#383](https://github.com/shenwei356/csvtk/pull/383)
         - report overflow when counting fixed-size combinations instead of returning incomplete results.
-        - preserve existing output when the first combination count overflows.
     - `csvtk comb/long2matrix`:
         - sort long digit sequences by numeric value and break natural sort ties by spelling, placing `S01` before `S1`.
     - `csvtk watch`:
-        - honor custom output delimiters with `--pass -t -D` and flush forwarded rows at each report.
-        - save images at every reporting interval with `--dump`, including the final complete interval. Keep the last successful image if a later report fails.
-        - detect conflicting new image and table paths through symlinks and report image write errors without crashing.
-        - count decimal values correctly when histogram bins change. Memory use grows with the number of distinct values since the last reset.
-        - show full-precision boundaries with `--dump` for bins narrower than 0.0001.
+        - honor the output delimiter with `--pass` and flush forwarded rows at each report.
+        - save images at every reporting interval with `-O`, including with `--dump`.
+        - count decimal values correctly as histogram bins change and show precise boundaries for narrow bins in `--dump`.
     - `csvtk plot/watch`:
-        - create missing image directories and reject unsupported image formats before truncating output.
+        - create missing parent directories when saving images.
     - `csvtk plot bar/box/line`:
         - report a clear error when no usable data remain after filtering.
     - `csvtk plot line`:
         - process nominal X values faster and omit category labels from rows skipped by `--skip-na`.
     - `csvtk fix-quotes/space2tab`:
-        - grow line buffers on demand and exclude line endings from the `-b/--buffer-size` limit. Contributed by @moorereason. [#373](https://github.com/shenwei356/csvtk/pull/373)
-        - recognize multibyte comment markers and reject invalid ones. [#396](https://github.com/shenwei356/csvtk/pull/396)
+        - grow line buffers on demand and exclude line endings from `--buffer-size`. Contributed by @moorereason. [#373](https://github.com/shenwei356/csvtk/pull/373)
+        - recognize Unicode comment markers. [#396](https://github.com/shenwei356/csvtk/pull/396)
     - `csvtk fix-quotes`:
-        - reject invalid delimiters and preserve multibyte delimiters and field counts when repairing quotes. [#396](https://github.com/shenwei356/csvtk/pull/396)
+        - preserve Unicode delimiters and field counts when repairing quotes. [#396](https://github.com/shenwei356/csvtk/pull/396)
     - `csvtk corr/filter/filter2/long2matrix/matrix2long/mutate2/mutate3/plot/sort/summary/watch`:
         - accept digit separators (`1_11`), binary, octal and hex integers with case-insensitive prefixes, and hex floats (`0x1p4`). Thousands separators require groups of three digits.
     - `csvtk filter/filter2/mutate2/mutate3/summary`:
@@ -134,10 +107,9 @@
     - `csvtk mutate/mutate2/mutate3`:
         - require `-n/--name` when column names override `-H` and the output includes a header.
     - `csvtk mutate2`:
-        - preserve existing output files when the required expression is missing.
         - print numbers in arrays such as `[1 2]` without `%!s(...)` errors.
     - `csvtk mutate2/mutate3/round/summary`:
-        - limit `--decimal-width` to 0–1074 to prevent excessive memory use and formatting errors.
+        - accept `--decimal-width` values from 0 to 1074.
     - `csvtk mutate2/mutate3`:
         - write an empty cell instead of `%!s(<nil>)` when an expression returns no value. Contributed by @Jetttyy777. [#380](https://github.com/shenwei356/csvtk/pull/380)
         - allow `--after` and `--before` to reference columns unused by the expression. For duplicate names, `--after` uses the last match and `--before` the first. Contributed by @Jetttyy777. [#385](https://github.com/shenwei356/csvtk/pull/385)
@@ -160,38 +132,28 @@
         - reuse column positions and row buffers to reduce allocations.
     - `csvtk summary`:
         - fix Shannon entropy for unnormalized counts and proportions, including overflowing totals. Contributed by @Claniel. [#381](https://github.com/shenwei356/csvtk/pull/381)
-        - sort `uniq` and `unique` results lexicographically for reproducible output. Contributed by @irvanmhndra. [#390](https://github.com/shenwei356/csvtk/pull/390)
-        - warn once if `uniq`, `unique` or `collapse` values contain the list separator. [#390](https://github.com/shenwei356/csvtk/pull/390)
-        - prevent quantile placement in `-f` from affecting sums, products and other statistics.
-        - avoid intermediate overflow in the mean, variance and standard deviation, and underflow in the standard deviation.
+        - sort `uniq` and `unique` results lexicographically and warn if list values contain the separator. Contributed by @irvanmhndra. [#390](https://github.com/shenwei356/csvtk/pull/390)
+        - improve numeric accuracy for sums, means, products, variance and standard deviation, and make results independent of the order of quantile operations.
         - avoid scientific notation for `argmin` and `argmax` positions while honoring `-w`. Contributed by @Th4phat. [#181](https://github.com/shenwei356/csvtk/issues/181), [#399](https://github.com/shenwei356/csvtk/pull/399)
-        - reduce memory use for counts, extrema, first and last values, and repeated values in distinct counts.
-        - reject group and data selectors that exclude all columns.
-        - compute sums, means and products in constant space per group and column. Compensated addition reduces rounding errors in sums and means.
-        - avoid retaining unrelated fields from wide rows.
-        - avoid intermediate overflow and underflow in `prod` when multiplying very large and very small numbers.
+        - reduce memory use for counts, extrema, first and last values, sums, means, products, and distinct counts.
     - `csvtk round`:
         - preserve precision for long numbers. Contributed by @ChinmayShringi. [#401](https://github.com/shenwei356/csvtk/pull/401)
         - round decimal ties to the nearest even digit for all input lengths.
     - `csvtk long2matrix/matrix2long`:
         - apply numeric bounds to `-Inf` and `+Inf` even with `--keep-non-numeric`.
     - `csvtk csv2json`:
-        - reject duplicate output field names and invalid JSON indentation.
+        - report duplicate JSON field names instead of writing ambiguous objects.
         - keep the first row when replacing invalid UTF-8 makes keys identical.
-        - reject invalid and out-of-range column numbers in `--parse-num`.
     - `csvtk csv2xlsx`:
         - keep values with more than 15 significant digits or outside Excel's numeric range as text with `-f`, including decimals and scientific notation.
         - report the file and cell for text exceeding 32,767 UTF-16 code units instead of truncating it.
-        - preserve literal Excel escape sequences such as `_x0041_`.
-        - preserve control characters such as vertical tabs and NUL instead of replacing them with the Unicode replacement character.
+        - preserve control characters and literal Excel escapes such as `_x0041_`.
     - `csvtk xlsx2csv/splitxlsx`:
         - **number sheets from 1 in workbook order**, defaulting to the first. Numeric selections may change after sheet deletion or reordering. Contributed by @jusbenny0. [#382](https://github.com/shenwei356/csvtk/pull/382)
-        - correct ordinal suffixes in missing-sheet errors.
     - `csvtk xlsx2csv`:
         - **restore Excel date and time formatting** with lower memory use. Use `--raw` to export serial numbers.
         - preserve numeric precision with overridden or mixed date and number formats.
         - retain trailing empty rows and columns in rectangular sheets written by `csv2xlsx`.
-        - leave existing output files intact when the requested sheet is missing.
     - `csvtk splitxlsx`:
         - add `--raw` to group by stored values instead of displayed values.
         - put explicit trailing empty rows only in the empty-key group.

@@ -43,19 +43,15 @@ var watchCmd = &cobra.Command{
 	GroupID: "info",
 
 	Use:   "watch",
-	Short: "monitor the specified fields",
-	Long: `monitor the specified fields
+	Short: "monitor numeric values in a column",
+	Long: `monitor numeric values in a column
 
-Notes:
-  1. --print-freq must be positive, or -1 to report after EOF.
-  2. No histogram is written when there are no finite numeric values.
-  3. The image path must differ from input files, the input file list, and -o.
-  4. Non-numeric values are skipped.
-  5. With -O, each report saves an image, including reports printed with -y.
-     If a later report or input fails, the last successful image is kept.
-  6. Counts are kept for each distinct numeric value until reset. Interior
-     bin boundaries belong to the bin on the left. With -y, bins narrower
-     than 0.0001 use full precision for their boundaries.
+Report a histogram on stderr every -p finite numeric values and at EOF
+if values remain since the last report. Use -p -1 for a single report at EOF.
+Use --pass to forward input rows and -O to save an image at each report,
+including with --dump.
+The histogram retains counts per distinct value until reset.
+An interior bin boundary belongs to the bin on its left.
 
 ` + numericFieldHelp + `
 `,
@@ -396,13 +392,13 @@ func init() {
 	RootCmd.AddCommand(watchCmd)
 
 	watchCmd.Flags().StringP("field", "f", "", "field to watch")
-	watchCmd.Flags().IntP("print-freq", "p", -1, "print/report after this many records (-1 to print after EOF)")
+	watchCmd.Flags().IntP("print-freq", "p", -1, "report after this many numeric values (-1 to report at EOF)")
 	watchCmd.Flags().StringP("image", "O", "", "save histogram to this PDF/image file")
 	watchCmd.Flags().IntP("delay", "W", 1, "sleep this many seconds after plotting")
 	watchCmd.Flags().IntP("bins", "B", -1, "number of histogram bins (automatic if non-positive)")
-	watchCmd.Flags().BoolP("dump", "y", false, "print histogram data to stderr instead of plotting")
+	watchCmd.Flags().BoolP("dump", "y", false, "print histogram bins and counts to stderr")
 	watchCmd.Flags().BoolP("log", "L", false, "log10(x+1) transform numeric values")
 	watchCmd.Flags().BoolP("reset", "R", false, "reset histogram after every report")
 	watchCmd.Flags().BoolP("pass", "x", false, "passthrough mode (forward input to output)")
-	watchCmd.Flags().BoolP("quiet", "Q", false, "suppress all plotting to stderr")
+	watchCmd.Flags().BoolP("quiet", "Q", false, "hide the terminal histogram")
 }

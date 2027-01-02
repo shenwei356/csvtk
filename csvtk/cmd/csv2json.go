@@ -40,16 +40,12 @@ var csv2jsonCmd = &cobra.Command{
 	Short: "convert CSV to JSON format",
 	Long: `convert CSV to JSON format
 
-Notes:
+By default, write an array of objects. Use -k to write an object keyed by
+one column, keeping the first row for each key. Invalid UTF-8 is replaced
+with U+FFFD. Column names must be unique after replacement.
 
-  1. Column names, keys, and string values are escaped according to JSON syntax.
-  2. With -n/--parse-num, numeric text is normalized without rounding:
-     00 becomes 0, .5 becomes 0.5, and 1. becomes 1.0.
-     Each numeric column index must be within the input width.
-  3. The -k/--key selector must resolve to exactly one column. Only the first
-     row for each key is kept after invalid UTF-8 is replaced with U+FFFD.
-  4. Output field names must be unique. Rename duplicate columns before conversion.
-
+Use -n with column indices or all to convert numeric strings without
+rounding. For example, 00 becomes 0, .5 becomes 0.5, and 1. becomes 1.0.
 `,
 	Run: func(cmd *cobra.Command, args []string) {
 		config := getConfigs(cmd)

@@ -40,15 +40,7 @@ var boxCmd = &cobra.Command{
 	Short: "plot a boxplot",
 	Long: `plot a boxplot
 
-Notes:
-
-  1. The output file can be set with flag -o/--out-file.
-  2. The file format is determined by the output file suffix.
-     Supported formats: eps, jpg|jpeg, pdf, png, svg, and tif|tiff
-  3. If flag -o/--out-file is not set (the default), the image is written to stdout.
-     You can display the image by piping it to the "display" command from ImageMagick
-     or redirect it to a file.
-  4. At least one numeric value must remain after --skip-na filtering.
+` + plotOutputHelp + `
 
 
 `,

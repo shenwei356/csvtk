@@ -35,7 +35,11 @@ import (
 	"gonum.org/v1/plot/vg/draw"
 )
 
-// plotCmd represents the seq command
+const plotOutputHelp = `Use -o to save an image. The filename suffix selects the format.
+Without -o, write to stdout using --format (default: png).
+Formats: eps, jpg/jpeg, pdf, png, svg, tif/tiff.`
+
+// plotCmd represents the plot command
 var plotCmd = &cobra.Command{
 	GroupID: "plot",
 
@@ -43,16 +47,9 @@ var plotCmd = &cobra.Command{
 	Short: "plot common figures",
 	Long: `plot common figures
 
-Notes:
+` + plotOutputHelp + `
 
-  1. The output file can be set with flag -o/--out-file.
-  2. The file format is determined by the output file suffix.
-     Supported formats: eps, jpg|jpeg, pdf, png, svg, and tif|tiff
-  3. If flag -o/--out-file is not set (the default), the image is written to stdout.
-     You can display the image by piping it to the "display" command from ImageMagick
-     or redirect it to a file.
-  4. Field selectors must identify a single column; ranges are not supported.
-     Image dimensions and explicit axis limits must be finite.
+Each field selector takes one column name or index.
 
 ` + numericFieldHelp + `
 
@@ -90,7 +87,7 @@ func init() {
 	plotCmd.PersistentFlags().BoolP("x-scale-ln", "", false, "scale the X axis by the natural log")
 	plotCmd.PersistentFlags().BoolP("y-scale-ln", "", false, "scale the Y axis by the natural log")
 
-	plotCmd.PersistentFlags().StringP("format", "", "png", `image format for stdout when flag -o/--out-file is not given. Available values: eps, jpg|jpeg, pdf, png, svg, and tif|tiff.`)
+	plotCmd.PersistentFlags().StringP("format", "", "png", `image format for stdout`)
 
 	plotCmd.PersistentFlags().StringSliceP("na-values", "", []string{"", "NA", "N/A"}, `NA values, case ignored`)
 	plotCmd.PersistentFlags().BoolP("skip-na", "", false, "skip NA values in --na-values")

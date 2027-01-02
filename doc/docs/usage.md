@@ -2,101 +2,54 @@
 
 ## Before use
 
-**Attention**
+Inputs default to CSV with a header. Use `-t` for TSV, `-H` for headerless input,
+and `-C ""` to read lines starting with `#` as data. With `-t`, table output
+defaults to tabs. Use `tab2csv` for comma-separated output. Where supported,
+selecting columns by name overrides `-H` and warns unless `--quiet` is set.
 
-1. By default, csvtk assumes input files have a header row. If not, enable flag `-H`.
-2. By default, csvtk handles CSV files. Use flag `-t` for tab-delimited files.
-3. Column names should be unique.
-4. By default, lines starting with `#` are ignored. If the header row
-    starts with `#`, set flag `-C` to another uncommon symbol, e.g. `$`.
-    CSV output quotes records starting with the active comment marker.
-5. Within a field selection, use either column numbers or column names.
-    Selecting columns by name overrides `-H` and emits a warning (unless `--quiet`).
-    Field lists use CSV quoting even when the input is TSV. In Bash, the outer
-    single quotes keep the inner double quotes intact for csvtk.
-    - `-f 'a,b'` selects two columns, `a` and `b`. Use `-f '"a,b"'` for one column named `a,b`.
-    - `-f '"a,b",c'` selects `a,b` and `c`. Use `-f '"-a,b"'` to exclude `a,b` where exclusions are supported.
-    - Double each embedded double quote. For example, `-f '"a""b,c"'` selects `a"b,c`.
-    - Quote the whole list item for `sort -k '"a,b:n"'` and `summary -f '"a,b:sum"'`.
-      In `filter -f '"a,b">0'`, the comparison follows the field list.
-    - In `filter2`, `mutate2` and `mutate3` expressions, use `${a,b}` to reference the column.
-6. The CSV parser requires all lines to have the same number of fields/columns.
-    - Even lines containing only spaces will cause an error.
-    Use `-I/--ignore-illegal-row` to skip these lines if necessary.
-    - Blank lines between records are skipped by default. Use `-Y/--keep-blank-lines`
-      to read them as empty records after detecting a single input column.
-      Single-column output uses `""` for empty fields so they can be read back.
-    - Use `-E/--ignore-empty-row` to skip records whose fields are all empty,
-    even if their widths differ. Skipped records do not determine the expected
-    number of columns.
-    
-    You can also use `csvtk fix` to fix files with different numbers of columns in rows.
-7. If double-quotes exist in fields not enclosed with double-quotes, e.g.,
+Field lists use CSV quoting for both CSV and TSV input. In Bash, use single
+quotes around the argument to preserve the double quotes:
 
-        x,a "b" c,1
+- `-f a,b` selects two columns. `-f '"a,b",c'` selects the columns `a,b` and `c`.
+- To select a column named `column` followed by a line break and `two`, use
+  Bash `$'...'` to expand `\n` and keep the CSV double quotes.
 
-    It would report an error:
+  ```bash
+  csvtk cut -f $'"column\ntwo"' testdata/with-new-line.csv
+  ```
 
-        bare `"` in non-quoted-field.
+- `-f '"-a,b"'` excludes `a,b` where exclusions are supported.
+- `-f '"a""b,c"'` selects a column named `a"b,c`.
+- Quote the whole item in `sort -k '"a,b:n"'` and `summary -f '"a,b:sum"'`.
+- Put the comparison outside the field list in `filter -f '"a,b">0'`. Use
+  `${a,b}` in expressions for `filter2`, `mutate2`, and `mutate3`.
+- With `-F`, only `*` is a wildcard. It also matches line breaks.
 
-    Please switch on the flag `-l` or use `csvtk fix-quotes` to fix it.
+CSV/TSV records normally have the same number of fields. Use `-I` to skip
+malformed records, `csvtk fix` to pad short records, or `csvtk fix-quotes` to
+repair malformed quotes. Use `-l` to accept bare quotes.
 
-8. If some fields have a double-quote only at the beginning or end, e.g.,
+For a table with two columns, selecting `-f 3-` fails and excluding
+`-f -3-` keeps both columns. With `cut`, use `-m` to skip missing columns
+or `-b` to fill missing named columns with blanks. If every column is
+missing with `-m`, the output is empty.
 
-        x,d "e","a" b c,1
+Use `-X` to append paths from a plain or compressed file list, or `-X -`
+to read the list from stdin. CSV/TSV readers detect gzip, xz, zstd, bzip2,
+and LZ4 by content. Table output selects compression by filename suffix.
 
-    It would report an error:
-
-        extraneous or missing " in quoted-field
-
-    Please use `csvtk fix-quotes` to fix it, and use `csvtk del-quotes` to reset to the
-    original format as needed.
-    
-9. csvtk writes gzip files very fast, much faster than the multi-threaded pigz;
-   therefore there's no need to pipe the result to gzip/pigz.
-   csvtk also supports reading and writing xz (.xz), zstd (.zst) and Bzip2 (.bz2) formats.
-   
-10. Fewer than half of the subcommands support >1 file.
-    With `-X`, listed files are appended to explicitly supplied inputs, including `-`.
-    File lists can be plain or compressed. Use `-X -` to read the list from stdin.
-11. Output paths must differ from input files, including symbolic and hard links.
-    Directories are rejected as inputs, including paths supplied through `-X`.
-12. Read and decompression errors in key-value, pattern, and custom sort-level files
-    cause a nonzero exit status; partial contents are not used.
-13. With `-E/--ignore-empty-row` or `-I/--ignore-illegal-row`, `--quiet` also avoids
-    retaining skipped-row line numbers, reducing memory use on large inputs.
-14. Use the global flag `--immediate-output` to flush each output record or raw
-    chunk in a pipeline, for example `csvtk --immediate-output cut -f 1`.
-    It works with stdout and `-o`. Commands may still buffer input for sorting,
-    grouping, or formatting; compression may also buffer data. Enable it on each
-    pipeline stage that needs immediate output.
-15. For regular output files, csvtk writes to a temporary file in the same
-    directory. The destination appears or is replaced only after success,
-    even with `--immediate-output`. This requires directory write access
-    and room for both files. Symbolic links keep pointing to the updated
-    target. Other hard links keep the old contents.
-    Streams and new files written directly by `split` can contain partial
-    output on failure. Each `watch -O` report updates the image independently.
-    Shell redirection such as `> out.csv` can truncate a file before csvtk starts.
-
-`csv2md` and `csv2rst` report input open and decompression errors instead of
-treating unreadable inputs as empty files.
-
-`csv2json`, `csv2rst`, `headers`, and `space2tab` write text fragments directly
-to buffered output to reduce temporary string allocations during formatting.
-
-
-For a table with two columns, selecting `-f 3-` fails because the range starts
-past the last column. Excluding `-f -3-` keeps both columns. With `cut`, use
-`-m` to skip missing columns or `-b` to fill missing named columns with blanks.
-When no columns remain, `cut -m` emits no rows and still checks the input for errors.
+Use `--immediate-output` to flush each output record or raw chunk in a
+pipeline. Sorting, grouping, formatting, and compression may still buffer
+data. Regular output files written with `-o` appear after success. Streams
+and new files streamed by `split` can contain partial results after an error.
 
 ### Numeric input
 
 Numeric sorting, statistics, filters, expression fields, matrix value filters,
 plots and `watch` use floating-point values with 64-bit precision.
 When large integers round to the same finite value, `sort -k 1:n` compares
-them exactly before considering subsequent keys.
+them exactly before considering subsequent keys. `filter` comparisons and
+`summary` extrema and their positions also distinguish these integers.
 For example, `1_6`, `0b1_0000`, `0O20`, `0x10` and `0X1P4` all equal 16.
 An explicit prefix selects the base. Leading zeros alone are decimal.
 Prefixed integers support a sign and a magnitude up to 2⁶⁴ − 1.
@@ -120,8 +73,8 @@ CSV and TSV readers skip physical blank lines between records by default. Use
 detected as single-column. Blank lines before the first record are still
 skipped. The option also works with `-H`: the first data record establishes
 the column count. Blank lines inside quoted fields remain part of the field.
-Use `-E` to discard records whose fields are all empty. In single-column output,
-csvtk writes an empty field as `""` so it is preserved when read back.
+Use `-E` to discard all-empty records even when their widths differ. In
+single-column output, an empty field is written as `""` for round trips.
 
 ```sh
 printf 'value\na\n\nb\n' | csvtk nrow -Y
@@ -170,7 +123,6 @@ printf 'value\na\n\nb\n' | csvtk nrow -Y
 - [join](#join)
 - [sample](#sample)
 - [split](#split)
-- [splitxlsx](#splitxlsx)
 - [uniq](#uniq)
 
 **Edit**
@@ -231,87 +183,47 @@ $ csvtk -h
 csvtk -- a cross-platform, efficient and practical CSV/TSV toolkit
 
 Version: 0.40.0
-
 Author: Wei Shen <shenwei356@gmail.com>
+Documentation: https://bioinf.shenwei.me/csvtk/
+Source code: https://github.com/shenwei356/csvtk
 
-Documentation: http://shenwei356.github.io/csvtk
-Source code  : https://github.com/shenwei356/csvtk
+Input defaults to comma-separated records with a header. Use -t for TSV,
+-H for headerless input, and -C "" to read lines starting with # as data.
+With -t, table output defaults to tabs. Use tab2csv for comma-separated output.
+Use -I to skip malformed records, -E to skip all-empty records, and -Y to
+retain blank lines after detecting single-column input.
 
-Attention:
+Most field lists take 1-based indices or column names. Selecting by name
+usually overrides -H. Field lists use CSV quoting even in TSV mode:
+-f '"a,b",c' selects the columns a,b and c. To select a name with a line
+break, use Bash $'...' to expand \n and keep the CSV double quotes.
+  csvtk cut -f $'"column\ntwo"' testdata/with-new-line.csv
+With -F, * is the only wildcard and also matches line breaks.
 
-  1. By default, csvtk assumes input files have a header row. If not, enable flag "-H".
-  2. By default, csvtk handles CSV files. Use flag "-t" for tab-delimited files.
-  3. Column names should be unique.
-  4. By default, lines starting with "#" are ignored. If the header row
-     starts with "#", set flag "-C" to another uncommon symbol, e.g. '$'.
-  5. Within a field selection, use either column numbers or column names.
-     Selecting columns by name overrides "-H" and emits a warning (unless --quiet).
-     Field lists use CSV quoting even for TSV input. In a shell, -f '"a,b",c'
-     selects two columns named a,b and c. Double any embedded double quote.
-     For exclusions, include the minus sign inside the quotes, e.g., -f '"-a,b"'.
-     In filter2, mutate2 and mutate3 expressions, use ${a,b}.
-     With "-F/--fuzzy-fields", only "*" is a wildcard. All other characters
-     in the field pattern match literally. The wildcard also matches line breaks.
-  6. The CSV parser requires all lines to have the same number of fields/columns.
-     - Even lines containing only spaces will cause an error.
-       Use '-I/--ignore-illegal-row' to skip these lines if necessary.
-     - Blank lines between records are skipped by default. Use "-Y/--keep-blank-lines"
-       to read them as empty records after detecting a single input column.
-       Single-column output uses "" for empty fields so they can be read back.
-       CSV output quotes records starting with the active comment marker.
-     - Use '-E/--ignore-empty-row' to skip records whose fields are all empty.
-       Skipped records do not determine the expected number of columns.
-       File I/O and decompression errors are not skipped.
-     You can also use "csvtk fix" to fix files with different numbers of columns in rows.
-  7. If double-quotes exist in fields not enclosed with double-quotes, e.g.,
-         x,a "b" c,1
-     It would report an error:
-         bare " in non-quoted-field.
-     Please switch on the flag "-l" or use "csvtk fix-quotes" to fix it.
-  8. If some fields have a double-quote only at the beginning or end, e.g.,
-         x,d "e","a" b c,1
-     It would report an error:
-         extraneous or missing " in quoted-field
-     Please use "csvtk fix-quotes" to fix it, and use "csvtk del-quotes" to reset to the
-     original format as needed.
-  9. csvtk writes gzip files very fast, much faster than the multi-threaded pigz;
-     therefore there's no need to pipe the result to gzip/pigz.
-     csvtk also supports reading and writing xz (.xz), zstd (.zst) and Bzip2 (.bz2) formats.
- 10. Fewer than half of the subcommands support >1 file.
-     With -X, listed files are appended to explicitly supplied inputs, including "-".
- 11. Output paths must differ from all input files, including file lists and
-     auxiliary files. Symbolic and hard links are checked.
- 12. Output write and compression errors cause a nonzero exit status.
-     Regular output files are written to temporary files in the same directory
-     and published only on success, even with --immediate-output. This requires
-     directory write access and space for both old and new contents.
-     Streams and new split files can contain partial results on error.
- 13. Use --immediate-output to flush each output record or raw chunk in a pipeline.
-     Commands may still buffer input for sorting, grouping, or formatting;
-     compression may also buffer data.
+Use -X to append paths from a plain or compressed file list. CSV/TSV
+readers detect gzip, xz, zstd, bzip2 and LZ4 by content. Table output
+uses the filename suffix to select compression.
 
-Environment variables for frequently used global flags:
+Use --immediate-output to flush each output record or chunk in a pipeline.
+Sorting, grouping, formatting and compression may still buffer data.
+With -o, regular output files are created or replaced after success.
+Streams and new split files may contain partial output after an error.
 
-  - "CSVTK_T" for flag "-t/--tabs"
-  - "CSVTK_H" for flag "-H/--no-header-row"
-  - "CSVTK_QUIET" for flag "--quiet"
-
-You can also create a symbolic link named "tsvtk" to csvtk, or simply create a copy
-of the executable called "tsvtk". When invoked as "tsvtk", csvtk will automatically
-enable the "-t/--tabs" flag.
+Set CSVTK_T=1, CSVTK_H=1 or CSVTK_QUIET=1 to enable -t, -H or --quiet.
+Invoking the executable as tsvtk also enables -t.
 
 Usage:
   csvtk [flags]
   csvtk [command]
 
 Commands for Information:
-  corr            calculate Pearson correlation between two columns
+  corr            calculate pairwise Pearson correlations
   dim             dimensions of a CSV file
   headers         print headers
   ncol            print the number of columns
   nrow            print the number of records
   summary         summary statistics of selected numeric or text fields (grouped by group fields)
-  watch           monitor the specified fields
+  watch           monitor numeric values in a column
 
 Format Conversion:
   csv2html        convert CSV/TSV to a standalone HTML table
@@ -376,40 +288,36 @@ Commands for Plotting:
   plot            plot common figures
 
 Commands for Miscellaneous Functions:
-  cat             stream a file to stdout and report progress on stderr
+  cat             stream files and report progress on stderr
 
 Additional Commands:
   genautocomplete generate a shell autocompletion script (bash|zsh|fish|powershell)
   version         print version information and check for updates
 
 Flags:
-  -C, --comment-char string    line comment marker (one Unicode character). An empty value disables
-                               comments. If your header row starts with '#', set "-C" to another
-                               uncommon symbol, e.g. '$' (default "#")
+  -C, --comment-char string    line comment marker (one Unicode character, empty to disable) (default "#")
   -U, --delete-header          do not output the header row
   -d, --delimiter string       input CSV delimiter (one Unicode character) (default ",")
   -h, --help                   help for csvtk
-  -E, --ignore-empty-row       ignore empty rows
-  -I, --ignore-illegal-row     ignore illegal rows. You can also use 'csvtk fix' to fix files with
-                               different numbers of columns in rows
+  -E, --ignore-empty-row       skip records whose fields are all empty
+  -I, --ignore-illegal-row     skip malformed CSV/TSV records
       --immediate-output       flush output after each record or chunk
   -X, --infile-list string     append input paths from a plain or compressed file (one path per line, -
                                for stdin)
   -Y, --keep-blank-lines       read blank lines as empty records after detecting a single input column
   -l, --lazy-quotes            if given, a quote may appear in an unquoted field and a non-doubled quote
                                may appear in a quoted field
-  -H, --no-header-row          specifies that the input CSV file does not have a header row
+  -H, --no-header-row          read input without a header
   -j, --num-cpus int           number of CPUs to use (default 4)
-  -D, --out-delimiter string   output CSV delimiter (one Unicode character), e.g., -D $'\t' for tab
-                               (default ",")
+  -D, --out-delimiter string   output CSV delimiter (one Unicode character) (default ",")
   -o, --out-file string        output file ("-" for stdout, suffix .gz for gzipped output) (default "-")
-  -T, --out-tabs               specifies that the output is delimited with tabs. Overrides "-D"
-      --quiet                  be quiet and do not show extra information and warnings
+  -T, --out-tabs               use tabs as the output delimiter (overrides -D)
+      --quiet                  suppress warnings and informational messages
       --quote-all              quote all output fields, even when not necessary
   -Z, --show-row-number        prepend row numbers, skipping the header. Supported by concat, csv2tab,
                                csv2xlsx, cut, del-quotes, filter, filter2, grep, head, paste, pretty,
                                sample and tab2csv
-  -t, --tabs                   specifies that the input CSV file is delimited with tabs. Overrides "-d"
+  -t, --tabs                   use tabs as the input delimiter (overrides -d)
   -V, --version                print version information
 
 Use "csvtk [command] --help" for more information about a command.
@@ -476,11 +384,11 @@ Usage
 ```text
 $ csvtk cat -h
 
-stream a file to stdout and report progress on stderr
+stream files and report progress on stderr
 
-With -L, a final line without a newline is counted and streamed unchanged.
-The buffer size must be positive. The print frequency must be positive or -1.
-With -p -1, progress is printed only after each file has been read.
+Output goes to stdout by default. Use -o to write a file.
+Specify -s/--total with -L (count lines) or when reading stdin.
+With -p -1, report progress only at the end of each file.
 
 Usage:
   csvtk cat [flags]
@@ -498,11 +406,13 @@ Examples
 
 1. Stream a file, report progress in bytes
 
-        csvtk cat file.tsv
+        $ csvtk cat testdata/xy.tsv > copy.tsv
+        $ cmp testdata/xy.tsv copy.tsv
 
 2. Stream a file from stdin, report progress in lines
 
-        tac input.tsv | csvtk cat -L -s `wc -l < input.tsv` -
+        $ csvtk cat -L -s "$(wc -l < testdata/xy.tsv)" - < testdata/xy.tsv > copy.tsv
+        $ cmp testdata/xy.tsv copy.tsv
 
 ## comb
 
@@ -521,8 +431,7 @@ With -n 0, a row with k distinct non-empty items yields 2^k - 1 output rows.
 For example, 20 distinct non-empty items yield 1,048,575 output rows from one
 input row.
 
-For fixed sizes, an overflow while counting combinations causes an error
-before any combinations from that row are written.
+For fixed sizes, csvtk reports an error if the combination count overflows.
 
 Usage:
   csvtk comb [flags]
@@ -665,17 +574,14 @@ $ csvtk concat -h
 
 concatenate CSV/TSV files by rows
 
-If there's only one input file, it will be output directly.
+Match columns by name and occurrence, so the second x matches the second x.
+Use -i for case-insensitive matching. By default, keep the columns from the
+first nonempty input. Fill missing columns with -u (empty by default).
+Use -k to keep rows from files with no matching columns. With -H, match
+columns by position.
 
-With --original-file, append an original_file column containing the basename
-of each input file. Standard input is labeled "-".
-
-If multiple input files are provided, the second and subsequent files will be
-concatenated to the first one by rows. Only columns matching those of the
-first file are kept.
-Rows are streamed after the column mapping is established. Repeated names
-match by occurrence, so the second x matches the second x, never x_1.
-With -i, case is ignored when counting occurrences.
+Use --original-file to add an original_file column with the input basename
+(- for stdin).
 
 Usage:
   csvtk concat [flags]
@@ -683,7 +589,7 @@ Usage:
 Flags:
   -h, --help                    help for concat
   -i, --ignore-case             ignore case (column name)
-  -k, --keep-unmatched          keep blanks even if no data from a file matches
+  -k, --keep-unmatched          keep rows from files with no matching columns
       --original-file           append an original_file column with each input file's basename
   -u, --unmatched-repl string   replacement for unmatched data
 ```
@@ -692,7 +598,7 @@ Examples
 
 1. data
 
-        $ csvtk pretty names.csv
+        $ csvtk pretty testdata/names.csv
         id   first_name   last_name   username
         --   ----------   ---------   --------
         11   Rob          Pike        rob
@@ -701,7 +607,7 @@ Examples
         1    Robert       Thompson    abc
         NA   Robert       Abel        123
 
-        $ csvtk pretty  names.reorder.csv
+        $ csvtk pretty  testdata/names.reorder.csv
         last_name   username   id   first_name
         ---------   --------   --   ----------
         Pike        rob        11   Rob
@@ -710,7 +616,7 @@ Examples
         Thompson    abc        1    Robert
         Abel        123        NA   Robert
 
-        $ csvtk pretty  names.with-unmatched-colname.csv
+        $ csvtk pretty  testdata/names.with-unmatched-colname.csv
         id2   First_name   Last_name    Username   col
         ---   ----------   ----------   --------   ---
         22    Rob33        Pike222      rob111     abc
@@ -718,7 +624,7 @@ Examples
 
 1. single input file
 
-        $ csvtk concat names.csv
+        $ csvtk concat testdata/names.csv
         id,first_name,last_name,username
         11,Rob,Pike,rob
         2,Ken,Thompson,ken
@@ -727,7 +633,7 @@ Examples
         NA,Robert,Abel,123
 
         # show line number
-        $ csvtk concat names.csv -Z
+        $ csvtk concat testdata/names.csv -Z
         row,id,first_name,last_name,username
         1,11,Rob,Pike,rob
         2,2,Ken,Thompson,ken
@@ -736,14 +642,14 @@ Examples
         5,NA,Robert,Abel,123
 
         # append the input file name to each row
-        $ csvtk concat --original-file names.csv | csvtk head -n 2
+        $ csvtk concat --original-file testdata/names.csv | csvtk head -n 2
         id,first_name,last_name,username,original_file
         11,Rob,Pike,rob,names.csv
         2,Ken,Thompson,ken,names.csv
         
 1. simple one
 
-        $ csvtk concat names.csv names.reorder.csv \
+        $ csvtk concat testdata/names.csv testdata/names.reorder.csv \
             | csvtk pretty
         id   first_name   last_name   username
         --   ----------   ---------   --------
@@ -759,7 +665,7 @@ Examples
         NA   Robert       Abel        123
         
         # show line number
-        $ csvtk concat names.csv names.reorder.csv -Z \
+        $ csvtk concat testdata/names.csv testdata/names.reorder.csv -Z \
               | csvtk head -n 3 | csvtk pretty
         row   id   first_name   last_name   username
         ---   --   ----------   ---------   --------
@@ -769,7 +675,7 @@ Examples
 
 1. data with unmatched column names, ignoring case
 
-        $ csvtk concat names.csv names.with-unmatched-colname.csv -i \
+        $ csvtk concat testdata/names.csv testdata/names.with-unmatched-colname.csv -i \
             | csvtk pretty
         id   first_name   last_name    username
         --   ----------   ----------   --------
@@ -781,7 +687,7 @@ Examples
             Rob33        Pike222      rob111
             Ken33        Thompson22   ken111
 
-         $ csvtk concat names.csv names.with-unmatched-colname.csv -i -u Unmached \
+         $ csvtk concat testdata/names.csv testdata/names.with-unmatched-colname.csv -i -u Unmached \
             | csvtk pretty
         id         first_name   last_name    username
         --------   ----------   ----------   --------
@@ -796,14 +702,14 @@ Examples
 1. Sometimes data from one file does not match any column and is discarded by default.
   You can keep it using flag `-k/--keep-unmatched`
 
-        $ csvtk concat names.with-unmatched-colname.csv names.csv \
+        $ csvtk concat testdata/names.with-unmatched-colname.csv testdata/names.csv \
             | csvtk pretty
         id2   First_name   Last_name    Username   col
         ---   ----------   ----------   --------   ---
         22    Rob33        Pike222      rob111     abc
         44    Ken33        Thompson22   ken111     def
 
-        $ csvtk concat names.with-unmatched-colname.csv names.csv -k -u NA \
+        $ csvtk concat testdata/names.with-unmatched-colname.csv testdata/names.csv -k -u NA \
             | csvtk pretty
         id2   First_name   Last_name    Username   col
         ---   ----------   ----------   --------   ---
@@ -852,15 +758,15 @@ Usage
 ```text
 $ csvtk corr -h
 
-calculate Pearson correlation between two columns.
+calculate pairwise Pearson correlations
 
 Numeric fields accept decimals, scientific notation, thousands separators
-(1,000), Go digit separators (1_11), binary (0b101), octal (0o17), hex (0xFF)
-and hex floats (0x1p4). Prefixes are case-insensitive. 010 means ten.
-Use -i to skip pairs containing non-numeric values.
+(1,000), digit separators (1_000), base-prefixed integers (0b101, 0o17, 0xFF)
+and hex floats (0x1p4). Leading zeros alone are decimal.
+Use -i to skip rows with non-numeric values for each pair of columns.
 
-By default, correlations are written to stdout. With --pass, input rows are
-forwarded to stdout and correlations are written to stderr.
+Write correlations as TSV. With --pass, write input rows to the output
+destination and correlations to stderr.
 
 Usage:
   csvtk corr [flags]
@@ -868,7 +774,7 @@ Usage:
 Flags:
   -f, --fields string   comma-separated fields
   -h, --help            help for corr
-  -i, --ignore_nan      Ignore non-numeric fields to avoid returning NaN
+  -i, --ignore_nan      skip non-numeric values for each column pair
   -L, --log             calculate correlations after a log10(x+1) transform
   -x, --pass            forward input to output and print correlations to stderr
 ``` 
@@ -877,7 +783,8 @@ Examples
 
 1. Calculate pairwise correlations between fields, ignoring non-numeric values
 
-        csvtk -t corr -i -f Foo,Bar input.tsv
+        $ csvtk -t corr -i -f X,Y testdata/xy.tsv
+        X	Y	0.8706
 
 ## csv2html
 
@@ -914,15 +821,15 @@ Examples
 
 1. Generate a responsive, standalone HTML file:
 
-        csvtk csv2html -o table.html testdata/names.csv
+        $ csvtk csv2html -o table.html testdata/names.csv
 
 2. Limit the table to 960 pixels and wrap cell contents at 30 characters:
 
-        csvtk csv2html --table-width 960 -W 30 -o table.html testdata/names.csv
+        $ csvtk csv2html --table-width 960 -W 30 -o table.html testdata/names.csv
 
 3. Set column-specific minimum and maximum widths:
 
-        csvtk csv2html -w 8,15,15,10 -W 12,30,30,20 -o table.html testdata/names.csv
+        $ csvtk csv2html -w 8,15,15,10 -W 12,30,30,20 -o table.html testdata/names.csv
 
 ## csv2json
 
@@ -933,15 +840,12 @@ $ csvtk csv2json -h
 
 convert CSV to JSON format
 
-Notes:
+By default, write an array of objects. Use -k to write an object keyed by
+one column, keeping the first row for each key. Invalid UTF-8 is replaced
+with U+FFFD. Column names must be unique after replacement.
 
-  1. Column names, keys, and string values are escaped according to JSON syntax.
-  2. With -n/--parse-num, numeric text is normalized without rounding:
-     00 becomes 0, .5 becomes 0.5, and 1. becomes 1.0.
-     Each numeric column index must be within the input width.
-  3. The -k/--key selector must resolve to exactly one column. Only the first
-     row for each key is kept after invalid UTF-8 is replaced with U+FFFD.
-  4. Output field names must be unique. Rename duplicate columns before conversion.
+Use -n with column indices or all to convert numeric strings without
+rounding. For example, 00 becomes 0, .5 becomes 0.5, and 1. becomes 1.0.
 
 Usage:
   csvtk csv2json [flags]
@@ -1352,20 +1256,17 @@ $ csvtk csv2xlsx -h
 
 convert CSV/TSV files to an XLSX file
 
-Attention:
+Use Sheet1 for a single input or filename-based sheet names for multiple
+inputs. Freeze the header row when written. Use -o to set the output path.
+The default is the input path plus .xlsx for one named file, or stdin.xlsx
+for stdin or multiple files.
 
-  1. Multiple CSV/TSV files are saved as separate sheets in an .xlsx file.
-  2. All input files should be CSV or TSV.
-  3. The first row of each sheet is frozen unless '-H/--no-header-row' is given.
-  4. XLSX sheets support up to 16,384 columns and 1,048,576 rows, including the
-     output header row and any row-number column. Exceeding these limits causes an error.
-  5. Sheet names are derived from input filenames and made valid and unique.
-  6. Text longer than 32,767 UTF-16 code units per cell causes an error.
-     Characters outside the Basic Multilingual Plane count as two units.
-     XML control characters such as vertical tabs are stored as Excel escapes.
-  7. With -f, only plain decimal and scientific notation are converted.
-     Values such as 1_11, 0b101, 0o17, 0xFF, 0x1p4 and Inf stay text, as do
-     values with more than 15 significant digits or outside Excel's numeric range.
+With -f, convert plain decimal and scientific notation to Excel numbers.
+Values exceeding 15 significant digits or Excel's numeric range stay text,
+as do values with underscores or base prefixes.
+
+Excel limits each sheet to 16,384 columns and 1,048,576 rows, including
+headers and row numbers. Text cells may hold up to 32,767 UTF-16 code units.
 
 Usage:
   csvtk csv2xlsx [flags]
@@ -1437,13 +1338,13 @@ Usage:
   csvtk cut [flags]
 
 Flags:
-  -m, --allow-missing-col   skip missing columns and emit no rows if none remain
-  -b, --blank-missing-col   leave missing columns blank, including those in closed numeric ranges
-  -f, --fields strings      select only these fields. type "csvtk cut -h" for examples
-  -F, --fuzzy-fields        use fuzzy fields, e.g., -F -f "*name" or -F -f "id123*"
-  -h, --help                help for cut
-  -i, --ignore-case         ignore case (column name)
-  -u, --uniq-column         deduplicate columns matched by multiple fuzzy column names
+  -m, --allow-missing-col    skip missing columns and emit no rows if none remain
+  -b, --blank-missing-col    leave missing columns blank, including those in closed numeric ranges
+  -f, --fields stringArray   select only these fields. type "csvtk cut -h" for examples
+  -F, --fuzzy-fields         use fuzzy fields, e.g., -F -f "*name" or -F -f "id123*"
+  -h, --help                 help for cut
+  -i, --ignore-case          ignore case (column name)
+  -u, --uniq-column          deduplicate columns matched by multiple fuzzy column names
 ```
 
 Examples
@@ -1803,8 +1704,8 @@ $ csvtk filter -h
 filter rows by values of selected fields with an arithmetic expression
 
 Numeric fields accept decimals, scientific notation, thousands separators
-(1,000), Go digit separators (1_11), binary (0b101), octal (0o17), hex (0xFF)
-and hex floats (0x1p4). Prefixes are case-insensitive. 010 means ten.
+(1,000), digit separators (1_000), base-prefixed integers (0b101, 0o17, 0xFF)
+and hex floats (0x1p4). Leading zeros alone are decimal.
 The same formats apply to the comparison threshold. Comparisons distinguish
 large integers that round to the same finite float64 value.
 For a column named a,b, quote the name before the comparison, e.g., -f '"a,b">0'.
@@ -1889,18 +1790,13 @@ The arithmetic/string expression is supported by:
   https://github.com/casbin/govaluate
 
 Numeric fields accept decimals, scientific notation, thousands separators
-(1,000), Go digit separators (1_11), binary (0b101), octal (0o17), hex (0xFF)
-and hex floats (0x1p4). Prefixes are case-insensitive. 010 means ten.
+(1,000), digit separators (1_000), base-prefixed integers (0b101, 0o17, 0xFF)
+and hex floats (0x1p4). Leading zeros alone are decimal.
 Numeric field conversion uses 64-bit floating-point precision.
 Use -s/--numeric-as-string to keep numeric fields as strings.
 
 String field values retain their literal contents, including quotes,
 backslashes, and variable-like text (e.g., $name or ${name}).
-
-Compiled expressions are reused while input types remain unchanged.
-Literal-dependent expressions retain per-row parsing for compatibility.
-
-The two variable formats can be mixed for the same column.
 
 Variable formats:
   $1 or ${1}                        The first field/column
@@ -2368,7 +2264,7 @@ examples
 
 1. data
 
-        $ csvtk pretty teachers.csv
+        $ csvtk pretty testdata/teachers.csv
         lab                     teacher   class
         ---------------------   -------   -----------------
         computational biology   Tom       Bioinformatics
@@ -2380,7 +2276,7 @@ examples
 
 1. List teachers for every lab/class. `uniq` is used to deduplicate items.
 
-        $ cat teachers.csv  \
+        $ cat testdata/teachers.csv  \
             | csvtk uniq -f lab,teacher  \
             | csvtk fold -f lab -v teacher \
             | csvtk pretty
@@ -2390,7 +2286,7 @@ examples
         computational biology   Tom; Rob
         sequencing center       Jerry; Nick
 
-        $ cat teachers.csv  \
+        $ cat testdata/teachers.csv  \
             | csvtk uniq -f class,teacher  \
             | csvtk fold -f class -v teacher -s ", " \
             | csvtk pretty
@@ -2404,7 +2300,7 @@ examples
 
 1. Multiple key fields supported
 
-        $ cat teachers.csv  \
+        $ cat testdata/teachers.csv  \
             | csvtk fold -f teacher,lab -v class \
             | csvtk pretty
 
@@ -2835,24 +2731,17 @@ $ csvtk join -h
 
 join files by selected fields (inner, left and outer join).
 
-Attention:
+The default is an inner join. Use --left-join or --outer-join to keep
+unmatched rows. A header-only input contributes columns and zero rows.
 
-  1. Select at least one key column in each nonempty input. Each key column
-     may be selected only once.
-  2. The default operation is an inner join. Use --left-join for a left join
-     and --outer-join for an outer join.
-  3. An input containing only a header contributes its columns and zero data rows.
-     Inputs without CSV records are skipped.
-  4. With -H, a named key implies a header only for that input. If the first
-     table has a header, later headerless tables contribute names such as c2
-     and c3 based on their original column positions. With -p or -s, later
-     tables with headers contribute their column names even if the first table
-     has no header.
-  5. With -P and -p or -s, original names take priority. If a generated
-     name is already taken, csvtk appends -2, -3, and so on.
-  6. Semicolons separate inputs only outside double quotes. For example,
-     -f '"a,b",x;"c;d",x' joins on a,b and x in the first file and c;d and x
-     in the second.
+Use one key list for all inputs, or separate per-file lists with semicolons.
+For example, -f '"a,b",x;"c;d",x' joins on a,b and x in the first file and
+c;d and x in the second. Each key column may be selected once per input.
+
+With -H, a named key implies a header for its input. If the first table has
+a header, headerless tables get names such as c2 based on column position.
+Use -p or -s to include headers from later inputs when the first has none.
+With -P and -p or -s, name conflicts get suffixes such as -2 and -3.
 
 Usage:
   csvtk join [flags]
@@ -3154,19 +3043,14 @@ The arithmetic/string expression is supported by:
   https://github.com/casbin/govaluate
 
 Numeric fields accept decimals, scientific notation, thousands separators
-(1,000), Go digit separators (1_11), binary (0b101), octal (0o17), hex (0xFF)
-and hex floats (0x1p4). Prefixes are case-insensitive. 010 means ten.
+(1,000), digit separators (1_000), base-prefixed integers (0b101, 0o17, 0xFF)
+and hex floats (0x1p4). Leading zeros alone are decimal.
 Numeric field conversion uses 64-bit floating-point precision.
 Use -s/--numeric-as-string to keep numeric fields as strings.
 The -w/--decimal-width flag controls rounding of numeric output.
 
 String field values retain their literal contents, including quotes,
 backslashes, and variable-like text (e.g., $name or ${name}).
-
-Compiled expressions are reused while input types remain unchanged.
-Literal-dependent expressions retain per-row parsing for compatibility.
-
-The two variable formats can be mixed for the same column.
 
 Variable formats:
   $1 or ${1}                        The first field/column
@@ -3340,19 +3224,14 @@ The expression language is supported by Expr:
   https://expr-lang.org/docs/language-definition
 
 Numeric fields accept decimals, scientific notation, thousands separators
-(1,000), Go digit separators (1_11), binary (0b101), octal (0o17), hex (0xFF)
-and hex floats (0x1p4). Prefixes are case-insensitive. 010 means ten.
+(1,000), digit separators (1_000), base-prefixed integers (0b101, 0o17, 0xFF)
+and hex floats (0x1p4). Leading zeros alone are decimal.
 Numeric field conversion uses 64-bit floating-point precision.
 Use -s/--numeric-as-string to keep numeric fields as strings.
 The -w/--decimal-width flag controls rounding of numeric output.
 
 String field values retain their literal contents, including quotes,
 backslashes, and variable-like text (e.g., $name or ${name}).
-
-Compiled expressions are reused while input types remain unchanged.
-Literal-dependent expressions retain per-row parsing for compatibility.
-
-The two variable formats can be mixed for the same column.
 
 Variable formats:
   $1 or ${1}                        The first field/column
@@ -3531,20 +3410,15 @@ $ csvtk plot -h
 
 plot common figures
 
-Notes:
+Use -o to save an image. The filename suffix selects the format.
+Without -o, write to stdout using --format (default: png).
+Formats: eps, jpg/jpeg, pdf, png, svg, tif/tiff.
 
-  1. The output file can be set with flag -o/--out-file.
-  2. The file format is determined by the output file suffix.
-     Supported formats: eps, jpg|jpeg, pdf, png, svg, and tif|tiff
-  3. If flag -o/--out-file is not set (the default), the image is written to stdout.
-     You can display the image by piping it to the "display" command from ImageMagick
-     or redirect it to a file.
-  4. Field selectors must identify a single column; ranges are not supported.
-     Image dimensions and explicit axis limits must be finite.
+Each field selector takes one column name or index.
 
 Numeric fields accept decimals, scientific notation, thousands separators
-(1,000), Go digit separators (1_11), binary (0b101), octal (0o17), hex (0xFF)
-and hex floats (0x1p4). Prefixes are case-insensitive. 010 means ten.
+(1,000), digit separators (1_000), base-prefixed integers (0b101, 0o17, 0xFF)
+and hex floats (0x1p4). Leading zeros alone are decimal.
 
 Usage:
   csvtk plot [command]
@@ -3558,8 +3432,7 @@ Available Commands:
 Flags:
       --axis-width float        axis width (default 1.5)
   -f, --data-field string       single column index or column name of data (default "1")
-      --format string           image format for stdout when flag -o/--out-file is not given. Available
-                                values: eps, jpg|jpeg, pdf, png, svg, and tif|tiff. (default "png")
+      --format string           image format for stdout (default "png")
   -g, --group-field string      single column index or column name of group
       --height float            Figure height (default 4.5)
   -h, --help                    help for plot
@@ -3587,17 +3460,8 @@ Flags:
 Use "csvtk plot [command] --help" for more information about a command.
 ```
 
-***Note that most of the flags of `plot` are global flags of the subcommands
-`hist`, `box` and `line`***
-
-**Notes on image output**
-
-1. The output file can be set with flag -o/--out-file.
-2. The file format is determined by the output file suffix.
-   Supported formats: eps, jpg|jpeg, pdf, png, svg, and tif|tiff
-3. If flag -o/--out-file is not set (the default), the image is written to stdout.
-   You can display the image by piping it to the `display` command from ImageMagick
-   or redirect it to a file.
+The flags listed under `csvtk plot -h` are shared by `bar`, `box`, `hist`,
+and `line`. Each subcommand also has its own flags.
 
 ## plot box
 
@@ -3608,15 +3472,9 @@ $ csvtk plot box -h
 
 plot a boxplot
 
-Notes:
-
-  1. The output file can be set with flag -o/--out-file.
-  2. The file format is determined by the output file suffix.
-     Supported formats: eps, jpg|jpeg, pdf, png, svg, and tif|tiff
-  3. If flag -o/--out-file is not set (the default), the image is written to stdout.
-     You can display the image by piping it to the "display" command from ImageMagick
-     or redirect it to a file.
-  4. At least one numeric value must remain after --skip-na filtering.
+Use -o to save an image. The filename suffix selects the format.
+Without -o, write to stdout using --format (default: png).
+Formats: eps, jpg/jpeg, pdf, png, svg, tif/tiff.
 
 Usage:
   csvtk plot box [flags]
@@ -3635,7 +3493,7 @@ Examples
 - plot a boxplot using data from the "GC Content" (third) column;
 group information is in the "Group" column.
 
-        csvtk -t plot box testdata/grouped_data.tsv.gz -g "Group" -f "GC Content" \
+        $ csvtk -t plot box testdata/grouped_data.tsv.gz -g "Group" -f "GC Content" \
             --width 3 --title "Box plot" \
             > boxplot.png
 
@@ -3659,18 +3517,13 @@ $ csvtk plot hist -h
 
 plot a histogram
 
-Notes:
+Use -o to save an image. The filename suffix selects the format.
+Without -o, write to stdout using --format (default: png).
+Formats: eps, jpg/jpeg, pdf, png, svg, tif/tiff.
 
-  1. The output file can be set with flag -o/--out-file.
-  2. The file format is determined by the output file suffix.
-     Supported formats: eps, jpg|jpeg, pdf, png, svg, and tif|tiff
-  3. If flag -o/--out-file is not set (the default), the image is written to stdout.
-     You can display the image by piping it to the "display" command from ImageMagick
-     or redirect it to a file.
-  4. At least one numeric value must remain after --skip-na filtering.
-     Non-finite values must be skipped explicitly with --na-values and --skip-na.
-  5. Data ranges and bin boundaries must be representable without overflow or
-     loss of floating-point precision; rescale the data or reduce --bins if needed.
+Use --na-values with --skip-na to exclude non-finite values.
+Rescale the data or reduce --bins if the data range or bin boundaries
+cannot be represented at floating-point precision.
 
 Usage:
   csvtk plot hist [flags]
@@ -3702,9 +3555,9 @@ Examples
 
     ![histogram.png](testdata/figures/histogram.png)
 
-- You can also write the image to stdout and pipe it to the "display" command from ImageMagick:
-    
-        $ csvtk -t plot hist testdata/grouped_data.tsv.gz -f 2 | display
+- Write PNG to stdout for use in a pipeline or with shell redirection.
+
+        $ csvtk -t plot hist testdata/grouped_data.tsv.gz -f 2 --format png > histogram.png
 
 
 
@@ -3717,16 +3570,12 @@ $ csvtk plot line -h
 
 line plot and scatter plot
 
-Notes:
+Use -o to save an image. The filename suffix selects the format.
+Without -o, write to stdout using --format (default: png).
+Formats: eps, jpg/jpeg, pdf, png, svg, tif/tiff.
 
-  1. The output file can be set with flag -o/--out-file.
-  2. The file format is determined by the output file suffix.
-     Supported formats: eps, jpg|jpeg, pdf, png, svg, and tif|tiff
-  3. If flag -o/--out-file is not set (the default), the image is written to stdout.
-     You can display the image by piping it to the "display" command from ImageMagick
-     or redirect it to a file.
-  4. At least one point must remain after --skip-na filtering. Skipped rows
-     do not contribute category labels with --data-field-x-nominal.
+With --data-field-x-nominal, category labels come from the rows kept after
+--skip-na filtering.
 
 Usage:
   csvtk plot line [flags]
@@ -3800,19 +3649,15 @@ $ csvtk plot bar -h
 
 plot a bar chart
 
-Notes:
+Use -o to save an image. The filename suffix selects the format.
+Without -o, write to stdout using --format (default: png).
+Formats: eps, jpg/jpeg, pdf, png, svg, tif/tiff.
 
-  1. The output file can be set with flag -o/--out-file.
-  2. The file format is determined by the output file suffix.
-     Supported formats: eps, jpg|jpeg, pdf, png, svg, and tif|tiff
-  3. If flag -o/--out-file is not set (the default), the image is written to stdout.
-     You can display the image by piping it to the "display" command from ImageMagick
-     or redirect it to a file.
-  4. At least one numeric value must remain after --skip-na filtering.
-  5. With --group-field, categories are aligned across groups in first-seen
-     order. Missing categories leave gaps. Each group/category pair must be unique.
-  6. Logarithmic axes are not supported. With --horizontal, use --x-min/--x-max
-     to set the value-axis limits.
+With --group-field, categories are aligned across groups in first-seen
+order. Missing categories leave gaps. Each group/category pair must be unique.
+
+Logarithmic axes are not supported. With --horizontal, use --x-min/--x-max
+to set the value-axis limits.
 
 Usage:
   csvtk plot bar [flags]
@@ -4129,8 +3974,8 @@ Examples:
         ├───────┼───────────────────────────┼──────────────────────────────────────────┤
         │   3   │       Aliquam lorem       │ Curabitur ullamcorper ultricies nisi.    │
         │       │                           │ Nam eget dui. Etiam rhoncus. Maecenas    │
-        │       │                           │ tempus, tellus eget condimentum          │
-        │       │                           │ rhoncus, sem quam semper libero.         │
+        │       │                           │ tempus, tellus eget condimentum rhoncus, │
+        │       │                           │ sem quam semper libero.                  │
         ╰───────┴───────────────────────────┴──────────────────────────────────────────╯
 
 1. Clipping cells instead of wrapping
@@ -4155,8 +4000,8 @@ Examples:
         ├────┼────────────────────┼──────────────────────────────────────────┤
         │ 3  │ Aliquam lorem      │ Curabitur ullamcorper ultricies nisi.    │
         │    │                    │ Nam eget dui. Etiam rhoncus. Maecenas    │
-        │    │                    │ tempus, tellus eget condimentum          │
-        │    │                    │ rhoncus, sem quam semper libero.         │
+        │    │                    │ tempus, tellus eget condimentum rhoncus, │
+        │    │                    │ sem quam semper libero.                  │
         ╰────┴────────────────────┴──────────────────────────────────────────╯
 
 1. Custom delimiter for wrapping
@@ -4300,20 +4145,12 @@ Examples:
 
 - supports `{kv}` and `{nr}` as in `csvtk replace`, e.g., replace a barcode with a sample name.
 
-        $ cat barcodes.tsv
-        Sample  Barcode
-        sc1     CCTAGATTAAT
-        sc2     GAAGACTTGGT
-        sc3     GAAGCAGTATG
-        sc4     GGTAACCTGAC
-        sc5     ATAGTTCTCGT
+        $ printf '%s\n' $'Sample\tBarcode' $'sc1\tCCTAGATTAAT' $'sc2\tGAAGACTTGGT' \
+            $'sc3\tGAAGCAGTATG' $'sc4\tGGTAACCTGAC' $'sc5\tATAGTTCTCGT' > barcodes.tsv
+        $ printf '%s\n' $'gene\tATAGTTCTCGT\tGAAGCAGTATG\tGAAGACTTGGT\tAAAAAAAAAA' \
+            $'gene1\t0\t0\t3\t0' $'gene2\t0\t0\t0\t0' > table.tsv
 
-        $ cat table.tsv
-        gene    ATAGTTCTCGT     GAAGCAGTATG     GAAGACTTGGT     AAAAAAAAAA
-        gene1   0       0       3       0
-        gen1e2  0       0       0       0
-
-        # note that, we must arrange the order of barcodes.tsv to KEY-VALUE
+        # Put the lookup key in the first column.
         $ csvtk cut -t -f 2,1 barcodes.tsv
         Barcode Sample
         CCTAGATTAAT     sc1
@@ -4322,13 +4159,11 @@ Examples:
         GGTAACCTGAC     sc4
         ATAGTTCTCGT     sc5
 
-        # here we go!!!!
-
         $ csvtk rename2 -t -k <(csvtk cut -t -f 2,1 barcodes.tsv) \
             -f -1 -p '(.+)' -r '{kv}' --key-miss-repl unknown table.tsv
         gene    sc5     sc3     sc2     unknown
         gene1   0       0       3       0
-        gen1e2  0       0       0       0
+        gene2   0       0       0       0
 
 - `{nr}`, in case you need this
 
@@ -4426,23 +4261,23 @@ Examples
 
 - remove Chinese characters
 
-        $ csvtk replace -F -f "*_name" -p "\p{Han}+" -r ""
+        $ csvtk replace -F -f "*_name" -p "\p{Han}+" -r "" testdata/names.csv
         
 - replace by key-value files
 
-        $ cat data.tsv
+        $ cat testdata/data.tsv
         name    id
         A       ID001
         B       ID002
         C       ID004
 
-        $ cat alias.tsv
+        $ cat testdata/alias.tsv
         001     Tom
         002     Bob
         003     Jim
 
-        $ csvtk replace -t -f 2  -p "ID(.+)" -r "N: {nr}, alias: {kv}" -k alias.tsv  data.tsv
-        [INFO] read key-value file: alias.tsv
+        $ csvtk replace -t -f 2  -p "ID(.+)" -r "N: {nr}, alias: {kv}" -k testdata/alias.tsv  testdata/data.tsv
+        [INFO] read key-value file: testdata/alias.tsv
         [INFO] 3 pairs of key-value loaded
         name	id
         A	N: 1, alias: Tom
@@ -4658,8 +4493,8 @@ If two rows tie on every sort key, they keep their relative input order,
 even when sorting in reverse.
 
 Numeric fields accept decimals, scientific notation, thousands separators
-(1,000), Go digit separators (1_11), binary (0b101), octal (0o17), hex (0xFF)
-and hex floats (0x1p4). Prefixes are case-insensitive. 010 means ten.
+(1,000), digit separators (1_000), base-prefixed integers (0b101, 0o17, 0xFF)
+and hex floats (0x1p4). Leading zeros alone are decimal.
 Ascending numeric order: -Inf, finite numbers, +Inf, then NaN and other text.
 Numeric keys use 64-bit floating-point precision. Large integers that round
 to the same finite value are compared exactly before trying the next key.
@@ -4668,14 +4503,14 @@ Usage:
   csvtk sort [flags]
 
 Flags:
-  -h, --help             help for sort
-  -i, --ignore-case      ignore case
-  -k, --keys strings     keys (multiple values supported). sort type supported, "N" for natural order,
-                         "n" for number, "d" for date/time, "l" for Unicode text length, "u" for
-                         user-defined order and "r" for reverse. e.g., "-k 1", "-k 2-", "-k 3-5:nr", "-k
-                         A:lr", "-k 1:nr -k 2" (default [1-])
-  -L, --levels strings   user-defined level file (one level per line, multiple values supported).
-                         format: <field>:<level-file>.  e.g., "-k name:u -L name:level.txt"
+  -h, --help               help for sort
+  -i, --ignore-case        ignore case
+  -k, --keys stringArray   keys (multiple values supported). sort type supported, "N" for natural order,
+                           "n" for number, "d" for date/time, "l" for Unicode text length, "u" for
+                           user-defined order and "r" for reverse. e.g., "-k 1", "-k 2-", "-k 3-5:nr",
+                           "-k A:lr", "-k 1:nr -k 2" (default [1-])
+  -L, --levels strings     user-defined level file (one level per line, multiple values supported).
+                           format: <field>:<level-file>.  e.g., "-k name:u -L name:level.txt"
 ```
 
 Examples
@@ -4969,40 +4804,18 @@ $ csvtk split -h
 
 split CSV/TSV by column values, rows per chunk, or number of chunks
 
-Notes:
+Use -o to choose the output directory (default: current directory).
+By default, split by key. Key values are percent-encoded in filenames.
+Long encoded keys use a hash. With -p "", empty keys and lone hyphens
+become ~empty and ~dash. Use -s to group files in subdirectories by key prefix.
 
-  1. flag -o/--out-file can specify the output directory for split files.
-  2. flag -s/--prefix-as-subdir can create subdirectories with prefixes of
-     keys of length X, to avoid writing too many files in the output directory.
-  3. Special characters in key values are percent-encoded in output file names.
-     Long encoded names use a hash. With -p "", an empty encoded key becomes
-     ~empty and a lone hyphen becomes ~dash.
-  4. flag -n/--nlines splits the input into chunks of up to N records instead of
-     splitting by key values. The header row, when present, is written to every chunk
-     unless -U/--delete-header is set.
-  5. flag -c/--nchunks splits the input into N chunks in a round-robin manner.
-  6. An explicit output directory must not be the current directory, its ancestor,
-     or a directory containing an input file, even with --force. Symlink aliases
-     are checked. Paths that traverse a symlink and then return through ".."
-     are rejected. With --force, regular files redirected to stdin are checked too.
-     Without -o, split files are written to the current directory.
-  7. Generated output files must not overwrite an input file or the input file list.
-  8. With --force, a nonempty -o directory is replaced only after all files
-     have been written and closed. This needs space for both sets of files
-     and write access to the parent directory. In new, empty or current
-     directories, new files stream directly and are kept on error, even if
-     incomplete. Existing regular files in the current directory are replaced
-     individually after all batches have been written and closed.
-  9. Inputs without CSV records leave existing results untouched. With only
-     a header, only -c produces files. The output prefix must not contain
-     path separators. With -n, leave room for the largest chunk number.
- 10. To prevent groups or chunks from overwriting each other, csvtk rejects
-     dangling symlinks and symlinks to regular files. On Unix and Windows,
-     it also rejects regular output files with multiple hard links.
- 11. Neither the -o directory itself nor a generated subdirectory may be
-     a symlink. With -s, a filename that could also be a subdirectory is
-     placed inside it. For example, with -p "" -s 1 and no file extension,
-     keys A and AB produce A/A and A/AB.
+Use -n for chunks of up to N records or -c for N round-robin chunks.
+Each output file gets a header unless -U is set or the input has no header.
+For header-only input, only -c creates files.
+
+With --force, a nonempty output directory is replaced after all chunks
+have been written successfully. New files streamed directly into an
+empty or current directory may be partial after an error.
 
 Usage:
   csvtk split [flags]
@@ -5116,7 +4929,7 @@ Examples
 
         $ echo -ne "1,ACGT\n2,GGCA\n3,ACAAC\n" | csvtk split -H -f 2 -o t -p "" -s 3 --force
 
-        $ tree t
+        $ tree --noreport t
         t
         ├── ACA
         │   └── ACAAC.csv
@@ -5125,7 +4938,6 @@ Examples
         └── GGC
             └── GGCA.csv
 
-        4 directories, 3 files
 
 
 1. Split 10 million records with the same key.
@@ -5207,14 +5019,14 @@ Examples
 1. example data
 
         # list all sheets
-        $ csvtk xlsx2csv -a accounts.xlsx
+        $ csvtk xlsx2csv -a testdata/accounts.xlsx
         index   sheet
         1       names
         2       phones
         3       region
 
         # data of sheet "names"
-        $ csvtk xlsx2csv accounts.xlsx | csvtk pretty
+        $ csvtk xlsx2csv testdata/accounts.xlsx | csvtk pretty
         id   first_name   last_name   username
         --   ----------   ---------   --------
         11   Rob          Pike        rob
@@ -5225,11 +5037,7 @@ Examples
 
 1. split sheet "names" according to `first_name`
 
-        $ csvtk splitxlsx accounts.xlsx -n names -f first_name
-
-        $ ls -1 accounts.*
-        accounts.split.xlsx
-        accounts.xlsx
+        $ csvtk splitxlsx testdata/accounts.xlsx -n names -f first_name -o accounts.split.xlsx
 
         $ csvtk splitxlsx -a accounts.split.xlsx
         index   sheet
@@ -5359,32 +5167,27 @@ $ csvtk summary -h
 summary statistics of selected numeric or text fields (grouped by group fields)
 
 Numeric fields accept decimals, scientific notation, thousands separators
-(1,000), Go digit separators (1_11), binary (0b101), octal (0o17), hex (0xFF)
-and hex floats (0x1p4). Prefixes are case-insensitive. 010 means ten.
+(1,000), digit separators (1_000), base-prefixed integers (0b101, 0o17, 0xFF)
+and hex floats (0x1p4). Leading zeros alone are decimal.
 
-Attention:
+Use -g for grouping columns and -f for data columns and operations.
+Select different columns for grouping and data. The default operation is count.
+For example, -f 2-5:sum sums columns 2 through 5, and -f '"a,b:sum"' sums
+the column named a,b.
 
-  1. Group and data selectors are resolved independently. Each selector must
-     match at least one column. Group and data columns must not overlap.
-  2. Field ranges are supported, e.g., "-f 2-5:sum".
-  3. The default operation is count, e.g., "-f 1-2" is equivalent to "-f 1-2:count".
-  4. Counts, extrema, first, last, sum, mean and prod use constant space per
-     group and field. Sum and mean use compensated floating-point addition.
-     Products are scaled to avoid intermediate overflow and underflow.
-     Unique operations retain distinct values. Other operations may retain all values.
-  5. The same input and --rand-seed give reproducible results for the rand operation.
-  6. uniq, unique, and collapse warn once if an input value contains the list
-     separator. Use -s to choose a separator absent from the values.
-  7. argmin and argmax return one-based positions among the numeric values
-     in each group and column. With -i, skipped values do not count.
-  8. min, max, argmin and argmax distinguish large integers that round to the
-     same float64 value. Arithmetic and quantiles still use float64.
-  9. To sum a column named a,b, quote the entire operation, e.g., -f '"a,b:sum"'.
+Most common numeric operations (including sum, mean and prod) use constant
+space per group and column. Quantiles and collapse may retain all values.
+
+argmin and argmax return 1-based positions among numeric values in each
+group and column. With -i, skipped values do not count. The extrema and
+their positions distinguish integers that round to the same float64 value.
+
+uniq, unique and collapse warn if a value contains the list separator.
+Use -s to change it. Use --rand-seed to reproduce rand results.
 
 Available operations:
 
   # numeric/statistical operations
-  # provided by github.com/gonum/stat and github.com/gonum/floats
   countn (count numeric values), min, max, sum, argmin, argmax,
   mean, stdev, variance, median, q1, q2, q3,
   entropy (Shannon entropy of counts or proportions, natural logarithm),
@@ -5398,7 +5201,7 @@ Usage:
 
 Flags:
   -w, --decimal-width int    number of decimal places (0-1074) (default 2)
-  -f, --fields strings       operations on these fields. e.g., "-f 1:count,1:sum", "-f 2-5:sum", or "-f
+  -f, --fields stringArray   operations on these fields. e.g., "-f 1:count,1:sum", "-f 2-5:sum", or "-f
                              colA:mean". available operations: argmax, argmin, collapse, count, countn,
                              countuniq, countunique, entropy, first, last, max, mean, median, min, prod,
                              q1, q2, q3, rand, stdev, sum, uniq, unique, variance
@@ -5673,8 +5476,8 @@ comes before S1.
 For a column named a,b, use CSV quoting, e.g., -f '"a,b",col2,value'.
 
 Numeric fields accept decimals, scientific notation, thousands separators
-(1,000), Go digit separators (1_11), binary (0b101), octal (0o17), hex (0xFF)
-and hex floats (0x1p4). Prefixes are case-insensitive. 010 means ten.
+(1,000), digit separators (1_000), base-prefixed integers (0b101, 0o17, 0xFF)
+and hex floats (0x1p4). Leading zeros alone are decimal.
 
 Input: a three-column table. E.g.,
 
@@ -5694,14 +5497,14 @@ Usage:
   csvtk long2matrix [flags]
 
 Flags:
-  -B, --clear-bad-value    keep records failing to pass the filter but clear the value
-  -f, --fields strings     the three fields/columns to use. e.g., -f 1,2,3 or -f a,b,v (default [1-3])
-  -h, --help               help for long2matrix
-  -N, --keep-non-numeric   keep non-numeric values (including NaN) when filtering by --min-value or
-                           --max-value
-  -M, --max-value float    only save records with values <= this value (default 1.7976931348623157e+308)
-  -m, --min-value float    only save records with values >= this value (default -1.7976931348623157e+308)
-      --na string          content for filling NA data
+  -B, --clear-bad-value      keep records failing to pass the filter but clear the value
+  -f, --fields stringArray   the three fields/columns to use. e.g., -f 1,2,3 or -f a,b,v (default [1-3])
+  -h, --help                 help for long2matrix
+  -N, --keep-non-numeric     keep non-numeric values (including NaN) when filtering by --min-value or
+                             --max-value
+  -M, --max-value float      only save records with values <= this value (default 1.7976931348623157e+308)
+  -m, --min-value float      only save records with values >= this value (default -1.7976931348623157e+308)
+      --na string            content for filling NA data
 ```
 
 Examples
@@ -5774,8 +5577,8 @@ $ csvtk matrix2long -h
 convert a matrix to the long format
 
 Numeric fields accept decimals, scientific notation, thousands separators
-(1,000), Go digit separators (1_11), binary (0b101), octal (0o17), hex (0xFF)
-and hex floats (0x1p4). Prefixes are case-insensitive. 010 means ten.
+(1,000), digit separators (1_000), base-prefixed integers (0b101, 0o17, 0xFF)
+and hex floats (0x1p4). Leading zeros alone are decimal.
 
 Input: a matrix with the same column and row names. E.g.,
 
@@ -5996,22 +5799,18 @@ Usage
 ```text
 $ csvtk watch -h
 
-monitor the specified fields
+monitor numeric values in a column
 
-Notes:
-  1. --print-freq must be positive, or -1 to report after EOF.
-  2. No histogram is written when there are no finite numeric values.
-  3. The image path must differ from input files, the input file list, and -o.
-  4. Non-numeric values are skipped.
-  5. With -O, each report saves an image, including reports printed with -y.
-     If a later report or input fails, the last successful image is kept.
-  6. Counts are kept for each distinct numeric value until reset. Interior
-     bin boundaries belong to the bin on the left. With -y, bins narrower
-     than 0.0001 use full precision for their boundaries.
+Report a histogram on stderr every -p finite numeric values and at EOF
+if values remain since the last report. Use -p -1 for a single report at EOF.
+Use --pass to forward input rows and -O to save an image at each report,
+including with --dump.
+The histogram retains counts per distinct value until reset.
+An interior bin boundary belongs to the bin on its left.
 
 Numeric fields accept decimals, scientific notation, thousands separators
-(1,000), Go digit separators (1_11), binary (0b101), octal (0o17), hex (0xFF)
-and hex floats (0x1p4). Prefixes are case-insensitive. 010 means ten.
+(1,000), digit separators (1_000), base-prefixed integers (0b101, 0o17, 0xFF)
+and hex floats (0x1p4). Leading zeros alone are decimal.
 
 Usage:
   csvtk watch [flags]
@@ -6019,31 +5818,30 @@ Usage:
 Flags:
   -B, --bins int         number of histogram bins (automatic if non-positive) (default -1)
   -W, --delay int        sleep this many seconds after plotting (default 1)
-  -y, --dump             print histogram data to stderr instead of plotting
+  -y, --dump             print histogram bins and counts to stderr
   -f, --field string     field to watch
   -h, --help             help for watch
   -O, --image string     save histogram to this PDF/image file
   -L, --log              log10(x+1) transform numeric values
   -x, --pass             passthrough mode (forward input to output)
-  -p, --print-freq int   print/report after this many records (-1 to print after EOF) (default -1)
-  -Q, --quiet            suppress all plotting to stderr
+  -p, --print-freq int   report after this many numeric values (-1 to report at EOF) (default -1)
+  -Q, --quiet            hide the terminal histogram
   -R, --reset            reset histogram after every report
 ```
 
 Examples
 
-1. Read the whole file and plot a histogram of a field in the terminal and a PDF
+1. Plot a histogram at EOF and save it as a PDF.
 
-        csvtk -t watch -O hist.pdf -f MyField input.tsv
+        $ csvtk -t watch -W 0 -O hist.pdf -f Length testdata/grouped_data.tsv.gz
 
-1. Monitor a TSV stream, print a histogram every 1000 records
+1. Print histogram bins every two records from a TSV stream.
 
-        cat input.tsv | csvtk -t watch -f MyField -p 1000 -
+        $ printf 'value\n1\n2\n3\n4\n' | csvtk -t watch -y -f value -p 2 -
 
-1. Monitor a TSV stream, print a histogram every 1000 records, wait indefinitely for updates
+1. Follow a growing TSV file with a column named `value`.
 
-        tail -n +1 -f input.tsv | csvtk -t watch -f MyField -p 1000 -
-
+        tail -n +1 -f input.tsv | csvtk -t watch -f value -p 1000 -
 
 
 ## xlsx2csv

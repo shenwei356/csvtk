@@ -54,11 +54,6 @@ The -w/--decimal-width flag controls rounding of numeric output.
 String field values retain their literal contents, including quotes,
 backslashes, and variable-like text (e.g., $name or ${name}).
 
-Compiled expressions are reused while input types remain unchanged.
-Literal-dependent expressions retain per-row parsing for compatibility.
-
-The two variable formats can be mixed for the same column.
-
 Variable formats:
   $1 or ${1}                        The first field/column
   $a or ${a}                        Column "a"

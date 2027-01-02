@@ -48,29 +48,24 @@ var summaryCmd = &cobra.Command{
 
 ` + numericFieldHelp + `
 
-Attention:
+Use -g for grouping columns and -f for data columns and operations.
+Select different columns for grouping and data. The default operation is count.
+For example, -f 2-5:sum sums columns 2 through 5, and -f '"a,b:sum"' sums
+the column named a,b.
 
-  1. Group and data selectors are resolved independently. Each selector must
-     match at least one column. Group and data columns must not overlap.
-  2. Field ranges are supported, e.g., "-f 2-5:sum".
-  3. The default operation is count, e.g., "-f 1-2" is equivalent to "-f 1-2:count".
-  4. Counts, extrema, first, last, sum, mean and prod use constant space per
-     group and field. Sum and mean use compensated floating-point addition.
-     Products are scaled to avoid intermediate overflow and underflow.
-     Unique operations retain distinct values. Other operations may retain all values.
-  5. The same input and --rand-seed give reproducible results for the rand operation.
-  6. uniq, unique, and collapse warn once if an input value contains the list
-     separator. Use -s to choose a separator absent from the values.
-  7. argmin and argmax return one-based positions among the numeric values
-     in each group and column. With -i, skipped values do not count.
-  8. min, max, argmin and argmax distinguish large integers that round to the
-     same float64 value. Arithmetic and quantiles still use float64.
-  9. To sum a column named a,b, quote the entire operation, e.g., -f '"a,b:sum"'.
+Most common numeric operations (including sum, mean and prod) use constant
+space per group and column. Quantiles and collapse may retain all values.
+
+argmin and argmax return 1-based positions among numeric values in each
+group and column. With -i, skipped values do not count. The extrema and
+their positions distinguish integers that round to the same float64 value.
+
+uniq, unique and collapse warn if a value contains the list separator.
+Use -s to change it. Use --rand-seed to reproduce rand results.
 
 Available operations:
  
   # numeric/statistical operations
-  # provided by github.com/gonum/stat and github.com/gonum/floats
   countn (count numeric values), min, max, sum, argmin, argmax,
   mean, stdev, variance, median, q1, q2, q3,
   entropy (Shannon entropy of counts or proportions, natural logarithm),
