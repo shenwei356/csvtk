@@ -50,12 +50,18 @@ func (w *commandCSVWriter) flush() {
 }
 
 func (w *commandCSVWriter) close() {
+	checkError(w.finish())
+}
+
+// finish lets split close every stream before publishing a directory.
+func (w *commandCSVWriter) finish() error {
 	writer := w.open()
 	writer.Flush()
-	checkError(writer.Error())
+	err := writer.Error()
 	if w.out != nil {
-		closeOutput(w.out)
+		return errors.Join(err, w.out.Close())
 	}
+	return err
 }
 
 // csvOutputWriter keeps the standard CSV writer for the default output and

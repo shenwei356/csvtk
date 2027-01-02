@@ -22,8 +22,10 @@ package cmd
 
 import (
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"iter"
+	"math"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -61,14 +63,21 @@ Notes:
      are rejected. With --force, regular files redirected to stdin are checked too.
      Without -o, split files are written to the current directory.
   7. Generated output files must not overwrite an input file or the input file list.
-  8. If no grouping columns match, split fails before clearing the output directory.
-     Inputs without CSV records leave existing results untouched. With --force,
-     the first data record is checked before clearing existing results.
-     Later input errors can leave partial output.
-  9. The output prefix must be a filename prefix without path separators.
+  8. With --force, a nonempty -o directory is replaced only after all files
+     have been written and closed. This needs space for both sets of files
+     and write access to the parent directory. New or empty directories and
+     the default current directory receive files directly, so errors can leave
+     partial output. Existing files in the current directory may be overwritten.
+  9. Inputs without CSV records leave existing results untouched. With only
+     a header, only -c produces files. The output prefix must not contain
+     path separators. With -n, leave room for the largest chunk number.
  10. To prevent groups or chunks from overwriting each other, csvtk rejects
      dangling symlinks and symlinks to regular files. On Unix and Windows,
      it also rejects regular output files with multiple hard links.
+ 11. Neither the -o directory itself nor a generated subdirectory may be
+     a symlink. With -s, a filename that could also be a subdirectory is
+     placed inside it. For example, with -p "" -s 1 and no file extension,
+     keys A and AB produce A/A and A/AB.
 
 `,
 	Run: func(cmd *cobra.Command, args []string) {
@@ -105,40 +114,20 @@ Notes:
 		subdirLen := getFlagNonNegativeInt(cmd, "prefix-as-subdir")
 		force := getFlagBool(cmd, "force")
 
-		// Validate before opening the input or modifying the output directory.
-		outdir := "./"
-		if config.OutFile != "-" {
-			// Join cleans paths lexically. Reject any ".." that would
-			// discard a symlink, even if the destination does not yet exist.
-			outdir = filepath.Clean(config.OutFile)
-			parts := strings.Split(filepath.ToSlash(config.OutFile), "/")
-			for i, part := range parts {
-				if part != ".." || i == 0 {
-					continue
-				}
-				parent := filepath.Clean(strings.Join(parts[:i], "/"))
-				info, err := os.Lstat(parent)
-				if err != nil && !os.IsNotExist(err) {
-					checkError(err)
-				}
-				if err == nil && info.Mode()&os.ModeSymlink != 0 {
-					checkError(fmt.Errorf("output directory traverses a symlink followed by ..: %s", config.OutFile))
-				}
-			}
-			protectedFiles := append([]string(nil), files...)
-			if list := getFlagString(cmd, "infile-list"); list != "" {
-				protectedFiles = append(protectedFiles, list)
-			}
-			checkError(checkOutputDirectory(outdir, protectedFiles, force))
-		}
-
-		// Capture input identities before the reader closes stdin at EOF. Generated
-		// paths must remain safe when a later batch reopens an existing output.
-		protectedInputs := make(map[string]os.FileInfo)
 		protectedPaths := append([]string(nil), files...)
 		if list := getFlagString(cmd, "infile-list"); list != "" {
 			protectedPaths = append(protectedPaths, list)
 		}
+		output := splitOutputs{config: config, dir: ".", inputs: make(map[string]os.FileInfo)}
+		if config.OutFile != "-" {
+			dir, err := splitDir(config.OutFile)
+			checkError(err)
+			checkError(checkOutputDirectory(dir, protectedPaths, force))
+			output.original, err = splitDirInfo(dir)
+			checkError(err)
+			output.dir = dir
+		}
+		// stdin may already be closed by the time a group is flushed.
 		for _, path := range protectedPaths {
 			var info os.FileInfo
 			var err error
@@ -148,7 +137,7 @@ Notes:
 				info, err = os.Stat(path)
 			}
 			checkError(err)
-			protectedInputs[path] = info
+			output.inputs[path] = info
 		}
 
 		file := files[0]
@@ -176,7 +165,8 @@ Notes:
 		maxKeyLength := 255 - len(outFilePrefix) - len(outFileSuffix)
 		required := 2 // A shortened key needs at least the marker and one hex digit.
 		if nlines > 0 {
-			required = 1
+			// The number of chunks is unknown for streaming inputs.
+			required = len(strconv.Itoa(math.MaxInt))
 		} else if nchunks > 0 {
 			required = len(strconv.Itoa(nchunks))
 		}
@@ -189,7 +179,7 @@ Notes:
 				log.Warningf("csvtk split: skipping empty input file: %s", file)
 			}
 			if config.OutFile != "-" {
-				checkError(os.MkdirAll(outdir, 0777))
+				checkError(os.MkdirAll(output.dir, 0777))
 			}
 		}
 		csvReader, err := newCSVReaderByConfig(config, file)
@@ -210,202 +200,46 @@ Notes:
 			})
 		}
 
-		// Validate the schema before clearing old results, even on comment-only inputs.
+		// Validate the schema and first data row before creating any chunks.
 		first, ok := <-csvReader.Ch
 		checkError(first.Err)
-		if !ok {
+		if first.IsHeaderRow {
+			output.header = first.All
+			first, ok = <-csvReader.Ch
+			checkError(first.Err)
+		}
+		// Only -c produces files from a header alone. xopen retains close
+		// errors after the reader releases the input and closes its channel.
+		if !ok && (output.header == nil || nchunks == 0) {
+			checkError(csvReader.fh.Close())
 			readerReport(&config, csvReader, file)
 			emptyInput()
 			return
 		}
-		// With --force, validate the first data row before removing previous
-		// results. Replay it after the header without buffering the rest.
-		var next Record
-		var hasNext bool
-		if force && config.OutFile != "-" && first.IsHeaderRow {
-			next, hasNext = <-csvReader.Ch
-			checkError(next.Err)
-		}
-		if config.OutFile != "-" {
-			makeOutDir(outdir, force, "-o/--out-file", true)
-		}
 		records := func(yield func(Record) bool) {
-			if !yield(first) || (hasNext && !yield(next)) {
+			if ok && !yield(first) {
 				return
 			}
 			for record := range csvReader.Ch {
-				checkError(record.Err)
 				if !yield(record) {
 					return
 				}
 			}
-		}
-
-		// Check each final filename too: a prefix or an existing link can alias
-		// an input even when the output directory itself is safe.
-		checkOutputPath := func(path string) string {
-			info, err := os.Lstat(path)
-			if os.IsNotExist(err) {
-				return path
-			}
-			checkError(err)
-			// Check even dangling links before opening an output with truncation.
-			symlink := info.Mode()&os.ModeSymlink != 0
-			if symlink {
-				target, err := os.Stat(path)
-				if err != nil {
-					checkError(fmt.Errorf("cannot resolve linked output file %s: %w", path, err))
-				}
-				info = target
-			}
-			// Keep device and pipe destinations usable, including via symlinks.
-			if !info.Mode().IsRegular() {
-				return path
-			}
-			for input, inputInfo := range protectedInputs {
-				if os.SameFile(inputInfo, info) {
-					checkError(fmt.Errorf("input %q and output %q are the same file; use a different output file", input, path))
-				}
-			}
-			if symlink || splitHasHardlinks(path, info) {
-				checkError(fmt.Errorf("refusing to write linked output file: %s", path))
-			}
-			return path
-		}
-		chunkFile := func(chunk int) string {
-			return checkOutputPath(filepath.Join(outdir, fmt.Sprintf("%s%d%s", outFilePrefix, chunk, outFileSuffix)))
-		}
-		if nlines > 0 {
-			splitByNLines(config, records, nlines, chunkFile)
-			readerReport(&config, csvReader, file)
-			return
-		}
-		if nchunks > 0 {
-			splitByNChunks(config, records, nchunks, chunkFile)
-			readerReport(&config, csvReader, file)
-			return
-		}
-
-		groupFilenames := make(map[string]string)
-		usedFilenames := make(map[string]struct{})
-		outfile := func(key string) string {
-			name := groupFilenames[key]
-			if subdirLen == 0 {
-				return checkOutputPath(filepath.Join(outdir, outFilePrefix+name+outFileSuffix))
-			}
-			var subdir string
-			if len(name) > subdirLen {
-				subdir = name[:subdirLen]
-				return checkOutputPath(filepath.Join(outdir, subdir, outFilePrefix+name+outFileSuffix))
-			}
-			return checkOutputPath(filepath.Join(outdir, outFilePrefix+name+outFileSuffix))
-		}
-
-		var key string
-		var headerRow []string
-		// moreThanOneWrite := make(map[string]bool)
-		rowsBuf := make(map[string][][]string, bufGroupsSize)
-
-		checkFirstLine := true
-		for record := range records {
-			if checkFirstLine {
-				checkFirstLine = false
-
-				if !config.NoHeaderRow || record.IsHeaderRow { // do not replace head line
-					headerRow = record.All
-					continue
-				}
-			}
-
-			key = encodeFields(record.Selected, ignoreCase)
-			if _, exists := groupFilenames[key]; !exists {
-				base := encodeFilenameFields(record.Selected, ignoreCase)
-				// Avoid hidden files, the directory itself, and the stdout sentinel.
-				// Literal tildes in the input are already percent-encoded.
-				if outFilePrefix == "" {
-					switch base {
-					case "":
-						base = "~empty"
-					case "-":
-						base = "~dash"
-					}
-				}
-				if len(base) > maxKeyLength {
-					base = fmt.Sprintf("~%x", sha256.Sum256([]byte(key)))
-					if len(base) > maxKeyLength {
-						base = base[:maxKeyLength]
-					}
-				}
-				name := base
-				for n := 2; ; n++ {
-					if _, used := usedFilenames[strings.ToLower(name)]; !used {
-						break
-					}
-					suffix := fmt.Sprintf("~%d", n)
-					if len(suffix) >= maxKeyLength {
-						checkError(fmt.Errorf("too many output file names for the available key length"))
-					}
-					if len(base)+len(suffix) > maxKeyLength {
-						name = base[:maxKeyLength-len(suffix)] + suffix
-					} else {
-						name = base + suffix
-					}
-				}
-				groupFilenames[key] = name
-				usedFilenames[strings.ToLower(name)] = struct{}{}
-			}
-
-			row := make([]string, len(record.All))
-			copy(row, record.All)
-
-			_, buffered := rowsBuf[key]
-			rowsBuf[key] = append(rowsBuf[key], row)
-			// Check the first row too, so -b 1 writes every record.
-			if bufRowsSize > 0 && len(rowsBuf[key]) >= bufRowsSize {
-				appendRows(config, headerRow, outfile(key), rowsBuf[key], key)
-				rowsBuf[key] = nil
-			}
-			if !buffered {
-				if len(rowsBuf) == bufGroupsSize { // empty the buffer
-					var wg sync.WaitGroup
-					tokens := make(chan int, config.NumCPUs)
-					for key, rows := range rowsBuf {
-						if len(rows) == 0 {
-							continue
-						}
-						wg.Add(1)
-						tokens <- 1
-						go func(key string, rows [][]string) {
-							appendRows(config, headerRow, outfile(key), rows, key)
-							<-tokens
-							wg.Done()
-						}(key, rows)
-					}
-
-					wg.Wait()
-
-					rowsBuf = make(map[string][][]string, bufGroupsSize)
-				}
+			if err := csvReader.fh.Close(); err != nil {
+				yield(Record{Err: err})
 			}
 		}
-
-		var wg sync.WaitGroup
-		tokens := make(chan int, config.NumCPUs)
-		for key, rows := range rowsBuf {
-			if len(rows) == 0 {
-				continue
+		output.prefix, output.suffix = outFilePrefix, outFileSuffix
+		checkError(output.run(force, func() error {
+			switch {
+			case nlines > 0:
+				return output.byLines(records, nlines)
+			case nchunks > 0:
+				return output.byChunks(records, nchunks)
+			default:
+				return output.byGroup(records, ignoreCase, subdirLen, maxKeyLength, bufRowsSize, bufGroupsSize)
 			}
-			wg.Add(1)
-			tokens <- 1
-			go func(key string, rows [][]string) {
-				appendRows(config, headerRow, outfile(key), rows, key)
-				<-tokens
-				wg.Done()
-			}(key, rows)
-		}
-
-		wg.Wait()
-
+		}))
 		readerReport(&config, csvReader, file)
 	},
 }
@@ -430,167 +264,212 @@ func init() {
 	}
 }
 
-func splitByNLines(config Config, records iter.Seq[Record], nlines int, outfile func(int) string) {
-	var headerRow []string
-	chunk := 1
-	rows := 0
-	checkFirstLine := true
-	var output *commandCSVWriter
-
-	closeChunk := func() {
-		output.close()
-		output = nil
-		chunk++
-		rows = 0
+// Each group has one writer per batch. Wait for all writes before reusing
+// the buffer or opening the same file for another compressed stream.
+func (s *splitOutputs) byGroup(records iter.Seq[Record], ignoreCase bool, subdirLen, maxKeyLength, bufRowsSize, bufGroupsSize int) error {
+	type group struct {
+		path    string
+		written bool
 	}
-
+	groups := make(map[string]*group)
+	usedFilenames := make(map[string]struct{})
+	rowsBuf := make(map[*group][][]string)
+	write := func(g *group, rows [][]string) error {
+		err := s.batch(g.path, rows, g.written)
+		g.written = true
+		return err
+	}
+	flush := func() error {
+		var wg sync.WaitGroup
+		var once sync.Once
+		var firstErr error
+		tokens := make(chan struct{}, min(s.config.NumCPUs, len(rowsBuf)))
+		for g, rows := range rowsBuf {
+			tokens <- struct{}{}
+			wg.Go(func() {
+				if err := write(g, rows); err != nil {
+					once.Do(func() { firstErr = err })
+				}
+				<-tokens
+			})
+		}
+		wg.Wait()
+		clear(rowsBuf)
+		return firstErr
+	}
+	outFilePrefix, outFileSuffix := s.prefix, s.suffix
 	for record := range records {
-		if checkFirstLine {
-			checkFirstLine = false
-			if !config.NoHeaderRow || record.IsHeaderRow {
-				headerRow = append([]string(nil), record.All...)
-				continue
+		if record.Err != nil {
+			return record.Err
+		}
+		key := encodeFields(record.Selected, ignoreCase)
+		g := groups[key]
+		if g == nil {
+			base := encodeFilenameFields(record.Selected, ignoreCase)
+			// Avoid hidden files, the directory itself, and the stdout sentinel.
+			// Literal tildes in the input are already percent-encoded.
+			if base == "" {
+				emptyName := outFilePrefix + outFileSuffix
+				if outFilePrefix == "" || emptyName == "-" || emptyName == "." || emptyName == ".." {
+					base = "~empty"
+				}
+			} else if base == "-" && outFilePrefix == "" {
+				base = "~dash"
+			}
+			if len(base) > maxKeyLength {
+				base = fmt.Sprintf("~%x", sha256.Sum256([]byte(key)))
+				if len(base) > maxKeyLength {
+					base = base[:maxKeyLength]
+				}
+			}
+			name := base
+			for n := 2; ; n++ {
+				if _, used := usedFilenames[strings.ToLower(name)]; !used {
+					break
+				}
+				suffix := fmt.Sprintf("~%d", n)
+				if len(suffix) > maxKeyLength {
+					return fmt.Errorf("too many output file names for the available key length")
+				}
+				if len(base)+len(suffix) > maxKeyLength {
+					name = base[:maxKeyLength-len(suffix)] + suffix
+				} else {
+					name = base + suffix
+				}
+			}
+
+			usedFilenames[strings.ToLower(name)] = struct{}{}
+			path := outFilePrefix + name + outFileSuffix
+			if subdirLen > 0 {
+				if len(name) > subdirLen {
+					path = filepath.Join(name[:subdirLen], path)
+				} else if len(path) == subdirLen && !strings.Contains(path, ".") {
+					// A root file named A would block the directory for AB.
+					path = filepath.Join(path, path)
+				}
+			}
+			g = &group{path: path}
+			groups[key] = g
+		}
+		if s.config.ImmediateOutput || bufRowsSize == 1 {
+			if err := write(g, [][]string{record.All}); err != nil {
+				return err
+			}
+			continue
+		}
+		rowsBuf[g] = append(rowsBuf[g], record.All)
+		if bufRowsSize > 0 && len(rowsBuf[g]) >= bufRowsSize {
+			if err := write(g, rowsBuf[g]); err != nil {
+				return err
+			}
+			delete(rowsBuf, g)
+		}
+		if bufGroupsSize > 0 && len(rowsBuf) >= bufGroupsSize {
+			if err := flush(); err != nil {
+				return err
 			}
 		}
-
-		if output == nil {
-			output = newSplitOutput(config, outfile(chunk), headerRow)
-		}
-		checkError(output.Write(record.All))
-		rows++
-		if rows == nlines {
-			closeChunk()
-		}
 	}
-	if output != nil {
-		closeChunk()
-	}
+	return flush()
 }
 
-// splitByNChunks bounds both buffered data and open files while retaining
-// round-robin order. Reopened compressed files contain concatenated streams.
-func splitByNChunks(config Config, records iter.Seq[Record], nchunks int, outfile func(int) string) {
-	const maxBufferedRows = 4096     // Bound slice overhead even for very short rows.
-	const maxBufferedBytes = 4 << 20 // Flush wide records without retaining a full batch.
-	const maxOpenChunks = 8          // Keep small splits streaming without unbounded file handles.
-	var headerRow []string
-	var outputs []*commandCSVWriter
-	if nchunks <= maxOpenChunks {
-		outputs = make([]*commandCSVWriter, nchunks)
-	}
-	opened := false
-	openOutputs := func() {
-		// Create every chunk, including those receiving no data, one at a time.
-		for i := 0; i < nchunks; i++ {
-			output := newSplitOutput(config, outfile(i+1), headerRow)
-			if outputs != nil {
-				outputs[i] = output
-			} else {
-				output.close()
+func (s *splitOutputs) chunk(i int) string {
+	return s.prefix + strconv.Itoa(i) + s.suffix
+}
+
+func (s *splitOutputs) byLines(records iter.Seq[Record], nlines int) (err error) {
+	var output *commandCSVWriter
+	defer func() {
+		if output != nil {
+			err = errors.Join(err, output.finish())
+		}
+	}()
+	chunk, rows := 1, 0
+	for record := range records {
+		if record.Err != nil {
+			return record.Err
+		}
+		if output == nil {
+			output, err = s.open(s.chunk(chunk), false)
+			if err != nil {
+				return err
 			}
 		}
-		opened = true
+		if err := output.Write(record.All); err != nil {
+			return err
+		}
+		rows++
+		if rows == nlines {
+			err = output.finish()
+			output = nil
+			if err != nil {
+				return err
+			}
+			chunk++
+			rows = 0
+		}
+	}
+	return nil
+}
+
+// Keep small splits streaming and bound open files and buffered data for large ones.
+func (s *splitOutputs) byChunks(records iter.Seq[Record], nchunks int) (err error) {
+	const maxOpenChunks = 8
+	var outputs []*commandCSVWriter
+	if nchunks <= maxOpenChunks {
+		outputs = make([]*commandCSVWriter, 0, nchunks)
+		defer func() {
+			for _, w := range outputs {
+				err = errors.Join(err, w.finish())
+			}
+		}()
+	}
+	// Create even chunks receiving no data, with exactly one header.
+	for i := 0; i < nchunks; i++ {
+		w, err := s.open(s.chunk(i+1), false)
+		if err != nil {
+			return err
+		}
+		if outputs != nil {
+			outputs = append(outputs, w)
+		} else if err := w.finish(); err != nil {
+			return err
+		}
 	}
 	buffer := make(map[int][][]string)
 	bufferedRows, bufferedBytes := 0, 0
-	flush := func() {
+	flush := func() error {
 		for chunk, rows := range buffer {
-			output := openSplitOutput(config, outfile(chunk+1), nil, true)
-			for _, row := range rows {
-				checkError(output.Write(row))
+			if err := s.batch(s.chunk(chunk+1), rows, true); err != nil {
+				return err
 			}
-			output.close()
 			delete(buffer, chunk)
 		}
 		bufferedRows, bufferedBytes = 0, 0
+		return nil
 	}
 	chunk := 0
-	checkFirstLine := true
 	for record := range records {
-		if checkFirstLine {
-			checkFirstLine = false
-			if !config.NoHeaderRow || record.IsHeaderRow {
-				headerRow = append([]string(nil), record.All...)
-				openOutputs()
-				continue
-			}
-		}
-		if !opened {
-			openOutputs()
+		if record.Err != nil {
+			return record.Err
 		}
 		if outputs != nil {
-			checkError(outputs[chunk].Write(record.All))
-			chunk = (chunk + 1) % nchunks
-			continue
-		}
-		buffer[chunk] = append(buffer[chunk], record.All)
-		bufferedRows++
-		for _, field := range record.All {
-			bufferedBytes += len(field)
-		}
-		if config.ImmediateOutput || bufferedRows >= maxBufferedRows || bufferedBytes >= maxBufferedBytes {
-			flush()
+			if err := outputs[chunk].Write(record.All); err != nil {
+				return err
+			}
+		} else {
+			buffer[chunk] = append(buffer[chunk], record.All)
+			bufferedRows++
+			for _, field := range record.All {
+				bufferedBytes += len(field)
+			}
+			if s.config.ImmediateOutput || bufferedRows >= 4096 || bufferedBytes >= 4<<20 {
+				if err := flush(); err != nil {
+					return err
+				}
+			}
 		}
 		chunk = (chunk + 1) % nchunks
 	}
-	if !opened {
-		openOutputs()
-	}
-	flush()
-	for _, output := range outputs {
-		output.close()
-	}
-}
-
-// newSplitOutput creates a chunk and writes its header once.
-func newSplitOutput(config Config, outfile string, headerRow []string) *commandCSVWriter {
-	return openSplitOutput(config, outfile, headerRow, false)
-}
-
-// openSplitOutput opens a new chunk or appends another batch to an existing one.
-func openSplitOutput(config Config, outfile string, headerRow []string, appendMode bool) *commandCSVWriter {
-	flag := os.O_CREATE | os.O_WRONLY | os.O_TRUNC
-	if appendMode {
-		flag = os.O_CREATE | os.O_WRONLY | os.O_APPEND
-	}
-	fh, err := xopen.WopenFile(outfile, flag, 0666)
-	checkError(err)
-	writer := &commandCSVWriter{config: config, out: fh}
-	if headerRow != nil && !config.NoOutHeader {
-		checkError(writer.Write(headerRow))
-	}
-	return writer
-}
-
-var writtenFiles sync.Map
-
-func appendRows(config Config,
-	headerRow []string,
-	outFile string,
-	rows [][]string,
-	key string,
-) {
-
-	var outfh *xopen.Writer
-	var err error
-
-	_, written := writtenFiles.Load(key)
-	if written {
-		outfh, err = xopen.WopenFile(outFile, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
-	} else {
-		outfh, err = xopen.Wopen(outFile)
-		writtenFiles.Store(key, true)
-	}
-	checkError(err)
-	writer := commandCSVWriter{config: config, out: outfh}
-	defer writer.close()
-
-	if !written && headerRow != nil && !config.NoOutHeader {
-		checkError(writer.Write(headerRow))
-	}
-
-	for _, row := range rows {
-		checkError(writer.Write(row))
-	}
-
+	return flush()
 }

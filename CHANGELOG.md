@@ -30,10 +30,13 @@
         - protect regular files redirected to stdin from deletion by `--force`.
         - preserve existing results with `--force` when grouping columns are invalid or match no columns.
         - reject output paths where following a symlink and then `..` could write files outside the checked directory.
-        - reject directory components and overly long output prefixes before clearing existing results.
-        - preserve existing results when the input contains no CSV records, including comment-only files.
-        - preserve existing results with `--force` if the first data record is malformed.
+        - reject directory components and overly long output prefixes, reserving enough digits for chunk numbers with `-n`.
+        - preserve existing results for empty and comment-only inputs. For header-only inputs, only `-c` creates files.
+        - with `--force`, replace a nonempty output directory only after all input has been read and all output files have closed successfully. This requires space for both sets of files.
         - reject dangling symlinks, symlinks to regular files and, on Unix and Windows, regular output files with multiple hard links to prevent groups or chunks from overwriting each other.
+        - reject symlinks as the output directory or generated subdirectories to avoid writing outside the intended directory.
+        - prevent extensionless files from blocking subdirectories with `-s`. For example, with `-p "" -s 1`, keys A and AB now produce `A/A` and `A/AB` for extensionless input.
+        - honor `--immediate-output` when splitting by key and report missing files when appending another batch.
         - use `~empty` and `~dash` for empty and single-hyphen encoded keys with `-p ""`, avoiding hidden files, directory errors and output sent to stdout.
     - `csvtk comb/fix-quotes/space2tab/split`:
         - skip empty input files.

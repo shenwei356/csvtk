@@ -6,12 +6,16 @@ import (
 )
 
 // Windows FileInfo does not expose the link count.
-func splitHasHardlinks(path string, _ os.FileInfo) bool {
+func splitHasHardlinks(path string, _ os.FileInfo) (bool, error) {
 	file, err := os.Open(path)
-	checkError(err)
+	if err != nil {
+		return false, err
+	}
 	var info syscall.ByHandleFileInformation
 	err = syscall.GetFileInformationByHandle(syscall.Handle(file.Fd()), &info)
-	file.Close()
-	checkError(err)
-	return info.NumberOfLinks > 1
+	closeErr := file.Close()
+	if err != nil {
+		return false, err
+	}
+	return info.NumberOfLinks > 1, closeErr
 }

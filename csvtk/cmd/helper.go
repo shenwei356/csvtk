@@ -35,7 +35,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/pkg/errors"
-	"github.com/shenwei356/util/pathutil"
 	"github.com/shenwei356/util/stringutil"
 	"github.com/shenwei356/xopen"
 	"github.com/spf13/cobra"
@@ -1202,24 +1201,6 @@ func directoryContainsPath(dir os.FileInfo, path string) (bool, error) {
 		}
 	}
 	return false, nil
-}
-
-// makeOutDir prepares an output directory after checkOutputDirectory succeeds.
-func makeOutDir(outDir string, force bool, logname string, verbose bool) {
-	existed, err := pathutil.DirExists(outDir)
-	checkError(errors.Wrap(err, outDir))
-	if existed {
-		empty, err := pathutil.IsEmpty(outDir)
-		checkError(errors.Wrap(err, outDir))
-		if !empty && !force {
-			checkError(fmt.Errorf("%s not empty: %s, use --force to overwrite", logname, outDir))
-		}
-		if !empty && verbose {
-			log.Infof("removing old output directory: %s", outDir)
-		}
-		checkError(os.RemoveAll(outDir))
-	}
-	checkError(os.MkdirAll(outDir, 0777))
 }
 
 // textOutput delays truncation until a formatter emits data. A successful

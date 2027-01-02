@@ -4974,14 +4974,21 @@ Notes:
      are rejected. With --force, regular files redirected to stdin are checked too.
      Without -o, split files are written to the current directory.
   7. Generated output files must not overwrite an input file or the input file list.
-  8. If no grouping columns match, split fails before clearing the output directory.
-     Inputs without CSV records leave existing results untouched. With --force,
-     the first data record is checked before clearing existing results.
-     Later input errors can leave partial output.
-  9. The output prefix must be a filename prefix without path separators.
+  8. With --force, a nonempty -o directory is replaced only after all files
+     have been written and closed. This needs space for both sets of files
+     and write access to the parent directory. New or empty directories and
+     the default current directory receive files directly, so errors can leave
+     partial output. Existing files in the current directory may be overwritten.
+  9. Inputs without CSV records leave existing results untouched. With only
+     a header, only -c produces files. The output prefix must not contain
+     path separators. With -n, leave room for the largest chunk number.
  10. To prevent groups or chunks from overwriting each other, csvtk rejects
      dangling symlinks and symlinks to regular files. On Unix and Windows,
      it also rejects regular output files with multiple hard links.
+ 11. Neither the -o directory itself nor a generated subdirectory may be
+     a symlink. With -s, a filename that could also be a subdirectory is
+     placed inside it. For example, with -p "" -s 1 and no file extension,
+     keys A and AB produce A/A and A/AB.
 
 Usage:
   csvtk split [flags]

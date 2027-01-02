@@ -450,6 +450,7 @@ func TestSplitStreamsBeforeEOF(t *testing.T) {
 		want  map[string]string
 	}{
 		{"single row buffer", []string{"-b", "1"}, "stdin-A.csv", map[string]string{"stdin-A.csv": "k,v\nA,one\nA,two\n", "stdin-B.csv": "k,v\nB,three\n"}},
+		{"immediate groups", []string{"--immediate-output"}, "stdin-A.csv", map[string]string{"stdin-A.csv": "k,v\nA,one\nA,two\n", "stdin-B.csv": "k,v\nB,three\n"}},
 		{"many immediate chunks", []string{"-c", "10", "--immediate-output"}, "stdin-1.csv", manyChunks},
 		{"immediate chunks", []string{"-c", "2", "--immediate-output"}, "stdin-1.csv", map[string]string{"stdin-1.csv": "k,v\nA,one\nB,three\n", "stdin-2.csv": "k,v\nA,two\n"}},
 	} {
@@ -715,6 +716,148 @@ func TestSplitWithoutPrefixSpecialKeys(t *testing.T) {
 		data, err := os.ReadFile(filepath.Join(dir, tc.name))
 		if err != nil || out != "" || string(data) != "a,b,c\n"+tc.row+"\n" {
 			t.Errorf("%s: stdout %q, file %q, %v", tc.name, out, data, err)
+		}
+	}
+}
+
+func TestSplitForceLateReadError(t *testing.T) {
+	input := writeAccuracyInput(t, "in.csv", "k,v\nA,1\nB,2\nbad\n")
+	for _, mode := range [][]string{{"-b", "1"}, {"-n", "1"}, {"-c", "2"}, {"-c", "10"}} {
+		root := t.TempDir()
+		dir := filepath.Join(root, "out")
+		if err := os.Mkdir(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "old"), []byte("keep"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		args := []string{"split", "--force", "-o", dir, input}
+		assertInputError(t, "wrong number of fields", append(args, mode...)...)
+		assertSplitFiles(t, dir, map[string]string{"old": "keep"})
+		if entries, err := os.ReadDir(root); err != nil || len(entries) != 1 {
+			t.Fatalf("unexpected staging files: %v, %v", entries, err)
+		}
+	}
+}
+
+func TestSplitSubdirLink(t *testing.T) {
+	dir, target := t.TempDir(), t.TempDir()
+	if err := os.Symlink(target, filepath.Join(dir, "A")); err != nil {
+		t.Skip(err)
+	}
+	if err := os.WriteFile(filepath.Join(target, "stdin-AB.csv"), []byte("keep"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(os.Args[0], "-test.run=^TestCLIAccuracyHelper$", "--", "split", "-s", "1")
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "CSVTK_ACCURACY_HELPER=1")
+	cmd.Stdin = strings.NewReader("id\nAB\n")
+	if out, err := cmd.CombinedOutput(); err == nil || !strings.Contains(string(out), "symlink") {
+		t.Fatalf("linked subdirectory: %v: %s", err, out)
+	}
+	assertSplitFiles(t, target, map[string]string{"stdin-AB.csv": "keep"})
+}
+
+func TestSplitSubdirShortKeys(t *testing.T) {
+	for _, data := range []string{"A\nAB\n", "AB\nA\n"} {
+		input := writeAccuracyInput(t, "data", "id\n"+data)
+		dir := t.TempDir()
+		runAccuracyCLI(t, "split", "-p", "", "-s", "1", "-b", "1", "-o", dir, input)
+		assertSplitFiles(t, filepath.Join(dir, "A"), map[string]string{"A": "id\nA\n", "AB": "id\nAB\n"})
+	}
+}
+
+func TestSplitChunkPrefixBudget(t *testing.T) {
+	input := writeAccuracyInput(t, "in.csv", "id\n1\n")
+	old := writeAccuracyInput(t, "old", "keep")
+	dir := filepath.Dir(old)
+	assertInputError(t, "prefix", "split", "-n", "1", "--force", "-p", strings.Repeat("x", 250), "-o", dir, input)
+	assertSplitFiles(t, dir, map[string]string{"old": "keep"})
+}
+
+func TestSplitForceIndirectInputLink(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "out")
+	if err := os.Mkdir(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	source := writeAccuracyInput(t, "input.csv", "id\nA\n")
+	middle := filepath.Join(dir, "middle")
+	input := filepath.Join(root, "input.csv")
+	if err := os.Symlink(source, middle); err != nil {
+		t.Skip(err)
+	}
+	if err := os.Symlink(middle, input); err != nil {
+		t.Fatal(err)
+	}
+	assertInputError(t, "contains input", "split", "--force", "-o", dir, input)
+	if got, err := os.ReadFile(input); err != nil || string(got) != "id\nA\n" {
+		t.Fatalf("input link broken: %q, %v", got, err)
+	}
+}
+
+func TestSplitForceCorruptGzip(t *testing.T) {
+	var buf bytes.Buffer
+	w := gzip.NewWriter(&buf)
+	if _, err := io.WriteString(w, "id\n"+strings.Repeat("A\n", 10000)); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	buf.Bytes()[buf.Len()-8] ^= 1
+	input := writeAccuracyInput(t, "bad.csv", buf.String())
+	old := writeAccuracyInput(t, "old", "keep")
+	dir := filepath.Dir(old)
+	assertInputError(t, "checksum", "split", "-n", "1000", "--force", "-o", dir, input)
+	assertSplitFiles(t, dir, map[string]string{"old": "keep"})
+}
+
+func TestSplitMissingAppendTarget(t *testing.T) {
+	s := splitOutputs{dir: t.TempDir()}
+	if err := s.batch("missing.csv", [][]string{{"a"}}, true); !os.IsNotExist(err) {
+		t.Fatalf("append: %v", err)
+	}
+	assertSplitFiles(t, s.dir, nil)
+}
+
+func TestSplitForceHeaderOnly(t *testing.T) {
+	input := writeAccuracyInput(t, "in.csv", "id\n")
+	old := writeAccuracyInput(t, "old", "keep")
+	dir := filepath.Dir(old)
+	for _, mode := range [][]string{{"-f", "id"}, {"-n", "1"}} {
+		runAccuracyCLI(t, append([]string{"split", "--force", "-o", dir, input}, mode...)...)
+		assertSplitFiles(t, dir, map[string]string{"old": "keep"})
+	}
+	runAccuracyCLI(t, "split", "--force", "-o", dir, input, "-c", "2")
+	assertSplitFiles(t, dir, map[string]string{"in-1.csv": "id\n", "in-2.csv": "id\n"})
+}
+
+// Repeated group flushes share a subdirectory but never share a writer.
+func TestSplitGroupCompressedBatches(t *testing.T) {
+	input := writeAccuracyInput(t, "in.csv", "k,v\nAA,1\nAB,2\nAA,3\nAB,4\n")
+	old := writeAccuracyInput(t, "old", "keep")
+	dir := filepath.Dir(old)
+	runAccuracyCLI(t, "split", "-g", "2", "-s", "1", "-G", "--force", "-o", dir, input)
+	if _, err := os.Stat(old); !os.IsNotExist(err) {
+		t.Fatalf("old output: %v", err)
+	}
+	for key, want := range map[string]string{"AA": "k,v\nAA,1\nAA,3\n", "AB": "k,v\nAB,2\nAB,4\n"} {
+		file, err := os.Open(filepath.Join(dir, "A", "in-"+key+".csv.gz"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer file.Close()
+		r, err := gzip.NewReader(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := io.ReadAll(r)
+		if err != nil || string(data) != want {
+			t.Fatalf("%s: %q, %v", key, data, err)
+		}
+		if err := r.Close(); err != nil {
+			t.Fatal(err)
 		}
 	}
 }

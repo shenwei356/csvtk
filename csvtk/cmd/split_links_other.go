@@ -5,4 +5,4 @@ package cmd
 import "os"
 
 // Other targets have no portable link count in FileInfo.
-func splitHasHardlinks(_ string, _ os.FileInfo) bool { return false }
+func splitHasHardlinks(_ string, _ os.FileInfo) (bool, error) { return false, nil }
