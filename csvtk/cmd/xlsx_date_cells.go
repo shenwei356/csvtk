@@ -188,12 +188,14 @@ func inMemorySSTSize(book *excelize.File) int {
 // number of unique entries). Pass sst=-1 to skip index validation.
 func checkSheetXMLIntegrity(data []byte, sst int) error {
 	d := xml.NewDecoder(bytes.NewReader(data))
-	inSheet, inData := false, false
+	inData, sheetClosed := false, false
 	inValue, cellShared := false, false
 	for {
 		token, err := d.RawToken()
 		if err == io.EOF {
-			if !inSheet || inData {
+			// sheetClosed guarantees the root element ended cleanly, catching
+			// truncation anywhere before </worksheet>, including after sheetData.
+			if !sheetClosed || inData {
 				return fmt.Errorf("unexpected EOF in worksheet XML")
 			}
 			return nil
@@ -205,8 +207,6 @@ func checkSheetXMLIntegrity(data []byte, sst int) error {
 		switch t := token.(type) {
 		case xml.StartElement:
 			switch t.Name.Local {
-			case "worksheet":
-				inSheet = true
 			case "sheetData":
 				inData = true
 			case "c":
@@ -221,6 +221,8 @@ func checkSheetXMLIntegrity(data []byte, sst int) error {
 			}
 		case xml.EndElement:
 			switch t.Name.Local {
+			case "worksheet":
+				sheetClosed = true
 			case "sheetData":
 				inData = false
 			case "v":

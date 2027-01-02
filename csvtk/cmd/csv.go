@@ -209,8 +209,14 @@ func (csvReader *CSVReader) Read(opt ReadOption) {
 
 		defer func() {
 			// Release the input before consumers observe the end of the channel.
+			// Use a non-blocking send: if the consumer has already stopped reading
+			// and the buffer is full, drop the close error rather than leaking
+			// this goroutine and the file handle forever.
 			if err := csvReader.fh.Close(); err != nil {
-				csvReader.Ch <- Record{Err: err}
+				select {
+				case csvReader.Ch <- Record{Err: err}:
+				default:
+				}
 			}
 			close(csvReader.Ch)
 		}()

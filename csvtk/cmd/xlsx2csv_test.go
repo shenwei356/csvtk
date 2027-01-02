@@ -411,6 +411,9 @@ func TestInvalidWorksheetPreservesOutput(t *testing.T) {
 	if err!=nil { t.Fatal(err) }
 	for _,tc:=range []struct{name,xml,want string}{
 		{"truncated", "<worksheet><sheetData><row", "unexpected EOF"},
+		// Truncated after </sheetData> but before </worksheet>: previously
+		// passed because inSheet was still true and inData had returned to false.
+		{"truncated-after-sheetdata", "<worksheet><sheetData></sheetData>", "unexpected EOF"},
 		{"index", `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="s"><v>99999</v></c></row></sheetData></worksheet>`, "shared string index"},
 	} {
 		damaged,err:=excelize.OpenReader(strings.NewReader(buf.String()))
