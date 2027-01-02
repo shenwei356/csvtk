@@ -5859,8 +5859,8 @@ convert XLSX to CSV format
 
 Date and time cells follow their Excel number formats. Other numeric values
 are exported as stored. Use --raw to export date and time serial numbers.
-For rectangular sheets with an explicit empty string in the bottom-right
-cell, trailing empty rows and columns are preserved. Use -E to skip empty rows.
+Explicit empty strings can extend the exported rows and columns, including in
+sparse sheets. Use -E to skip empty rows.
 
 Usage:
   csvtk xlsx2csv [flags]

@@ -284,7 +284,11 @@ func saveWorkbook(book *excelize.File, path string) error {
 		return excelize.ErrWorkbookFileFormat
 	}
 	book.Path = path
-	f, err := os.Create(outputPath(path))
+	name, err := outputFiles.Prepare(path)
+	if err != nil {
+		return err
+	}
+	f, err := os.Create(name)
 	if err != nil {
 		return err
 	}

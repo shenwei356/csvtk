@@ -83,6 +83,16 @@ original calculation. Merged cells and multi-row headers have limited support.
 			checkError(fmt.Errorf("flag -f (--fields) needed"))
 		}
 
+		var selection fieldSelection
+		if !listSheets {
+			selection = newFieldSelection(fieldStr)
+			if config.OutFile == "-" {
+				prefix, _ := filepathTrimExtension(files[0])
+				config.OutFile = fmt.Sprintf("%s.split.xlsx", prefix)
+				checkError(checkCommandOutputFiles(cmd, files, config.OutFile))
+			}
+		}
+
 		inputInfo, err := os.Stat(files[0])
 		checkError(err)
 		xlsx, err := excelize.OpenFile(files[0])
@@ -90,6 +100,13 @@ original calculation. Merged cells and multi-row headers have limited support.
 			err = errors.Join(err, xlsx.Close())
 		}
 		checkError(err)
+		// checkError exits without running defers. Close the workbook on errors
+		// as well so Excelize can remove any spilled XML.
+		checkWorkbook := func(err error) {
+			if err != nil {
+				checkError(errors.Join(err, xlsx.Close()))
+			}
+		}
 		defer func() { checkError(xlsx.Close()) }()
 
 		// Sheet IDs in the workbook do not follow the order once sheets are deleted or moved.
@@ -97,24 +114,29 @@ original calculation. Merged cells and multi-row headers have limited support.
 
 		if listSheets {
 			outfh, err := openOutput(config.OutFile)
-			checkError(err)
-			defer closeOutput(outfh)
+			checkWorkbook(err)
+
 			if len(sheets) > 0 {
 				_, err = fmt.Fprintln(outfh, "index\tsheet")
-				checkError(err)
-				config.flushOutput(outfh)
+				checkWorkbook(err)
+				if config.ImmediateOutput {
+					checkWorkbook(outfh.Flush())
+				}
 				for i, sheet := range sheets {
 					_, err = fmt.Fprintf(outfh, "%d\t%s\n", i+1, sheet)
-					checkError(err)
-					config.flushOutput(outfh)
+					checkWorkbook(err)
+					if config.ImmediateOutput {
+						checkWorkbook(outfh.Flush())
+					}
 				}
 			}
+			checkWorkbook(outfh.Close())
 			return
 		}
 
 		if sheetName == "" {
 			if sheetIndex > len(sheets) {
-				checkError(fmt.Errorf(`%s sheet does not exist in file: %s`, nth(sheetIndex), files[0]))
+				checkWorkbook(fmt.Errorf(`%s sheet does not exist in file: %s`, nth(sheetIndex), files[0]))
 			}
 			sheetName = sheets[sheetIndex-1]
 		} else {
@@ -125,11 +147,10 @@ original calculation. Merged cells and multi-row headers have limited support.
 				}
 			}
 			if !existed {
-				checkError(fmt.Errorf(`Sheet '%s' does not exist in file: %s`, sheetName, files[0]))
+				checkWorkbook(fmt.Errorf(`Sheet '%s' does not exist in file: %s`, sheetName, files[0]))
 			}
 		}
 
-		selection := newFieldSelection(fieldStr)
 		if config.NoHeaderRow && len(selection.names) > 0 && config.Verbose {
 			log.Warningf("colnames detected, flag -H (--no-header-row) ignored")
 		}
@@ -143,15 +164,12 @@ original calculation. Merged cells and multi-row headers have limited support.
 			usedSheetNames[name] = struct{}{}
 		}
 		// Include explicit trailing empty records in both grouping and row removal.
-		metadata := xlsxSheetMetadata{formulas: make(map[int][]xlsxFormulaCell)}
+		metadata := xlsxSheetMetadata{collectDates: !rawValues || len(selection.names) > 0, formulas: make(map[int][]xlsxFormulaCell)}
 		rows, nFields, err := readSheetRows(xlsx, sheetName, inputInfo, rawValues, &metadata)
 		if err == nil && !rawValues {
 			err = formatXLSXISODates(xlsx, sheetName, rows, 0, metadata.dates)
 		}
-		if err != nil {
-			// checkError exits before the deferred close can remove spilled XML.
-			checkError(errors.Join(err, xlsx.Close()))
-		}
+		checkWorkbook(err)
 		// Keep original row indexes for copying, including when -E skips the
 		// rows before the first nonempty header.
 		first := 0
@@ -166,28 +184,28 @@ original calculation. Merged cells and multi-row headers have limited support.
 			if rawValues && len(selection.names) > 0 {
 				// Raw grouping still resolves named columns against displayed headers.
 				sheetRows, err := xlsx.Rows(sheetName)
-				checkError(err)
+				checkWorkbook(err)
 				for i := 0; i <= first && sheetRows.Next(); i++ {
 					if i == first {
 						headerValues, err = sheetRows.Columns()
 					}
 				}
 				closeErr := sheetRows.Close()
-				checkError(err)
-				checkError(closeErr)
-				checkError(formatXLSXISODates(xlsx, sheetName, [][]string{headerValues}, first, metadata.dates))
+				checkWorkbook(errors.Join(err, sheetRows.Error(), closeErr))
+				checkWorkbook(formatXLSXISODates(xlsx, sheetName, [][]string{headerValues}, first, metadata.dates))
 			}
 			copy(header, headerValues)
 		}
 		var fields []int
 		if first < len(rows) {
-			fields = selection.resolve(header, fuzzyFields)
+			fields, err = selection.resolveChecked(header, fuzzyFields)
+			checkWorkbook(err)
 		}
 		// Sheet labels and grouping retain the original physical column order.
 		sort.Ints(fields)
 		fields = UniqInts(fields)
 		if first < len(rows) && len(fields) == 0 {
-			checkError(fmt.Errorf("no fields matched in sheet: %s", sheetName))
+			checkWorkbook(fmt.Errorf("no fields matched in sheet: %s", sheetName))
 		}
 		items := make([]string, len(fields))
 		for rowIndex := first; rowIndex < len(rows); rowIndex++ {
@@ -226,7 +244,7 @@ original calculation. Merged cells and multi-row headers have limited support.
 		}
 
 		from, err := xlsx.GetSheetIndex(sheetName)
-		checkError(err)
+		checkWorkbook(err)
 		// Avoid copying the full sheet and deleting rows one at a time
 		// when a plain table can be rebuilt directly in source row order.
 		var panes excelize.Panes
@@ -238,51 +256,57 @@ original calculation. Merged cells and multi-row headers have limited support.
 			}
 			if plain && hasPane {
 				panes, err = xlsx.GetPanes(sheetName)
-				checkError(err)
+				checkWorkbook(err)
 			}
 		}
 		if !plain && len(keysList) > 0 {
 			// CopySheet expects a view even though a worksheet may omit it.
 			_, err := xlsx.GetSheetView(sheetName, 0)
-			checkError(err)
+			checkWorkbook(err)
 		}
 		var links []splitXLSXFormulaLink
 		for _, key := range keysList {
 			name := keySheetNames[key]
 			to, err := xlsx.NewSheet(name)
-			checkError(err)
+			checkWorkbook(err)
 			indices := groupRows[key]
 			if plain {
-				copyPlainRows(xlsx, sheetName, name, rows, indices, nFields, panes)
+				checkWorkbook(copyPlainRows(xlsx, sheetName, name, rows, indices, nFields, panes))
 				continue
 			}
-			checkError(xlsx.CopySheet(from, to))
+			checkWorkbook(xlsx.CopySheet(from, to))
 			if len(indices) != len(rows) {
 				links, err = prepareSplitXLSXFormulaLinks(xlsx, sheetName, name, indices, metadata.formulas, links)
-				checkError(err)
+				checkWorkbook(err)
 			}
 			for i := len(rows) - 1; i >= 0; i-- {
 				if len(indices) > 0 && indices[len(indices)-1] == i {
 					indices = indices[:len(indices)-1]
 					continue
 				}
-				checkError(xlsx.RemoveRow(name, i+1))
+				checkWorkbook(xlsx.RemoveRow(name, i+1))
 			}
 		}
+		cacheTypes := make(map[string]map[string]string)
 		for _, link := range links {
-			checkError(xlsx.SetCellFormula(link.sheet, link.cell, link.formula))
+			checkWorkbook(xlsx.SetCellFormula(link.sheet, link.cell, link.formula))
+			if link.cellType == "str" {
+				continue
+			}
+			if cacheTypes[link.sheet] == nil {
+				cacheTypes[link.sheet] = make(map[string]string)
+			}
+			cacheTypes[link.sheet][link.cell] = link.cellType
+		}
+		if len(cacheTypes) > 0 {
+			preserveSplitXLSXCacheTypes(xlsx, cacheTypes)
 		}
 		if config.Verbose {
 			log.Infof("Sheet %s is split into %d sheets", sheetName, len(keysList))
 		}
 
 		xlsx.SetActiveSheet(from)
-		if config.OutFile == "-" {
-			prefx, _ := filepathTrimExtension(files[0])
-			config.OutFile = fmt.Sprintf("%s.split.xlsx", prefx)
-		}
-		checkError(checkCommandOutputFiles(cmd, files, config.OutFile))
-		checkError(saveWorkbook(xlsx, config.OutFile))
+		checkWorkbook(saveWorkbook(xlsx, config.OutFile))
 	},
 }
 
@@ -294,7 +318,7 @@ func emptySplitXLSXRow(values []string, formulas []xlsxFormulaCell) bool {
 // Keep formulas with missing dependencies linked to the original calculation.
 // Install the links after all row deletions so Excelize never rewrites them.
 type splitXLSXFormulaLink struct {
-	sheet, cell, formula string
+	sheet, cell, formula, cellType string
 }
 
 func prepareSplitXLSXFormulaLinks(book *excelize.File, source, target string, rows []int, formulas map[int][]xlsxFormulaCell, links []splitXLSXFormulaLink) ([]splitXLSXFormulaLink, error) {
@@ -318,7 +342,7 @@ func prepareSplitXLSXFormulaLinks(book *excelize.File, source, target string, ro
 			if err := book.SetCellFormula(target, from, ""); err != nil {
 				return nil, err
 			}
-			links = append(links, splitXLSXFormulaLink{target, to, qualified + from})
+			links = append(links, splitXLSXFormulaLink{target, to, qualified + from, formula.cellType})
 		}
 	}
 	return links, nil
@@ -478,16 +502,22 @@ func plainWorksheet(r io.Reader) (hasPane, ok bool) {
 }
 
 // Copy explicit empty string cells too, even when Rows.Columns trimmed them.
-func copyPlainRows(book *excelize.File, source, dest string, rows [][]string, indices []int, width int, panes excelize.Panes) {
+func copyPlainRows(book *excelize.File, source, dest string, rows [][]string, indices []int, width int, panes excelize.Panes) error {
 	if panes.Freeze || panes.Split {
-		checkError(book.SetPanes(dest, &panes))
+		if err := book.SetPanes(dest, &panes); err != nil {
+			return err
+		}
 	}
 	for i, index := range indices {
 		for j := range width {
 			from, err := excelize.CoordinatesToCellName(j+1, index+1)
-			checkError(err)
+			if err != nil {
+				return err
+			}
 			kind, err := book.GetCellType(source, from)
-			checkError(err)
+			if err != nil {
+				return err
+			}
 			value := ""
 			if j < len(rows[index]) {
 				value = rows[index][j]
@@ -496,18 +526,28 @@ func copyPlainRows(book *excelize.File, source, dest string, rows [][]string, in
 				continue
 			}
 			to, err := excelize.CoordinatesToCellName(j+1, i+1)
-			checkError(err)
+			if err != nil {
+				return err
+			}
 			if kind == excelize.CellTypeSharedString {
-				checkError(book.SetCellStr(dest, to, value))
+				if err := book.SetCellStr(dest, to, value); err != nil {
+					return err
+				}
 			} else {
 				// Retain numeric precision without a float64 round trip.
 				raw, err := book.GetCellValue(source, from, excelize.Options{RawCellValue: true})
-				checkError(err)
-				checkError(book.SetCellDefault(dest, to, raw))
+				if err != nil {
+					return err
+				}
+				if err := book.SetCellDefault(dest, to, raw); err != nil {
+					return err
+				}
 			}
 		}
 	}
 	last, err := excelize.CoordinatesToCellName(width, len(indices))
-	checkError(err)
-	checkError(book.SetSheetDimension(dest, "A1:"+last))
+	if err != nil {
+		return err
+	}
+	return book.SetSheetDimension(dest, "A1:"+last)
 }

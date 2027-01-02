@@ -23,8 +23,10 @@ type xlsxDateCell struct {
 
 // Capture only the cell metadata that cannot be recovered from row values.
 type xlsxSheetMetadata struct {
-	dates    []xlsxISODateCell
-	formulas map[int][]xlsxFormulaCell // keyed by zero-based worksheet row
+	textWidth, textHeight int // Explicit text cells, including empty strings trimmed by Rows.Columns.
+	collectDates          bool
+	dates                 []xlsxISODateCell
+	formulas              map[int][]xlsxFormulaCell // keyed by zero-based worksheet row
 }
 
 type xlsxISODateCell struct {
@@ -33,8 +35,8 @@ type xlsxISODateCell struct {
 }
 
 type xlsxFormulaCell struct {
-	col         int
-	value, kind string
+	col                   int
+	value, kind, cellType string
 }
 
 // scanXLSXDateCells reads style IDs in worksheet order without materializing
@@ -239,12 +241,10 @@ func checkSheetXMLIntegrity(r io.Reader, readSharedStringCount func() (int, erro
 			case depth == 3 && inData && token.Name.Local == "row":
 				row++
 				col = 0
-				if metadata != nil {
-					for _, attr := range token.Attr {
-						if attr.Name.Local == "r" {
-							if r, err := strconv.Atoi(attr.Value); err == nil && r > 0 {
-								row = r
-							}
+				for _, attr := range token.Attr {
+					if attr.Name.Local == "r" {
+						if r, err := strconv.Atoi(attr.Value); err == nil && r > 0 {
+							row = r
 						}
 					}
 				}
@@ -259,15 +259,13 @@ func checkSheetXMLIntegrity(r io.Reader, readSharedStringCount func() (int, erro
 					case "t":
 						cellType = attr.Value
 					case "r":
-						if metadata != nil {
-							if c, _, err := excelize.CellNameToCoordinates(attr.Value); err == nil && c > 0 {
-								col = c
-							}
+						if c, _, err := excelize.CellNameToCoordinates(attr.Value); err == nil && c > 0 {
+							col = c
 						}
 					}
 				}
-			case depth == 5 && inData && token.Name.Local == "f" && metadata != nil && metadata.formulas != nil:
-				var formula xlsxFormulaCell
+			case depth == 5 && inData && token.Name.Local == "f" && metadata.formulas != nil:
+				formula := xlsxFormulaCell{col: col, cellType: cellType}
 				for _, attr := range token.Attr {
 					if attr.Name.Local == "t" {
 						formula.kind = attr.Value
@@ -277,9 +275,11 @@ func checkSheetXMLIntegrity(r io.Reader, readSharedStringCount func() (int, erro
 					return fmt.Errorf("worksheet XML: %w", err)
 				}
 				depth--
-				formula.col = col
 				metadata.formulas[row-1] = append(metadata.formulas[row-1], formula)
-			case depth == 5 && inData && token.Name.Local == "v" && (cellType == "s" || (cellType == "d" && metadata != nil)):
+			case depth == 5 && inData && token.Name.Local == "is" && cellType == "inlineStr":
+				metadata.textWidth = max(metadata.textWidth, col)
+				metadata.textHeight = max(metadata.textHeight, row)
+			case depth == 5 && inData && token.Name.Local == "v" && (cellType == "s" || (cellType == "d" && metadata.collectDates)):
 				var value string
 				if err := d.DecodeElement(&value, &token); err != nil {
 					return fmt.Errorf("worksheet XML: %w", err)
@@ -306,6 +306,8 @@ func checkSheetXMLIntegrity(r io.Reader, readSharedStringCount func() (int, erro
 				if index >= sst {
 					return fmt.Errorf("shared string index %d out of range (%d entries in table)", index, sst)
 				}
+				metadata.textWidth = max(metadata.textWidth, col)
+				metadata.textHeight = max(metadata.textHeight, row)
 			}
 		case xml.EndElement:
 			depth--

@@ -153,16 +153,17 @@
         - **number sheets from 1 in workbook order**, defaulting to the first. Numeric selections may change after sheet deletion or reordering. Contributed by @jusbenny0. [#382](https://github.com/shenwei356/csvtk/pull/382)
         - reject truncated worksheets and invalid shared string references, including in large workbooks, before replacing an output file.
         - apply Excel date and time formats to ISO date cells as well as serial dates.
+        - retain trailing empty rows and columns marked by explicit empty strings, including in sparse sheets.
     - `csvtk xlsx2csv`:
         - **restore Excel date and time formatting** with lower memory use. Use `--raw` to export serial numbers.
         - preserve numeric precision with overridden or mixed date and number formats.
         - honor date formats set in the workbook's default cell style.
-        - retain trailing empty rows and columns in rectangular sheets written by `csv2xlsx`.
     - `csvtk splitxlsx`:
         - add `--raw` to group by stored values instead of displayed values.
         - put explicit trailing empty rows only in the empty-key group.
         - honor `-E` by skipping entirely empty rows when grouping.
-        - keep formulas that depend on removed rows linked to the original calculation.
+        - keep formulas that depend on removed rows linked to the original calculation, preserving cached value types and date formatting.
+        - remove temporary worksheet files when a split fails.
         - handle worksheets without optional view settings.
         - split plain worksheets faster by copying only the rows in each group.
         - keep worksheet names unique when different grouping values contain control characters.

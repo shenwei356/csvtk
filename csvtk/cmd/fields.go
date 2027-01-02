@@ -74,6 +74,12 @@ func fieldSelectionFromList(fields []string) fieldSelection {
 // resolve returns one-based columns in requested order, retaining explicit repeats.
 // Exclusions instead return the remaining physical columns in input order.
 func (s fieldSelection) resolve(header []string, fuzzy bool) []int {
+	fields, err := s.resolveChecked(header, fuzzy)
+	checkError(err)
+	return fields
+}
+
+func (s fieldSelection) resolveChecked(header []string, fuzzy bool) ([]int, error) {
 	var fields []int
 	if len(s.names) > 0 {
 		for _, name := range s.names {
@@ -92,26 +98,29 @@ func (s fieldSelection) resolve(header []string, fuzzy bool) []int {
 				}
 			}
 			if !fuzzy && matches == 0 {
-				checkError(fmt.Errorf("column %q not found", name))
+				return nil, fmt.Errorf("column %q not found", name)
 			}
 			if !fuzzy && matches > 1 {
-				checkError(fmt.Errorf("the selected colname is duplicated in the input data: %s", name))
+				return nil, fmt.Errorf("the selected colname is duplicated in the input data: %s", name)
 			}
 		}
 	} else {
-		numbers, _ := expandFieldRanges(s.numbers, s.rangeEnds, len(header), false, false)
+		numbers, _, err := expandFieldRangesChecked(s.numbers, s.rangeEnds, len(header), false, false)
+		if err != nil {
+			return nil, err
+		}
 		for _, field := range numbers {
 			if s.exclude {
 				field = -field
 			}
 			if !s.exclude && field > len(header) {
-				checkError(fmt.Errorf("field (%d) out of range (%d)", field, len(header)))
+				return nil, fmt.Errorf("field (%d) out of range (%d)", field, len(header))
 			}
 			fields = append(fields, field)
 		}
 	}
 	if !s.exclude {
-		return fields
+		return fields, nil
 	}
 	excluded := make(map[int]struct{}, len(fields))
 	for _, field := range fields {
@@ -123,14 +132,20 @@ func (s fieldSelection) resolve(header []string, fuzzy bool) []int {
 			fields = append(fields, i+1)
 		}
 	}
-	return fields
+	return fields, nil
 }
 
 // expandFieldRanges waits for the physical width before allocating columns.
 // Keep one missing field per closed range. cut -b streams any extra blanks.
 func expandFieldRanges(numbers []int, ends map[int]int, width int, allowMissing, blankMissing bool) ([]int, map[int]int) {
+	fields, extra, err := expandFieldRangesChecked(numbers, ends, width, allowMissing, blankMissing)
+	checkError(err)
+	return fields, extra
+}
+
+func expandFieldRangesChecked(numbers []int, ends map[int]int, width int, allowMissing, blankMissing bool) ([]int, map[int]int, error) {
 	if len(ends) == 0 {
-		return numbers, nil
+		return numbers, nil, nil
 	}
 	// Most commands select the entire row with "1-". Allocate once for
 	// that common case without sizing buffers from an unchecked endpoint.
@@ -155,7 +170,7 @@ func expandFieldRanges(numbers []int, ends map[int]int, width int, allowMissing,
 			start, end, sign = -start, -end, -1
 		}
 		if sign > 0 && !allowMissing && (start > width || end > width) {
-			checkError(fmt.Errorf("field (%d) out of range (%d)", max(start, width+1), width))
+			return nil, nil, fmt.Errorf("field (%d) out of range (%d)", max(start, width+1), width)
 		}
 		if end == 0 {
 			end = width
@@ -174,5 +189,5 @@ func expandFieldRanges(numbers []int, ends map[int]int, width int, allowMissing,
 			fields = append(fields, first)
 		}
 	}
-	return fields, extra
+	return fields, extra, nil
 }

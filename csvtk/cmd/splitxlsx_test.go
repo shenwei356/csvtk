@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -476,4 +477,135 @@ func TestSplitXLSXIgnoreEmptyRows(t *testing.T) {
 			t.Errorf("%s: got %q, want %q", test.sheet, got, test.want)
 		}
 	}
+}
+
+func TestSplitXLSXLinkedFormulaCacheTypes(t *testing.T) {
+	book := excelize.NewFile()
+	defer book.Close()
+	style, err := book.NewStyle(&excelize.Style{NumFmt: 14})
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<sheetData>
+<row r="1"><c r="A1" t="inlineStr"><is><t>group</t></is></c></row>
+<row r="2"><c r="A2" t="inlineStr"><is><t>A</t></is></c><c r="B2" s="STYLE"><f>B3+45000</f><v>45292</v></c>
+<c r="C2" t="b"><f>B3&gt;0</f><v>1</v></c><c r="D2" t="e"><f>1/(B3-292)</f><v>#DIV/0!</v></c>
+<c r="E2" t="str"><f>TEXT(B3,"0")</f><v>292</v></c></row>
+<row r="3"><c r="A3" t="inlineStr"><is><t>B</t></is></c><c r="B3"><v>292</v></c></row>
+</sheetData></worksheet>`
+	input := writeSplitXLSXFixture(t, book, strings.ReplaceAll(data, "STYLE", strconv.Itoa(style)))
+	output := filepath.Join(t.TempDir(), "split.xlsx")
+	runAccuracyCLI(t, "splitxlsx", input, "-o", output)
+	if got, _ := runAccuracyCLI(t, "xlsx2csv", "-n", "A", output); got != "group,,,,\nA,01-01-24,1,#DIV/0!,292\n" {
+		t.Errorf("formatted export: %q", got)
+	}
+	result, err := excelize.OpenFile(output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer result.Close()
+	for _, cell := range []string{"B2", "C2", "D2", "E2"} {
+		sourceType, err := result.GetCellType("Sheet1", cell)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, err := result.GetCellType("A", cell); err != nil || got != sourceType {
+			t.Errorf("%s type: got %v, want %v, err %v", cell, got, sourceType, err)
+		}
+		if got, err := result.GetCellFormula("A", cell); err != nil || got != "'Sheet1'!"+cell {
+			t.Errorf("%s linked formula: %q, %v", cell, got, err)
+		}
+	}
+}
+
+func TestSplitXLSXSparseTrailingEmptyString(t *testing.T) {
+	input := filepath.Join(t.TempDir(), "input.xlsx")
+	book := excelize.NewFile()
+	defer book.Close()
+	for cell, value := range map[string]string{
+		"A1": "group", "B1": "middle", "C1": "last",
+		"A2": "A", "C2": "1", "A3": "B", "C3": "2",
+		"A4": "",
+	} {
+		if err := book.SetCellStr("Sheet1", cell, value); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := book.SetSheetDimension("Sheet1", "A1:C4"); err != nil {
+		t.Fatal(err)
+	}
+	if err := book.SaveAs(input); err != nil {
+		t.Fatal(err)
+	}
+	output := filepath.Join(t.TempDir(), "split.xlsx")
+	runAccuracyCLI(t, "splitxlsx", "--raw", "-o", output, input)
+	if got, _ := runAccuracyCLI(t, "xlsx2csv", input); got != "group,middle,last\nA,,1\nB,,2\n,,\n" {
+		t.Errorf("source export: %q", got)
+	}
+	for sheet, want := range map[string]string{"A": "group,middle,last\nA,,1\n", "B": "group,middle,last\nB,,2\n"} {
+		if got, _ := runAccuracyCLI(t, "xlsx2csv", "-n", sheet, output); got != want {
+			t.Errorf("%s: got %q, want %q", sheet, got, want)
+		}
+	}
+	sheets, _ := runAccuracyCLI(t, "xlsx2csv", "-a", output)
+	if strings.HasSuffix(sheets, "4\tNA\n") {
+		got, _ := runAccuracyCLI(t, "xlsx2csv", "-n", "NA", output)
+		if got != "group,middle,last\n,,\n" {
+			t.Errorf("NA: got %q", got)
+		}
+	} else {
+		t.Errorf("missing empty-key sheet: %q", sheets)
+	}
+	runAccuracyCLI(t, "splitxlsx", "-E", "-o", output, input)
+	if sheets, _ := runAccuracyCLI(t, "xlsx2csv", "-a", output); strings.Contains(sheets, "\tNA\n") {
+		t.Errorf("-E kept the empty group: %q", sheets)
+	}
+}
+
+func TestSplitXLSXCleansUpSpilledWorksheetOnError(t *testing.T) {
+	book := excelize.NewFile()
+	defer book.Close()
+	data := `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>
+<row r="1"><c r="A1" t="inlineStr"><is><t>group</t></is></c></row>
+<row r="2"><c r="A2" t="inlineStr"><is><t>A</t></is></c></row>
+</sheetData></worksheet>` + strings.Repeat(" ", excelize.StreamChunkSize)
+	input := writeSplitXLSXFixture(t, book, data)
+	for _, tc := range []struct{ flag, value, message string }{
+		{"--sheet-index", "2", "2nd sheet does not exist"},
+		{"-f", "unknown", `column "unknown" not found`},
+		{"-f", "2-", "field (2) out of range"},
+	} {
+		t.Run(tc.value, func(t *testing.T) {
+			tmp := t.TempDir()
+			cmd := exec.Command(os.Args[0], "-test.run=^TestCLIAccuracyHelper$", "--", "splitxlsx", tc.flag, tc.value, input)
+			cmd.Env = append(os.Environ(), "CSVTK_ACCURACY_HELPER=1", "TMPDIR="+tmp, "TMP="+tmp)
+			if out, err := cmd.CombinedOutput(); err == nil || !strings.Contains(string(out), tc.message) {
+				t.Fatalf("got %q, %v", out, err)
+			}
+			entries, err := os.ReadDir(tmp)
+			if err != nil || len(entries) != 0 {
+				t.Errorf("temporary directory contains %v: %v", entries, err)
+			}
+		})
+	}
+}
+
+func writeSplitXLSXFixture(t *testing.T, book *excelize.File, worksheet string) string {
+	t.Helper()
+	base, err := book.WriteToBuffer()
+	if err != nil {
+		t.Fatal(err)
+	}
+	fixture, err := excelize.OpenReader(bytes.NewReader(base.Bytes()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fixture.Close()
+	fixture.Pkg.Store("xl/worksheets/sheet1.xml", []byte(worksheet))
+	input := filepath.Join(t.TempDir(), "input.xlsx")
+	if err := fixture.SaveAs(input); err != nil {
+		t.Fatal(err)
+	}
+	return input
 }
