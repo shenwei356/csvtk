@@ -15,7 +15,7 @@ require (
 	github.com/pkg/errors v0.9.1
 	github.com/shenwei356/go-logging v0.0.0-20171012171522-c6b9702d88ba
 	github.com/shenwei356/stable v0.4.0
-	github.com/shenwei356/util v0.6.1
+	github.com/shenwei356/util v0.8.0
 	github.com/shenwei356/xopen v0.5.2
 	github.com/spf13/cobra v1.10.2
 	github.com/tatsushid/go-prettytable v0.0.0-20141013043238-ed2d14c29939

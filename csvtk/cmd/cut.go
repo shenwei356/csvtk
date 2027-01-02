@@ -66,7 +66,7 @@ Examples:
 		}
 		runtime.GOMAXPROCS(config.NumCPUs)
 
-		fieldStrs := getFlagStringSlice(cmd, "fields")
+		fieldStrs := expandFieldStrSlice(getFlagStringArray(cmd, "fields"))
 		if len(fieldStrs) == 0 {
 			checkError(fmt.Errorf("flag -f (--fields) needed"))
 		}
@@ -125,7 +125,7 @@ Examples:
 
 func init() {
 	RootCmd.AddCommand(cutCmd)
-	cutCmd.Flags().StringSliceP("fields", "f", []string{""}, `select only these fields. type "csvtk cut -h" for examples`)
+	cutCmd.Flags().StringArrayP("fields", "f", []string{""}, `select only these fields. type "csvtk cut -h" for examples`)
 	cutCmd.Flags().BoolP("fuzzy-fields", "F", false, `use fuzzy fields, e.g., -F -f "*name" or -F -f "id123*"`)
 	cutCmd.Flags().BoolP("ignore-case", "i", false, `ignore case (column name)`)
 	cutCmd.Flags().BoolP("uniq-column", "u", false, `deduplicate columns matched by multiple fuzzy column names`)

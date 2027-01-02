@@ -27,6 +27,17 @@ func fieldList(spec string) []string {
 	return fields
 }
 
+// expandFieldStrSlice applies fieldList to each flag value and flattens the
+// result. StringArray flags keep whole values so newlines reach fieldList's
+// one-record check instead of being silently dropped by slice CSV decoding.
+func expandFieldStrSlice(strs []string) []string {
+	fields := make([]string, 0, len(strs))
+	for _, spec := range strs {
+		fields = append(fields, fieldList(spec)...)
+	}
+	return fields
+}
+
 // Anchor flags historically accept a single literal name, including commas.
 // Also accept the same quoting as a one-element field list.
 func anchorName(spec string) string {

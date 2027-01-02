@@ -131,3 +131,19 @@ func TestFieldListQuoting(t *testing.T) {
 	}
 	assertInputError(t, "invalid field list", "grep", "-t", "-f", `"a,b`, "-p", "1", input)
 }
+
+func TestFieldListRecords(t *testing.T) {
+	input := writeAccuracyInput(t, "in.csv", "a,b,\"a\nb\"\n1,2,3\n")
+	for _, tc := range []struct{ command, flag, value string }{
+		{"cut","-f","a\nb"},
+		{"summary","-f","a:sum\r\nb:sum"},
+		{"sort","-k","a:n\nb:n"},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			assertInputError(t,"expected one CSV record",tc.command,tc.flag,tc.value,input)
+		})
+	}
+	if got,_ := runAccuracyCLI(t,"cut","-f","\"a\nb\"","-f","b,a",input); got!="\"a\nb\",b,a\n3,2,1\n" {
+		t.Fatalf("quoted and repeated fields: %q",got)
+	}
+}

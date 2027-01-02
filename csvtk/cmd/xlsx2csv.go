@@ -524,6 +524,11 @@ func readSheetRows(book *excelize.File, sheet string, raw bool) ([][]string, int
 	if err := it.Error(); err != nil {
 		return nil, 0, err
 	}
+	// Detect truncated XML and out-of-range shared string indices that
+	// Excelize's row iterator silently ignores without surfacing errors.
+	if err := validateWorksheetIntegrity(book, sheet); err != nil {
+		return nil, 0, err
+	}
 	if len(rows) == 0 {
 		return nil, 0, nil
 	}

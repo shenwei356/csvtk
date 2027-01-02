@@ -101,7 +101,7 @@ Available operations:
 		seed := getFlagInt64(cmd, "rand-seed")
 		// Keep seeded selection local; global rand.Seed is a no-op in recent Go versions.
 		random := rand.New(rand.NewSource(seed))
-		ops := getFlagStringSlice(cmd, "fields")
+		ops := expandFieldStrSlice(getFlagStringArray(cmd, "fields"))
 		if len(ops) == 0 {
 			checkError(fmt.Errorf("flag -f (--fields) needed"))
 		}
@@ -566,7 +566,7 @@ func init() {
 
 	RootCmd.AddCommand(summaryCmd)
 	summaryCmd.Flags().StringP("groups", "g", "", `group via fields. e.g., -g 1,2 or -g columnA,columnB`)
-	summaryCmd.Flags().StringSliceP("fields", "f", []string{}, fmt.Sprintf(`operations on these fields. e.g., "-f 1:count,1:sum", "-f 2-5:sum", or "-f colA:mean". available operations: %s`, strings.Join(allStatsList, ", ")))
+	summaryCmd.Flags().StringArrayP("fields", "f", []string{}, fmt.Sprintf(`operations on these fields. e.g., "-f 1:count,1:sum", "-f 2-5:sum", or "-f colA:mean". available operations: %s`, strings.Join(allStatsList, ", ")))
 	summaryCmd.Flags().StringSliceP("names", "n", []string{}, "new names for the summary columns")
 	summaryCmd.Flags().BoolP("ignore-non-numbers", "i", false, `ignore non-numeric values like "NA" or "N/A"`)
 	addDecimalWidthFlag(summaryCmd, "w")

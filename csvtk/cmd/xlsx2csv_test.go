@@ -401,3 +401,30 @@ func TestXLSX2CSVEmptyCellAndStyle(t *testing.T) {
 		}
 	}
 }
+
+// Keep the archive intact so the worksheet reader must detect the damage.
+func TestInvalidWorksheetPreservesOutput(t *testing.T) {
+	book := excelize.NewFile()
+	defer book.Close()
+	if err := book.SetCellStr("Sheet1","A1","id"); err!=nil { t.Fatal(err) }
+	buf,err:=book.WriteToBuffer()
+	if err!=nil { t.Fatal(err) }
+	for _,tc:=range []struct{name,xml,want string}{
+		{"truncated", "<worksheet><sheetData><row", "unexpected EOF"},
+		{"index", `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="s"><v>99999</v></c></row></sheetData></worksheet>`, "shared string index"},
+	} {
+		damaged,err:=excelize.OpenReader(strings.NewReader(buf.String()))
+		if err!=nil { t.Fatal(err) }
+		input:=filepath.Join(t.TempDir(),"input.xlsx")
+		damaged.Pkg.Store("xl/worksheets/sheet1.xml",[]byte(tc.xml))
+		if err:=damaged.SaveAs(input);err!=nil {t.Fatal(err)}
+		if err:=damaged.Close();err!=nil {t.Fatal(err)}
+		for _,command:=range []string{"xlsx2csv","splitxlsx"} {
+			t.Run(tc.name+"/"+command,func(t *testing.T){
+				output:=writeAccuracyInput(t,"result.xlsx","old")
+				assertInputError(t,tc.want,command,input,"-o",output)
+				if got,err:=os.ReadFile(output);err!=nil || string(got)!="old" { t.Fatalf("output changed: %q, %v",got,err) }
+			})
+		}
+	}
+}

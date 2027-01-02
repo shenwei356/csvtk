@@ -427,6 +427,12 @@ func getFlagStringSlice(cmd *cobra.Command, flag string) []string {
 	return value
 }
 
+func getFlagStringArray(cmd *cobra.Command, flag string) []string {
+	value, err := cmd.Flags().GetStringArray(flag)
+	checkError(err)
+	return value
+}
+
 func getFlagStringSliceAsInts(cmd *cobra.Command, flag string) []int {
 	values, err := cmd.Flags().GetStringSlice(flag)
 	checkError(err)

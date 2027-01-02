@@ -68,7 +68,7 @@ Output: a matrix with the same column and row names. E.g.,
 		}
 		runtime.GOMAXPROCS(config.NumCPUs)
 
-		fieldStrs := getFlagStringSlice(cmd, "fields")
+		fieldStrs := expandFieldStrSlice(getFlagStringArray(cmd, "fields"))
 		if len(fieldStrs) == 0 {
 			checkError(fmt.Errorf("flag -f (--fields) needed"))
 		}
@@ -186,7 +186,7 @@ Output: a matrix with the same column and row names. E.g.,
 func init() {
 	RootCmd.AddCommand(long2matrix)
 
-	long2matrix.Flags().StringSliceP("fields", "f", []string{"1-3"}, `the three fields/columns to use. e.g., -f 1,2,3 or -f a,b,v`)
+	long2matrix.Flags().StringArrayP("fields", "f", []string{"1-3"}, `the three fields/columns to use. e.g., -f 1,2,3 or -f a,b,v`)
 
 	long2matrix.Flags().Float64P("min-value", "m", -math.MaxFloat64, "only save records with values >= this value")
 	long2matrix.Flags().Float64P("max-value", "M", math.MaxFloat64, "only save records with values <= this value")
