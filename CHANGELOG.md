@@ -10,7 +10,7 @@
         - quote records starting with the comment marker so csvtk reads them back as data.
         - give `-T/--out-tabs` precedence over `-D/--out-delimiter`.
         - warn consistently when column names override `-H/--no-header-row`.
-        - preserve existing regular output files on read, write or close errors by replacing each file only after success. This requires write access to the output directory and space for both files.
+        - publish regular output files only after success, even with `--immediate-output`. Failed commands leave existing files intact and new paths absent. This requires write access to the output directory and space for both files. New files streamed by `split` are kept on error.
         - reject directory inputs before opening output files.
         - report out-of-range starts in open column ranges and selections that match no columns.
         - read compressed input file lists with `-X`, including lists supplied via stdin.
@@ -105,7 +105,7 @@
         - sort long digit sequences by numeric value and break natural sort ties by spelling, placing `S01` before `S1`.
     - `csvtk watch`:
         - honor custom output delimiters with `--pass -t -D` and flush forwarded rows at each report.
-        - save images at every reporting interval with `--dump`, including the final complete interval.
+        - save images at every reporting interval with `--dump`, including the final complete interval. Keep the last successful image if a later report fails.
         - detect conflicting new image and table paths through symlinks and report image write errors without crashing.
         - count decimal values correctly when histogram bins change. Memory use grows with the number of distinct values since the last reset.
         - show full-precision boundaries with `--dump` for bins narrower than 0.0001.

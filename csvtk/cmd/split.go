@@ -65,9 +65,10 @@ Notes:
   7. Generated output files must not overwrite an input file or the input file list.
   8. With --force, a nonempty -o directory is replaced only after all files
      have been written and closed. This needs space for both sets of files
-     and write access to the parent directory. New files stream directly and
-     can be partial on error. In the current directory, existing regular files
-     are replaced individually after all batches have been written and closed.
+     and write access to the parent directory. In new, empty or current
+     directories, new files stream directly and are kept on error, even if
+     incomplete. Existing regular files in the current directory are replaced
+     individually after all batches have been written and closed.
   9. Inputs without CSV records leave existing results untouched. With only
      a header, only -c produces files. The output prefix must not contain
      path separators. With -n, leave room for the largest chunk number.

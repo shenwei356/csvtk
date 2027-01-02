@@ -885,3 +885,15 @@ func TestSplitReplaceExistingGroup(t *testing.T) {
 		}
 	}
 }
+
+func TestSplitRetainsNewFilesOnError(t *testing.T) {
+	input := writeAccuracyInput(t, "bad.csv", "k,v\nA,1\nA,2\ninvalid\n")
+	for _, existing := range []bool{false, true} {
+		dir := t.TempDir()
+		if !existing {
+			dir = filepath.Join(dir, "new")
+		}
+		assertInputError(t, "wrong number of fields", "split", "-b", "1", "-o", dir, input)
+		assertSplitFiles(t, dir, map[string]string{"bad-A.csv": "k,v\nA,1\nA,2\n"})
+	}
+}

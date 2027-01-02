@@ -162,12 +162,25 @@ func TestGlobalImmediateFileOutput(t *testing.T) {
 			if _, err := io.WriteString(stdin, input); err != nil {
 				t.Fatal(err)
 			}
-			// Observe the destination while input remains open; closing stdin
-			// first would hide a missing downstream flush.
+			// Flush to the temporary file while keeping the destination absent.
+			// New split files are the streaming exception.
 			ticker := time.NewTicker(10 * time.Millisecond)
 			defer ticker.Stop()
 			for {
-				data, err := os.ReadFile(output)
+				visible := output
+				if args[0] != "split" {
+					if _, err := os.Lstat(output); !os.IsNotExist(err) {
+						t.Fatalf("output published before EOF: %v", err)
+					}
+					entries, err := os.ReadDir(filepath.Dir(output))
+					if err != nil {
+						t.Fatal(err)
+					}
+					if len(entries) > 0 {
+						visible = filepath.Join(filepath.Dir(output), entries[0].Name())
+					}
+				}
+				data, err := os.ReadFile(visible)
 				if err == nil && string(data) == input {
 					break
 				}

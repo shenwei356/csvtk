@@ -52,6 +52,7 @@ Notes:
   3. The image path must differ from input files, the input file list, and -o.
   4. Non-numeric values are skipped.
   5. With -O, each report saves an image, including reports printed with -y.
+     If a later report or input fails, the last successful image is kept.
   6. Counts are kept for each distinct numeric value until reset. Interior
      bin boundaries belong to the bin on the left. With -y, bins narrower
      than 0.0001 use full precision for their boundaries.
@@ -306,9 +307,6 @@ func (h watchHistogram) dump() string {
 
 // thist panics with the error returned by plot.Save.
 func saveWatchImage(h *thist.Hist, path string) (err error) {
-	if err = makeOutputParent(path, 0755); err != nil {
-		return err
-	}
 	defer func() {
 		if v := recover(); v != nil {
 			e, ok := v.(error)
@@ -319,12 +317,12 @@ func saveWatchImage(h *thist.Hist, path string) (err error) {
 		}
 	}()
 	// Each report is an independent snapshot, visible before the next interval.
-	name, err := stageOutput(path)
+	name, err := outputFiles.Prepare(path)
 	if err != nil {
 		return err
 	}
 	h.SaveImage(name)
-	return finishOutput(path, true)
+	return outputFiles.CommitFile(path)
 }
 
 // checkWatchOutputPaths rejects aliases between the image and tabular outputs,

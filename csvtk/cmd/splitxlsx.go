@@ -241,7 +241,6 @@ from generated sheets. Merged cells and multi-row headers have limited support.
 			config.OutFile = fmt.Sprintf("%s.split.xlsx", prefx)
 		}
 		checkError(checkCommandOutputFiles(cmd, files, config.OutFile))
-		checkError(makeOutputParent(config.OutFile, 0755))
 		checkError(saveWorkbook(xlsx, config.OutFile))
 	},
 }

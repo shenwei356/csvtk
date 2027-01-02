@@ -250,3 +250,17 @@ func TestWatchCollapsedBoundaries(t *testing.T) {
 		t.Fatalf("accepted collapsed bins: %v", h.BinEnd)
 	}
 }
+
+func TestWatchKeepsLastImageOnInputError(t *testing.T) {
+	input := writeAccuracyInput(t, "bad.csv", "v\n1\n2\n3,4\n")
+	dir := t.TempDir()
+	image := filepath.Join(dir, "report.png")
+	table := filepath.Join(dir, "pass.csv")
+	assertInputError(t, "wrong number of fields", "watch", "--quiet", "-f", "1", "-p", "2", "-W", "0", "-O", image, "-x", "-o", table, input)
+	if b, err := os.ReadFile(image); err != nil || !strings.HasPrefix(string(b), "\x89PNG") {
+		t.Fatalf("missing successful image: %v", err)
+	}
+	if _, err := os.Stat(table); !os.IsNotExist(err) {
+		t.Fatalf("unexpected pass output: %v", err)
+	}
+}

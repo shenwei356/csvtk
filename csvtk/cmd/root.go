@@ -86,9 +86,10 @@ Attention:
  11. Output paths must differ from all input files, including file lists and
      auxiliary files. Symbolic and hard links are checked.
  12. Output write and compression errors cause a nonzero exit status.
-     Replacing a regular file requires space and write access in its directory.
-     The old file remains visible until the replacement succeeds, even with
-     --immediate-output. New files and streams can contain partial output on error.
+     Regular output files are written to temporary files in the same directory
+     and published only on success, even with --immediate-output. This requires
+     directory write access and space for both old and new contents.
+     Streams and new split files can contain partial results on error.
  13. Use --immediate-output to flush each output record or raw chunk in a pipeline.
      Commands may still buffer input for sorting, grouping, or formatting;
      compression may also buffer data.
@@ -105,7 +106,7 @@ enable the "-t/--tabs" flag.
 
 `, VERSION),
 
-	PersistentPostRun: func(cmd *cobra.Command, args []string) { checkError(finishOutputs(true)) },
+	PersistentPostRun: func(cmd *cobra.Command, args []string) { checkError(outputFiles.Commit()) },
 
 	Run: func(cmd *cobra.Command, args []string) {
 		if getFlagBool(cmd, "version") {

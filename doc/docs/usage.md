@@ -70,11 +70,13 @@
     It works with stdout and `-o`. Commands may still buffer input for sorting,
     grouping, or formatting; compression may also buffer data. Enable it on each
     pipeline stage that needs immediate output.
-15. When replacing an existing regular file, csvtk writes to a temporary file
-    in the same directory and renames it after success. This requires directory
-    write access and enough space for both files. Symbolic links keep pointing
-    to the updated target. Other hard links keep the old contents. New files,
-    stdout, pipes and devices can contain partial output on failure.
+15. For regular output files, csvtk writes to a temporary file in the same
+    directory. The destination appears or is replaced only after success,
+    even with `--immediate-output`. This requires directory write access
+    and room for both files. Symbolic links keep pointing to the updated
+    target. Other hard links keep the old contents.
+    Streams and new files written directly by `split` can contain partial
+    output on failure. Each `watch -O` report updates the image independently.
     Shell redirection such as `> out.csv` can truncate a file before csvtk starts.
 
 `csv2md` and `csv2rst` report input open and decompression errors instead of
@@ -280,9 +282,10 @@ Attention:
  11. Output paths must differ from all input files, including file lists and
      auxiliary files. Symbolic and hard links are checked.
  12. Output write and compression errors cause a nonzero exit status.
-     Replacing a regular file requires space and write access in its directory.
-     The old file remains visible until the replacement succeeds, even with
-     --immediate-output. New files and streams can contain partial output on error.
+     Regular output files are written to temporary files in the same directory
+     and published only on success, even with --immediate-output. This requires
+     directory write access and space for both old and new contents.
+     Streams and new split files can contain partial results on error.
  13. Use --immediate-output to flush each output record or raw chunk in a pipeline.
      Commands may still buffer input for sorting, grouping, or formatting;
      compression may also buffer data.
@@ -4986,9 +4989,10 @@ Notes:
   7. Generated output files must not overwrite an input file or the input file list.
   8. With --force, a nonempty -o directory is replaced only after all files
      have been written and closed. This needs space for both sets of files
-     and write access to the parent directory. New files stream directly and
-     can be partial on error. In the current directory, existing regular files
-     are replaced individually after all batches have been written and closed.
+     and write access to the parent directory. In new, empty or current
+     directories, new files stream directly and are kept on error, even if
+     incomplete. Existing regular files in the current directory are replaced
+     individually after all batches have been written and closed.
   9. Inputs without CSV records leave existing results untouched. With only
      a header, only -c produces files. The output prefix must not contain
      path separators. With -n, leave room for the largest chunk number.
@@ -6000,6 +6004,7 @@ Notes:
   3. The image path must differ from input files, the input file list, and -o.
   4. Non-numeric values are skipped.
   5. With -O, each report saves an image, including reports printed with -y.
+     If a later report or input fails, the last successful image is kept.
   6. Counts are kept for each distinct numeric value until reset. Interior
      bin boundaries belong to the bin on the left. With -y, bins narrower
      than 0.0001 use full precision for their boundaries.

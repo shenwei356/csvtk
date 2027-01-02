@@ -191,7 +191,6 @@ Attention:
 		}
 
 		xlsx.SetActiveSheet(firstIdx)
-		checkError(makeOutputParent(outFile, 0755))
 		checkError(saveWorkbook(xlsx, outFile))
 	},
 }

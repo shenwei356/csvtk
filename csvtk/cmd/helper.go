@@ -43,7 +43,7 @@ import (
 func checkError(err error) {
 	if err != nil {
 		log.Error(err)
-		if cleanupErr := finishOutputs(false); cleanupErr != nil {
+		if cleanupErr := outputFiles.Abort(); cleanupErr != nil {
 			log.Error(cleanupErr)
 		}
 		os.Exit(-1)
@@ -67,12 +67,6 @@ func makeOutputParent(path string, perm os.FileMode) error {
 		return nil
 	}
 	return os.MkdirAll(dir, perm)
-}
-
-// closeOutput reports errors from the final buffered writes and compression
-// trailers. Call it with defer, after the output has been opened successfully.
-func closeOutput(out io.Closer) {
-	checkError(out.Close())
 }
 
 // encodeFields keeps field boundaries unambiguous even when values contain the
@@ -1207,33 +1201,6 @@ func directoryContainsPath(dir os.FileInfo, path string) (bool, error) {
 		}
 	}
 	return false, nil
-}
-
-// textOutput opens the destination when a formatter emits data. A successful
-// empty conversion still replaces any stale output on Close.
-type textOutput struct {
-	path string
-	out  *xopen.Writer
-}
-
-func (w *textOutput) open() *xopen.Writer {
-	if w.out == nil {
-		out, err := openOutput(w.path)
-		checkError(err)
-		w.out = out
-	}
-	return w.out
-}
-
-func (w *textOutput) Write(p []byte) (int, error)       { return w.open().Write(p) }
-func (w *textOutput) WriteString(s string) (int, error) { return w.open().WriteString(s) }
-func (w *textOutput) WriteByte(b byte) error            { return w.open().WriteByte(b) }
-func (w *textOutput) Close() error                      { return w.open().Close() }
-func (w *textOutput) Flush() error {
-	if w.out == nil {
-		return nil
-	}
-	return w.out.Flush()
 }
 
 // log10p1 retains small inputs for which 1+x rounds to 1.

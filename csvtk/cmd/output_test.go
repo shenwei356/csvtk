@@ -244,31 +244,14 @@ func TestReplaceCompressedOutputThroughLink(t *testing.T) {
 	}
 }
 
-func TestReplacementIdentity(t *testing.T) {
-	for _, changeTemp := range []bool{false, true} {
-		path := writeAccuracyInput(t, "out.csv", "original")
-		tmp, err := stageOutput(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if filepath.Dir(tmp) != filepath.Dir(path) {
-			t.Fatalf("unexpected temporary path %q", tmp)
-		}
-		changed := path
-		if changeTemp {
-			changed = tmp
-		}
-		if err := os.Rename(changed, changed+".old"); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(changed, []byte("new"), 0600); err != nil {
-			t.Fatal(err)
-		}
-		if err := finishOutput(path, true); err == nil {
-			t.Fatal("accepted a different file")
-		}
-		if got, err := os.ReadFile(changed); err != nil || string(got) != "new" {
-			t.Fatalf("unrelated file changed: %q, %v", got, err)
+func TestLateReadErrorDiscardsNewOutput(t *testing.T) {
+	input := writeAccuracyInput(t, "bad.csv", "a,b\n1,2\n3\n")
+	for _, args := range [][]string{{"cut", "-f", "1"}, {"csv2json"}, {"csv2html"}} {
+		dir := t.TempDir()
+		out := filepath.Join(dir, "new.csv.gz")
+		assertInputError(t, "wrong number of fields", append(args, "--immediate-output", "-o", out, input)...)
+		if files, err := os.ReadDir(dir); err != nil || len(files) != 0 {
+			t.Fatalf("%v: unexpected files %v, %v", args, files, err)
 		}
 	}
 }

@@ -53,11 +53,11 @@ func (w *commandCSVWriter) close() {
 	// Standalone writers also run outside Cobra. Split calls finish directly
 	// because an individual batch cannot publish the entire group.
 	if failure := recover(); failure != nil {
-		_ = finishOutput(w.config.OutFile, false)
+		_ = outputFiles.AbortFile(w.config.OutFile)
 		panic(failure)
 	}
 	checkError(w.finish())
-	checkError(finishOutput(w.config.OutFile, true))
+	checkError(outputFiles.CommitFile(w.config.OutFile))
 }
 
 // finish lets split close every stream before publishing a directory.
